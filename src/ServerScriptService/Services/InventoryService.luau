@@ -1,0 +1,286 @@
+--!strict
+-- Equipment: wearing, upgrading, locking, selling. Also crafting, since it makes items.
+local RS = game:GetService("ReplicatedStorage")
+local Data = require(script.Parent.DataService)
+local Economy = require(script.Parent.EconomyService)
+local QuestService = require(script.Parent.QuestService)
+local Characters = require(RS.CharacterData.Characters)
+local Items = require(RS.ItemData.Items)
+local Loot = require(script.Parent.LootService)
+local Materials = require(RS.ItemData.Materials)
+local Recipes = require(RS.ItemData.Recipes)
+local Config = require(RS.Shared.Config)
+local Rarity = require(RS.Shared.Rarity)
+local Stats = require(RS.Shared.Stats)
+local Smithing = require(RS.Shared.Smithing)
+local Dungeons = require(RS.DungeonData.Dungeons)
+
+local InventoryService = { handlers = {} :: { [string]: any } }
+local H = InventoryService.handlers
+local seeds = Random.new()
+
+local function takeOff(player: Player, itemUid: string)
+	local p = Data.get(player)
+	local wearer, slot = Economy.wearer(p, itemUid)
+	if wearer and slot then
+		p.chars[wearer].eq[slot] = nil
+		Data.mark(player, "chars", wearer)
+	end
+end
+
+local function afterEquip(player: Player, c: any)
+	QuestService.bump(player, "equips")
+	if not c.full then
+		for _, slot in Items.loadout do
+			if not c.eq[slot] then
+				return
+			end
+		end
+		c.full = true
+		QuestService.bump(player, "fullset")
+	end
+end
+
+H["char.equip"] = function(player: Player, a: any)
+	local p = Data.get(player)
+	local c = type(a.uid) == "string" and p.chars[a.uid]
+	if not c then
+		return false, "That character is not yours."
+	end
+	if a.item == "" then
+		if not table.find(Items.loadout, a.slot) then
+			return false, "Unknown slot."
+		end
+		c.eq[a.slot] = nil
+		Data.mark(player, "chars", a.uid)
+		return true, {}
+	end
+	local item = type(a.item) == "string" and p.items[a.item]
+	if not item then
+		return false, "That item is not yours."
+	elseif not Items.canEquip(item.id, Characters.get(c.id).role) then
+		return false, "This role cannot use that weapon."
+	elseif table.find(Items.loadout, a.slot) and c.eq[a.slot] == a.item then
+		return false, "Already equipped."
+	end
+	takeOff(player, a.item)
+	local slot, why = Items.slotFor(c.eq, p.items, item.id, a.slot)
+	if not slot then
+		return false, why
+	end
+	c.eq[slot] = a.item
+	Data.mark(player, "chars", a.uid)
+	afterEquip(player, c)
+	return true, { slot = slot }
+end
+
+-- Fills the four slots with whatever raises power the most, using unworn items.
+H["char.autoequip"] = function(player: Player, a: any)
+	local p = Data.get(player)
+	local c = type(a.uid) == "string" and p.chars[a.uid]
+	if not c then
+		return false, "That character is not yours."
+	end
+	local def = Characters.get(c.id)
+	local worn = {}
+	for uid, other in p.chars do
+		if uid ~= a.uid then
+			for _, item in other.eq do
+				worn[item] = true
+			end
+		end
+	end
+	local function powerWith(eq: any): number
+		return Stats.power(Stats.compute(def, c, (Items.gear({ eq = eq }, p.items))))
+	end
+	-- the best of each type on its own, then the two best types of gear
+	local bare = powerWith({})
+	local best: { [string]: any } = {}
+	for uid, item in p.items do
+		if not worn[uid] and Items.canEquip(item.id, def.role) then
+			local kind = Items.get(item.id).slot
+			local power = powerWith({ Charm = uid }) - bare
+			local old = best[kind]
+			if not old or power > old.power or power == old.power and uid < old.uid then
+				best[kind] = { uid = uid, power = power }
+			end
+		end
+	end
+	local gear = {}
+	for kind in Items.isGear do
+		table.insert(gear, best[kind])
+	end
+	table.sort(gear, function(x, y)
+		return if x.power ~= y.power then x.power > y.power else x.uid < y.uid
+	end)
+	local eq: { [string]: string } = { Weapon = best.Weapon and best.Weapon.uid, Charm = best.Charm and best.Charm.uid, Gear1 = gear[1] and gear[1].uid, Gear2 = gear[2] and gear[2].uid }
+	if eq.Gear1 and eq.Gear1 == c.eq.Gear2 or eq.Gear2 and eq.Gear2 == c.eq.Gear1 then
+		eq.Gear1, eq.Gear2 = eq.Gear2, eq.Gear1 -- same pieces, so leave them where they are
+	end
+	local changed = 0
+	for _, slot in Items.loadout do
+		changed += eq[slot] ~= c.eq[slot] and 1 or 0
+	end
+	if changed == 0 or powerWith(eq) <= powerWith(c.eq) then
+		return false, "Already wearing the best you have."
+	end
+	c.eq = eq
+	Data.mark(player, "chars", a.uid)
+	afterEquip(player, c)
+	return true, { changed = changed }
+end
+
+H["item.upgrade"] = function(player: Player, a: any)
+	local item = type(a.uid) == "string" and Data.get(player).items[a.uid]
+	if not item then
+		return false, "That item is not yours."
+	elseif item.lv >= Config.MAX_ITEM_LEVEL then
+		return false, "Fully upgraded."
+	end
+	local ok, err = Economy.spend(player, { coins = Config.itemUpgradeCost(item.lv, Rarity.index(item.r)) })
+	if not ok then
+		return false, err
+	end
+	item.lv += 1
+	QuestService.bump(player, "upgrades")
+	Data.mark(player, "items", a.uid)
+	return true, {}
+end
+
+H["item.lock"] = function(player: Player, a: any)
+	local item = type(a.uid) == "string" and Data.get(player).items[a.uid]
+	if not item then
+		return false, "That item is not yours."
+	end
+	item.lk = not item.lk or nil
+	Data.mark(player, "items", a.uid)
+	return true, {}
+end
+
+H["item.sell"] = function(player: Player, a: any)
+	local p = Data.get(player)
+	if type(a.uids) ~= "table" or #a.uids == 0 or #a.uids > 200 then
+		return false, "Pick items to sell."
+	end
+	local seen, coins = {}, 0
+	for _, uid in a.uids do
+		local item = type(uid) == "string" and p.items[uid]
+		if not item or seen[uid] then
+			return false, "Bad selection."
+		elseif item.lk then
+			return false, "One of those is locked."
+		elseif Economy.wearer(p, uid) then
+			return false, "One of those is being worn."
+		end
+		seen[uid] = true
+		coins += Items.sellValue(item)
+	end
+	for uid in seen do
+		p.items[uid] = nil
+		Data.mark(player, "items", uid)
+	end
+	Economy.add(player, "coins", coins)
+	return true, { reward = { coins = coins } }
+end
+
+H["mat.sell"] = function(player: Player, a: any)
+	local m = type(a.id) == "string" and Materials.get(a.id)
+	if not m or type(a.n) ~= "number" or a.n ~= math.floor(a.n) or a.n < 1 or a.n > 1e6 then
+		return false, "Nothing to sell."
+	end
+	local ok, err = Economy.spend(player, { [m.id] = a.n })
+	if not ok then
+		return false, err
+	end
+	Economy.add(player, "coins", m.sell * a.n)
+	return true, { reward = { coins = m.sell * a.n } }
+end
+
+-- crafting ----------------------------------------------------------------------------
+-- Checks a recipe and takes its cost.
+local function payFor(player: Player, id: any): (any, string?)
+	local p = Data.get(player)
+	local r = type(id) == "string" and Recipes.byId[id]
+	if not r then
+		return nil, "Unknown recipe."
+	elseif r.unlock and (p.cleared[r.unlock] or 0) < 1 then
+		return nil, "Clear the dungeon this comes from first."
+	end
+	if not r.out.mat and Economy.count(p.items) >= Economy.itemCapacity(player) then
+		return nil, "Your bag is full. Sell some gear first."
+	end
+	local cost = table.clone(r.mats)
+	cost.coins = r.coins
+	cost.essence = r.essence
+	local ok, err = Economy.spend(player, cost)
+	if not ok then
+		return nil, err
+	end
+	return r
+end
+
+-- Better work also tilts the rarity roll.
+local function forged(player: Player, r: any, quality: number): any
+	QuestService.bump(player, "crafts")
+	if quality >= 90 then
+		QuestService.bump(player, "masterworks")
+	end
+	local item = if r.out.relic then { id = r.out.relic, r = "Legendary" } else Loot.gear(r.out.dungeon, 0.2 + quality / 100 * 0.8, r.out.gear, r.out.floor)
+	item.q = quality
+	local uid = Economy.addItem(player, item)
+	return { uid = uid, id = item.id, r = item.r, q = quality }
+end
+
+H["craft"] = function(player: Player, a: any)
+	local r, err = payFor(player, a.id)
+	if not r then
+		return false, err
+	end
+	if r.out.mat then
+		QuestService.bump(player, "crafts")
+		Economy.add(player, r.out.mat, r.out.n)
+		return true, { reward = { [r.out.mat] = r.out.n } }
+	end
+	return true, { item = forged(player, r, Smithing.QUICK) }
+end
+
+-- The forge: begin takes the materials, finish hands over the item. Nothing is ever lost:
+-- walking away finishes the piece at plain quality.
+local sessions: { [Player]: any } = {}
+
+local function wrapUp(player: Player)
+	local s = sessions[player]
+	sessions[player] = nil
+	if s and Data.get(player) then
+		forged(player, s.recipe, Smithing.QUICK)
+	end
+end
+InventoryService.cleanup = wrapUp
+
+H["forge.begin"] = function(player: Player, a: any)
+	wrapUp(player)
+	local known = type(a.id) == "string" and Recipes.byId[a.id]
+	if known and known.out.mat then
+		return false, "That one needs no hammer."
+	end
+	local r, err = payFor(player, a.id)
+	if not r then
+		return false, err
+	end
+	local dungeon = Dungeons.get(r.out.dungeon or Items.get(r.out.relic).dungeon)
+	local seed = seeds:NextInteger(1, 2 ^ 31 - 1)
+	sessions[player] = { recipe = r, plan = Smithing.plan(seed, dungeon.i), began = os.clock() }
+	return true, { seed = seed, tier = dungeon.i }
+end
+
+H["forge.finish"] = function(player: Player, a: any)
+	local s = sessions[player]
+	if not s then
+		return false, "The forge is cold. Start again."
+	end
+	local quality, parts = Smithing.judge(s.plan, a, os.clock() - s.began)
+	sessions[player] = nil
+	return true, { item = forged(player, s.recipe, quality or Smithing.QUICK), parts = parts }
+end
+
+return InventoryService

@@ -1,0 +1,18 @@
+# Roblox place files and Studio lock files
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json
+
+# Secrets and local settings
+.env
+.env.*
+*.key
+*.pem
+.claude/
+
+# System files
+.DS_Store
+Thumbs.db
+desktop.ini

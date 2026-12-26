@@ -1,0 +1,51 @@
+# Everything Pixel
+
+A pixel-art dungeon collector for Roblox. Open cases, collect heroes, build a team of five,
+and watch them fight through dungeons for loot. All the code of the game is in this repository.
+
+## What is in the game
+
+- Cases with listed odds, opened one, ten, a hundred or as many as you can afford at a time
+- Over 27,000 heroes from real jobs and hobbies, with their own looks, skills and finishes
+- Automatic battles, dungeons, raids for up to four players, and an endless Infinity dungeon
+- Loot, four item slots per hero, and a forge where your timing decides how good the item is
+- Duels, trading from player level 10, and leaderboards
+- Quests, daily gifts, a tutorial, and screens that fit computers, tablets and phones
+
+## Where things are
+
+| Folder | What it holds |
+| --- | --- |
+| `src/ServerScriptService/Main.server.luau` | Starts the server and checks every request from players |
+| `src/ServerScriptService/Services` | Saving, cases, dungeons, raids, trading, duels, shop, quests, leaderboards |
+| `src/ServerScriptService/Combat` | The battle engine. The server works out every fight |
+| `src/ServerScriptService/Tools` | Tests, content checks and a bot that plays the game |
+| `src/ReplicatedStorage` | Heroes, abilities, items, dungeons, cases, quests and pixel art |
+| `src/StarterPlayer/StarterPlayerScripts/Client` | Everything the player sees: screens, effects, sound |
+
+## Opening it with Rojo
+
+[Rojo](https://rojo.space) copies these files into Roblox Studio. With Rojo and its Studio plugin installed:
+
+```
+rojo serve
+```
+
+Then press Connect in the Rojo plugin. Try it in an empty place first: Rojo replaces the scripts in the
+place with the ones in this folder.
+
+## Running the checks
+
+In the Studio command bar:
+
+```lua
+print(require(game.ServerScriptService.Tools.Tests).run())
+print(require(game.ServerScriptService.Tools.Validate).report())
+```
+
+## Good to know
+
+- Saving, trading and leaderboards need a published game. In Studio, progress only lasts for the session
+  unless "Enable Studio Access to API Services" is on.
+- Turning on "Allow Mesh / Image APIs" in Game Settings, Security lets the game draw its pixel art as real
+  images instead of many small frames.

@@ -1,0 +1,183 @@
+--!strict
+-- Counts progress events and pays quests, achievements, book milestones and login rewards.
+local RS = game:GetService("ReplicatedStorage")
+local Data = require(script.Parent.DataService)
+local Economy = require(script.Parent.EconomyService)
+local Quests = require(RS.QuestData.Quests)
+local Characters = require(RS.CharacterData.Characters)
+local Rng = require(RS.Shared.Rng)
+
+local QuestService = { handlers = {} :: { [string]: any } }
+
+local function today(): number
+	return math.floor(os.time() / 86400)
+end
+
+function QuestService.bump(player: Player, stat: string, n: number?)
+	local p = Data.get(player)
+	p.stats[stat] = (p.stats[stat] or 0) + (n or 1)
+	Data.mark(player, "stats", stat)
+end
+
+-- Rolls the daily quests and login streak over when the UTC day changes.
+function QuestService.refresh(player: Player)
+	local p = Data.get(player)
+	local day = today()
+	if p.daily.day ~= day then
+		local rng = Rng.from("daily/" .. player.UserId .. "/" .. day)
+		local ids, base = {}, {}
+		for _, q in Quests.daily do
+			table.insert(ids, q.id)
+			base[q.stat] = p.stats[q.stat] or 0
+		end
+		Rng.shuffle(rng, ids)
+		p.daily = { day = day, list = { ids[1], ids[2], ids[3] }, base = base, claimed = {} }
+		Data.mark(player, "daily")
+	end
+	if p.login.day ~= day then
+		local streak = p.login.day == day - 1 and p.login.streak or 0
+		if not p.login.claimed and p.login.day == day - 1 then
+			streak -= 1 -- an unclaimed day does not advance the streak
+		end
+		p.login = { day = day, streak = math.max(streak, 0) % #Quests.login + 1, claimed = false }
+		Data.mark(player, "login")
+	end
+end
+
+local function find(list: { any }, id: any): any
+	for _, q in list do
+		if q.id == id then
+			return q
+		end
+	end
+	return nil
+end
+
+local function claimOnce(player: Player, q: any): (boolean, any)
+	local p = Data.get(player)
+	if p.claimed[q.id] then
+		return false, "Already claimed."
+	end
+	if (p.stats[q.stat] or 0) < q.goal then
+		return false, "Not finished yet."
+	end
+	p.claimed[q.id] = true
+	Data.mark(player, "claimed", q.id)
+	Economy.grant(player, q.reward)
+	return true, { reward = q.reward }
+end
+
+QuestService.handlers["quest.claim"] = function(player: Player, a: any)
+	local p = Data.get(player)
+	QuestService.refresh(player)
+	local daily = find(Quests.daily, a.id)
+	if daily then
+		if not table.find(p.daily.list, daily.id) then
+			return false, "That quest is not active today."
+		elseif p.daily.claimed[daily.id] then
+			return false, "Already claimed."
+		elseif (p.stats[daily.stat] or 0) - (p.daily.base[daily.stat] or 0) < daily.goal then
+			return false, "Not finished yet."
+		end
+		p.daily.claimed[daily.id] = true
+		Data.mark(player, "daily")
+		Economy.grant(player, daily.reward)
+		return true, { reward = daily.reward }
+	end
+	for i, q in Quests.journey do
+		if q.id == a.id then
+			if i > 1 and not p.claimed[Quests.journey[i - 1].id] then
+				return false, "Finish the earlier step first."
+			end
+			return claimOnce(player, q)
+		end
+	end
+	local ach = find(Quests.achievements, a.id)
+	if ach then
+		return claimOnce(player, ach)
+	end
+	return false, "Unknown quest."
+end
+
+-- The guide remembers its step, so it carries on after a rejoin. It only moves forward,
+-- except that the options screen may start it over.
+QuestService.handlers["tutorial.set"] = function(player: Player, a: any)
+	local p = Data.get(player)
+	if type(a.step) ~= "number" or a.step ~= math.floor(a.step) or a.step < 0 or a.step > 99 then
+		return false, "Bad step."
+	end
+	if a.step > p.tutorial or a.step == 0 then
+		p.tutorial = a.step
+		Data.mark(player, "tutorial")
+	end
+	return true, {}
+end
+
+-- Finishing the guide for the first time pays a small gift.
+QuestService.handlers["tutorial.finish"] = function(player: Player)
+	local p = Data.get(player)
+	p.tutorial = 99
+	Data.mark(player, "tutorial")
+	if p.claimed.tutorial or (p.stats.runs or 0) < 1 then
+		return true, {}
+	end
+	p.claimed.tutorial = true
+	Data.mark(player, "claimed", "tutorial")
+	local reward = { gems = 25 }
+	Economy.grant(player, reward)
+	return true, { reward = reward }
+end
+
+-- The client asks for this when midnight passes while it is open.
+QuestService.handlers["day.check"] = function(player: Player)
+	QuestService.refresh(player)
+	return true, {}
+end
+
+QuestService.handlers["login.claim"] = function(player: Player)
+	QuestService.refresh(player)
+	local p = Data.get(player)
+	if p.login.claimed then
+		return false, "Come back tomorrow."
+	end
+	p.login.claimed = true
+	Data.mark(player, "login")
+	local reward = Quests.login[p.login.streak]
+	Economy.grant(player, reward)
+	return true, { reward = reward }
+end
+
+QuestService.handlers["book.claim"] = function(player: Player, a: any)
+	local p = Data.get(player)
+	local id, reward = a.id, nil
+	if type(id) ~= "string" then
+		return false, "Unknown reward."
+	end
+	if p.claimed[id] then
+		return false, "Already claimed."
+	end
+	local milestone = find(Quests.bookMilestones, id)
+	if milestone then
+		if Economy.count(p.book) < milestone.count then
+			return false, "Not there yet."
+		end
+		reward = milestone.reward
+	else
+		local list = Characters.byCategory[id:match("^cat:(.+)$") or ""]
+		if not list or #list == 0 then
+			return false, "Unknown reward."
+		end
+		for _, def in list do
+			if not p.book[def.id] then
+				return false, "This category is not complete."
+			end
+		end
+		reward = Quests.categoryPay(#list)
+	end
+	p.claimed[id] = true
+	Data.mark(player, "claimed", id)
+	Economy.grant(player, reward)
+	return true, { reward = reward }
+end
+
+return QuestService

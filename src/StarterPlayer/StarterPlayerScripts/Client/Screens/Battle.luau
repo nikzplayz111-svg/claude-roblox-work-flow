@@ -1,0 +1,1544 @@
+--!strict
+--[[
+	Plays back the fights the server worked out, room by room, and handles what happens in
+	between: blessings, treasure, leaving, and the hand-over to the results screen.
+	params.run is the answer of run.start.
+]]
+local RS = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Client = script.Parent.Parent
+local App = require(Client.App)
+local UI = require(Client.UI)
+local Theme = require(Client.Theme)
+local State = require(Client.State)
+local Sfx = require(Client.Sfx)
+local Scene = require(Client.Scene)
+local Sprite = require(Client.Sprite)
+local Cards = require(Client.Cards)
+local Effects = require(Client.Effects)
+local Moves = require(Client.Moves)
+local Faces = require(Client.Faces)
+local SpriteArt = require(RS.UIAssets.SpriteArt)
+local Dungeons = require(RS.DungeonData.Dungeons)
+local Endless = require(RS.DungeonData.Endless)
+local Raids = require(RS.DungeonData.Raids)
+local Social = require(Client.Social)
+local Describe = require(RS.AbilityData.Describe)
+local Ability = require(RS.AbilityData.Ability)
+local Rarity = require(RS.Shared.Rarity)
+
+local Battle = { title = "BATTLE", bare = true, solid = true, song = "battle" }
+
+local ROOM_NAME = { battle = "SKIRMISH", elite = "ELITE", boss = "BOSS", treasure = "TREASURE", duel = "DUEL" }
+local ROOM_ICON = { battle = "sword", elite = "skull", boss = "crown", treasure = "chest", duel = "trophy" }
+
+local statusIcon: { [string]: { any } } = {
+	burn = { "flame", 0xF0833A }, poison = { "potion", 0x8FD14F }, bleed = { "fang", 0xE0506A }, hot = { "heart", 0x74DB74 },
+	stun = { "spark", 0xFFE55A }, freeze = { "gem", 0x9FF0FF }, root = { "wood", 0x8A6A4A }, silence = { "lock", 0xB4BDCC }, taunt = { "banner", 0xE0506A },
+	sunder = { "plate", 0x8E7A6A }, weaken = { "sword", 0x6E6A80 }, slow = { "hourglass", 0x4FA4F7 }, blind = { "mask", 0x4A4660 }, mark = { "skull", 0xE0506A }, wound = { "heart", 0x8A3A6A },
+	atkup = { "sword", 0xF0833A }, spup = { "orb", 0xB36BF2 }, defup = { "shield", 0x4FA4F7 }, resup = { "robe", 0x7F8CFF }, guard = { "shield", 0xF2BE2E }, spdup = { "boots", 0x7FE3FF },
+	critup = { "star", 0xFFE27A }, evaup = { "feather", 0xD6FFD6 }, regenup = { "battery", 0x4FE0D0 }, thorns = { "fang", 0x8FD14F },
+}
+local HARD = { stun = true, freeze = true, root = true, silence = true }
+
+function Battle.build(ctx: any, params: any)
+	local W, H = ctx.W, ctx.H
+	local duel = params.duel
+	local run = params.run
+	if duel then
+		-- a duel is one room with another team in it
+		run = { dungeon = duel.place, difficulty = "Normal", rooms = { "duel" }, room = { index = 1, kind = "duel", views = duel.views, events = duel.events, time = duel.time, win = duel.win } }
+	end
+	local infinity, raid = run.mode == "infinity", run.mode == "raid" and Raids.byId[run.raid] or nil
+	local dungeon = Dungeons.get(run.dungeon)
+	local difficulty = Dungeons.difficulties[run.difficulty]
+	local hex = Theme.hex
+	UI.frame(ctx.root, { 0, 0, 0, 0 }, Theme.night)
+
+	-- the stage keeps the size it was built at and scales if the window changes
+	local stage = UI.new("Frame", ctx.root, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, ClipsDescendants = true })
+	local stageScale = UI.new("UIScale", stage)
+	local function refit()
+		stageScale.Scale = math.min(UI.W / W, UI.H / H)
+	end
+	table.insert(UI.resized, refit)
+	ctx.track(function()
+		local i = table.find(UI.resized, refit)
+		if i then
+			table.remove(UI.resized, i)
+		end
+	end)
+
+	local hudH = 62
+	local world = UI.frame(stage, { 0, 0, W, H })
+	local scene = Scene.build(world, W, H, dungeon, 0.42)
+	-- long runs move on to other places
+	local function travel(place: string?)
+		if place and place ~= dungeon.id then
+			dungeon = Dungeons.get(place)
+			scene.root:Destroy()
+			scene = Scene.build(world, W, H, dungeon, 0.42)
+		end
+	end
+	local field = UI.frame(world, { 0, 0, 0, 0 }, nil, { ZIndex = 5 })
+	local fx = Effects.new(field)
+	local dim = UI.frame(world, { 0, 0, 0, 0 }, Theme.ink, { ZIndex = 4, BackgroundTransparency = 1 })
+	local hud = UI.frame(stage, { 0, 0, 0, 0 }, nil, { ZIndex = 10 })
+	local cover = UI.frame(stage, { 0, 0, 0, 0 }, Theme.ink, { ZIndex = 20, BackgroundTransparency = 1 })
+	local popup = UI.frame(stage, { 0, 0, 0, 0 }, nil, { ZIndex = 30 })
+
+	local yTop, yBottom = scene.floorY + 34, H - hudH - 16
+	local xLeft, xRight = W * 0.07, W * 0.93
+	local function sx(x: number): number
+		return xLeft + x / 24 * (xRight - xLeft)
+	end
+	local function sy(y: number): number
+		return yTop + y / 6 * (yBottom - yTop)
+	end
+	local unitSize = raid and (H >= 470 and 60 or 48) or H >= 470 and 72 or 60
+
+	-- top strip -----------------------------------------------------------------
+	local speed = raid and Raids.SPEED or State.p.settings.speed or 1
+	local clock, playing, paused = 0, false, false
+	local left = UI.topLeft + 10
+	UI.text(hud, duel and "VS " .. duel.foe:upper() or infinity and "INFINITY DUNGEON" or raid and raid.name:upper() or dungeon.name:upper(), { left, 8, 260, 16 }, { font = "title", size = 10, color = Theme.gold, stroke = 2 })
+	UI.text(hud, duel and (duel.house and "House team" or "Player") or infinity and "" or raid and "Raid" or run.difficulty, { left, 26, 100, 16 }, { size = 15, font = "bold", color = hex(difficulty.color), stroke = 1.5 })
+	local floorText = infinity and UI.text(hud, "", { left, 26, 300, 18 }, { size = 17, font = "bold", stroke = 1.5 }) or nil
+	local pips = {}
+	for i, kind in run.rooms do
+		local pip = UI.panel(hud, { left + 84 + (i - 1) * 27, 25, 24, 22 }, { color = Theme.panel, notch = 2, flat = true })
+		UI.icon(pip, (ROOM_ICON :: any)[kind], kind == "boss" and 0xF2BE2E or kind == "elite" and 0xE0506A or 0xB4BDCC, { "c", "c", 16, 16 })
+		pips[i] = pip
+	end
+	local here = UI.frame(hud, { left + 84, 50, 24, 3 }, Theme.gold, { Visible = not infinity })
+	local right = UI.topRight + 10
+	local leaveBtn: any, speedBtn: any
+	speedBtn = UI.button(hud, { -(right + 48), 8, 56, 34 }, { text = speed .. "x", kind = "plain", size = 12, name = "Speed", tip = raid and "A raid runs at one speed for everyone" or "Playback speed", disabled = raid ~= nil, why = "A raid runs at one speed for everyone.", onClick = function()
+		speed = speed % 3 + 1
+		speedBtn.set({ text = speed .. "x" })
+		task.spawn(State.request, "settings.set", { key = "speed", value = speed }, true)
+	end })
+
+	-- boss bar
+	local bossBox = UI.frame(hud, { "c", 52, math.min(W * 0.5, 440), 30 }, nil, { Visible = false })
+	local bossName = UI.text(bossBox, "", { 0, 0, 0, 12 }, { font = "title", size = 10, align = "c", stroke = 2, color = Theme.bad })
+	local portrait = UI.panel(bossBox, { 0, 0, 52, 52 }, { color = Theme.panel, edge = Theme.bad, notch = 2 })
+	portrait.Position = UDim2.fromOffset(-60, -8)
+	local bossBar = UI.bar(bossBox, { 0, 15, 0, 14 }, Theme.hex(0xD8344E), 1, { text = "" , size = 13 })
+
+	-- banner for warnings and phases
+	local banner = UI.frame(hud, { 0, 92, 0, 36 }, Theme.ink, { BackgroundTransparency = 0.25, Visible = false, ZIndex = 5 })
+	local bannerText = UI.text(banner, "", { 0, 0, 0, 0 }, { font = "title", size = 14, align = "c", color = Theme.bad, stroke = 2 })
+	local bannerUntil = 0
+	local function say(text: string, color: Color3, time: number)
+		banner.Visible = true
+		bannerText.Text, bannerText.TextColor3 = text, color
+		bannerUntil = clock + time
+	end
+
+	local comboText = UI.text(hud, "", { left, 56, 150, 26 }, { font = "title", size = 18, stroke = 2 })
+	local comboSub = UI.text(hud, "HITS", { left, 82, 150, 12 }, { font = "title", size = 8, stroke = 1.5, color = Theme.muted })
+	comboSub.Visible = false
+
+	-- units -----------------------------------------------------------------------
+	--[[ A fighter is a rig: body, front arm with its weapon (so it can swing), and white copies
+		of both that show for a moment when hit. Moves.lua has the poses. ]]
+	local units: { [number]: any } = {}
+	local cards: { [string]: any } = {}
+	local boss: any = nil
+	local anim = 0 -- like clock, but never reset and running during cut-ins
+	local ARM = SpriteArt.ARM / SpriteArt.SIZE
+
+	local function addUnit(v: any)
+		local size = v.boss and math.floor(unitSize * 1.75) or v.summon and math.floor(unitSize * 0.78) or unitSize
+		local f = UI.frame(field, { 0, 0, size, size })
+		local flip = v.side == 2
+		local u: any = {
+			view = v, size = size, f = f, x = sx(v.x), y = sy(v.y), hp = v.hp, max = v.max, sh = v.sh, en = v.en, status = {}, px = 0, py = 0, gx = 0, gy = 0, phase = math.random() * 6, dead = v.dead,
+			leg = 1, step = 0,
+			dir = flip and -1 or 1, held = SpriteArt.heldBy(v.look), queue = {}, combo = 0, kx = 0, kv = 0, sq = 0, sv = 0, flash = 0,
+		}
+		-- a few of its own colours, to burst into
+		u.colors = {}
+		local grid = SpriteArt.character(v.look, v.v, v.ev)
+		for _ = 1, 60 do
+			local c = grid.px[math.random(1, #grid.px)]
+			if c > 0x222222 and #u.colors < 6 then
+				table.insert(u.colors, hex(c))
+			end
+		end
+		if #u.colors == 0 then
+			u.colors[1] = Theme.text
+		end
+		u.shadow = UI.frame(f, { math.floor(size * 0.2), size - 7, math.floor(size * 0.6), 7 }, Theme.ink, { BackgroundTransparency = 0.6 })
+		u.rig = UI.frame(f, { 0, 0, size, size }, nil, { ZIndex = 2 })
+		local full = UDim2.fromScale(1, 1)
+		u.art = Sprite.label(u.rig, { Size = full, ZIndex = 2 })
+		Sprite.character(u.art, v.look, v.v, v.ev, u.held and "body" or nil, flip)
+		u.white = Sprite.label(u.rig, { Size = full, ZIndex = 6, Visible = false })
+		Sprite.character(u.white, v.look, v.v, v.ev, u.held and "bodyflash" or "flash", flip)
+		if u.held then
+			u.arm = Sprite.label(u.rig, { Size = UDim2.fromScale(ARM, ARM), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 5 })
+			Sprite.character(u.arm, v.look, v.v, v.ev, "arm", flip)
+			u.armWhite = Sprite.label(u.arm, { Size = full, ZIndex = 7, Visible = false })
+			Sprite.character(u.armWhite, v.look, v.v, v.ev, "armflash", flip)
+			u.armWhite.Parent = nil
+		end
+		-- a hidden picture still costs time when its fighter moves, so it is taken out
+		u.white.Parent = nil
+		f.Destroying:Connect(function()
+			for _, b in u.badges or {} do
+				b:Destroy()
+			end
+			u.white:Destroy()
+			if u.armWhite then
+				u.armWhite:Destroy()
+			end
+		end)
+		if not v.boss then
+			local w = v.summon and 36 or 50
+			local back = UI.frame(f, { "c", -9, w, 8 }, Theme.ink, { ZIndex = 8 })
+			back.Position = UDim2.new(0.5, -w / 2, 0, -9)
+			u.fill = UI.frame(back, { 1, 1, w - 2, 6 }, v.side == 1 and Theme.good or Theme.hex(0xE0506A))
+			u.shield = UI.frame(back, { 1, 1, 0, 3 }, Theme.hex(0xD6EEFF), { ZIndex = 2 })
+			u.shield.Size = UDim2.fromOffset(0, 3)
+			u.barW = w - 2
+		end
+		u.icons = UI.frame(f, { "c", 0, 72, 16 }, nil, { ZIndex = 9 })
+		u.icons.Position = UDim2.new(0.5, -36, 0, v.boss and -14 or -27)
+		units[v.i] = u
+		if v.boss then
+			boss = u
+			bossBox.Visible = true
+			comboText.Position, comboSub.Position = UDim2.fromOffset(left, 116), UDim2.fromOffset(left, 142)
+			bossName.Text = v.name:upper()
+			UI.clear(portrait)
+			local window = UI.frame(portrait, { 3, 3, -3, -3 }, Theme.slot, { ClipsDescendants = true })
+			local cx, cy = Faces.center(v.look)
+			if flip then
+				cx = 1 - cx
+			end
+			local big = Sprite.label(window, { Size = UDim2.fromOffset(96, 96), Position = UDim2.fromOffset(23 - cx * 96, 23 - cy * 96) })
+			Sprite.character(big, v.look, v.v, v.ev, nil, flip)
+			u.faces = {}
+			for _, holder in { u.rig, big } do
+				local face = Faces.attach(holder, v.look, v.v, v.ev, flip, 4)
+				if face then
+					table.insert(u.faces, face)
+				end
+			end
+		end
+		if v.dead then
+			f.Visible = false
+		end
+		if type(v.ally) == "string" then
+			-- whose hero this is
+			local tag = UI.text(f, v.ally, { "c", size - 2, 90, 13 }, { size = 12, align = "c", stroke = 1.5, color = Theme.info, z = 9, trunc = true })
+			tag.Position = UDim2.new(0.5, -45, 0, size - 2)
+		end
+		return u
+	end
+
+	local function bars(u: any)
+		local k = math.clamp(u.hp / u.max, 0, 1)
+		if u.fill then
+			u.fill.Size = UDim2.fromOffset(math.ceil(u.barW * k), 6)
+			u.shield.Size = UDim2.fromOffset(math.ceil(u.barW * math.clamp(u.sh / u.max, 0, 1)), 3)
+		end
+		if u == boss then
+			bossBar(k, UI.short(math.max(u.hp, 0)) .. (u.sh > 0 and " +" .. UI.short(u.sh) or ""))
+		end
+		local c = u.view.uid and cards[u.view.uid]
+		if c then
+			c.hp(k)
+			c.en(u.en / (u.view.ult or 100))
+			c.portrait.ImageTransparency = u.dead and 0.65 or 0
+		end
+	end
+
+	local function statuses(u: any)
+		-- badges are made once per fighter and then only shown, hidden and moved
+		u.badges = u.badges or {}
+		local i, on = 0, {}
+		for kind, till in u.status do
+			if till <= clock then
+				u.status[kind] = nil
+			elseif i < 4 then
+				local b = u.badges[kind]
+				if not b then
+					local s = statusIcon[kind]
+					b = UI.icon(u.icons, s[1], s[2], { 0, 0, 16, 16 })
+					u.badges[kind] = b
+				end
+				b.Position = UDim2.fromOffset(i * 18, 0)
+				b.Parent = u.icons
+				on[kind] = true
+				i += 1
+			end
+		end
+		for kind, b in u.badges do
+			if not on[kind] then
+				b.Parent = nil
+			end
+		end
+		u.nextStatus = clock + 0.4
+	end
+
+	local function center(u: any): (number, number)
+		return u.x + u.px, u.y + u.py - u.size * 0.45
+	end
+	local function hand(u: any): (number, number)
+		local x, y = center(u)
+		return x + u.dir * u.size * 0.32, y + u.size * 0.04
+	end
+
+	-- moods: bosses react to the fight -----------------------------------------------
+	-- Holds an expression for a while; a stronger feeling is not replaced by a weaker one.
+	local function feel(u: any, mood: string, time: number, strength: number)
+		if u.faces and (anim > (u.moodTill or 0) or strength >= (u.moodPower or 0)) then
+			u.mood, u.moodTill, u.moodPower = mood, anim + time, strength
+		end
+	end
+	local function resting(u: any): string
+		if u.status.stun then
+			return "dizzy"
+		elseif u.status.freeze then
+			return "shock"
+		elseif u.charge then
+			return "rage"
+		end
+		local k = u.hp / u.max
+		return k > 0.75 and "smug" or k > 0.45 and "angry" or k > 0.18 and "focus" or "panic"
+	end
+
+	-- team strip at the bottom
+	local function buildCards(views: { any })
+		cards = {}
+		local old = hud:FindFirstChild("Team")
+		if old then
+			old:Destroy()
+		end
+		local strip = UI.frame(hud, { 0, H - hudH, W, hudH }, Theme.ink, { Name = "Team", BackgroundTransparency = 0.12 })
+		UI.frame(strip, { 0, 0, 0, 3 }, Theme.trim)
+		local team = {}
+		for _, v in views do
+			if v.uid then
+				table.insert(team, v)
+			end
+		end
+		local cw = math.min((W - 16) / 5, 190)
+		for i, v in team do
+			local box = UI.panel(strip, { math.floor(W / 2 - #team * cw / 2 + (i - 1) * cw + 3), 8, cw - 6, hudH - 13 }, { color = Rarity.get(v.rarity).dark:Lerp(Theme.panel, 0.5), notch = 2, flat = true })
+			local art = Sprite.label(box, {})
+			UI.at(art, { 3, "c", 44, 44 })
+			Sprite.character(art, v.look, v.v, v.ev)
+			UI.text(box, v.name, { 50, 4, -4, 14 }, { size = math.clamp((cw - 64) / #v.name * 2, 11, 14), font = "bold" }).TextTruncate = Enum.TextTruncate.SplitWord
+			cards[v.uid] = { portrait = art, box = box, hp = UI.bar(box, { 50, 20, -7, 11 }, Theme.good, 1), en = UI.bar(box, { 50, 33, -7, 9 }, Theme.hex(0x4FA4F7), 0) }
+		end
+	end
+	-- timing tricks ---------------------------------------------------------------------
+	local stopT, stopRest, slowT = 0, 0, 0 -- hit-stop and slow motion, in real seconds
+	local function hitStop(time: number)
+		if UI.motion and stopRest <= 0 then
+			stopT, stopRest = time / math.sqrt(speed), 0.28
+		end
+	end
+	local cues: { any } = {} -- things to do at a moment of the battle clock
+	local function cue(t: number, fn: () -> ())
+		if t <= clock then
+			fn()
+		else
+			table.insert(cues, { t = t, fn = fn })
+		end
+	end
+	local function act(u: any, keys: any, target: any?)
+		u.act = { keys = keys, t0 = anim, target = target }
+	end
+
+	-- hits in a row by your team
+	local combo = { n = 0, till = 0, pop = 0 }
+	local function countHit()
+		combo.n = clock < combo.till and combo.n + 1 or 1
+		combo.till, combo.pop = clock + 1.3, 1
+		if combo.n >= 5 then
+			comboText.Text = tostring(combo.n)
+			comboText.TextColor3 = combo.n >= 60 and hex(0xFF6B8A) or combo.n >= 30 and hex(0xF0833A) or combo.n >= 15 and Theme.gold or Theme.text
+			comboSub.Visible = true
+			if combo.n % 10 == 0 then
+				Sfx.play("combo", math.min(0.8 + combo.n / 60, 2))
+			end
+		end
+	end
+
+	-- cut-ins: everything stops and the hero fills the screen ------------------------------
+	local cine = UI.frame(stage, { 0, 0, 0, 0 }, nil, { ZIndex = 15, Visible = false })
+	local barTop = UI.frame(cine, { 0, 0, W, 10 }, Theme.ink, { ZIndex = 3 })
+	local barLow = UI.frame(cine, { 0, 0, W, 10 }, Theme.ink, { ZIndex = 3 })
+	local bandH = math.min(H * 0.42, 190)
+	local band = UI.frame(cine, { 0, 0, W + 240, bandH }, Theme.gold, { Rotation = -4, AnchorPoint = Vector2.new(0.5, 0.5) })
+	local bandDark = UI.frame(band, { 0, 0, 0, 0 }, Theme.ink)
+	bandDark.Size, bandDark.Position = UDim2.new(1, 0, 1, -12), UDim2.fromOffset(0, 6)
+	local streaks = {}
+	for i = 1, 14 do
+		streaks[i] = { f = UI.frame(bandDark, { 0, 0, 1, 1 }, Theme.gold, { BackgroundTransparency = 0.45 }), x = math.random(), y = (i - 0.5) / 14, w = math.random(60, 220), v = math.random(9, 20) / 10 }
+	end
+	local cutName = UI.text(cine, "", { 0, 0, 10, 40 }, { font = "title", size = 22, stroke = 3, z = 6 })
+	local cutWho = UI.text(cine, "", { 0, 0, 10, 20 }, { size = 18, font = "bold", stroke = 2, z = 6 })
+	local cut: any = nil
+	local cutSeen, cutRest = {}, 0
+	local function cutIn(u: any, title: string, sub: string, color: Color3, mood: string)
+		if cut or clock < cutRest then
+			return
+		end
+		local time = (cutSeen[u] and 0.55 or 0.95) / (1 + (speed - 1) * 0.4)
+		cutSeen[u] = true
+		local old = cine:FindFirstChild("Hero")
+		if old then
+			old:Destroy()
+		end
+		local size = math.floor(math.clamp(H * 0.62, 168, 312) / 24) * 24
+		local hero = Sprite.label(cine, { Name = "Hero", Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 5 })
+		Sprite.character(hero, u.view.look, u.view.v, u.view.ev, nil, u.dir < 0)
+		if u.faces then
+			local face = Faces.attach(hero, u.view.look, u.view.v, u.view.ev, u.dir < 0, 4)
+			if face then
+				face.set(mood)
+			end
+		end
+		band.BackgroundColor3 = color
+		bandDark.BackgroundColor3 = color:Lerp(Theme.ink, 0.7)
+		for _, s in streaks do
+			s.f.BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.3)
+		end
+		cutName.Text, cutName.TextColor3, cutWho.Text = title:upper(), Theme.text, sub
+		cutName.TextSize = math.clamp(W * 0.5 / math.max(#title, 1), 11, 24)
+		local align = u.dir > 0 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right
+		cutName.TextXAlignment, cutWho.TextXAlignment = align, align
+		cutName.Size, cutWho.Size = UDim2.fromOffset(W * 0.56, 40), UDim2.fromOffset(W * 0.56, 22)
+		cine.Visible = true
+		cut = { t = 0, time = time, dir = u.dir, hero = hero, size = size, u = u }
+		act(u, Moves.charge)
+		Sfx.play("ult")
+		Sfx.play("swing", 0.6)
+	end
+	local function stepCut(real: number)
+		cut.t += real
+		local t, time, dir = cut.t, cut.time, cut.dir
+		local enter = 1 - (1 - math.clamp(t / 0.13, 0, 1)) ^ 3
+		local leave = math.clamp((t - time + 0.12) / 0.12, 0, 1) ^ 2
+		if not UI.motion then
+			enter, leave = 1, 0
+		end
+		local edge = H * 0.1 * enter * (1 - leave)
+		barTop.Size, barLow.Size = UDim2.fromOffset(W, edge), UDim2.fromOffset(W, edge + 1)
+		barLow.Position = UDim2.fromOffset(0, H - edge)
+		local slide = (enter - 1 + leave * 1.2) * W * dir
+		band.Position = UDim2.fromOffset(W / 2 + slide * 1.1, H * 0.47)
+		local drift = (t / time - 0.5) * 34 * dir
+		cut.hero.Position = UDim2.fromOffset((dir > 0 and W * 0.22 or W * 0.78) + slide * 1.4 + drift, H * 0.47)
+		local x = dir > 0 and W * 0.39 or W * 0.05
+		cutName.Position = UDim2.fromOffset(x + slide * 0.8 - drift, H * 0.47 - 34)
+		cutWho.Position = UDim2.fromOffset(x + slide * 0.7 - drift * 1.3, H * 0.47 + 10)
+		if UI.motion then
+			for _, s in streaks do
+				s.x = (s.x - real * s.v * dir) % 1.3
+				s.f.Position = UDim2.new(s.x - 0.15, 0, s.y, 0)
+				s.f.Size = UDim2.fromOffset(s.w, 4)
+			end
+		end
+		if t >= time then
+			cine.Visible = false
+			cut.u.act = nil
+			cut = nil
+			cutRest = clock + 1.6
+			fx.flash(Color3.new(1, 1, 1), 0.4)
+		end
+	end
+
+	-- impact frames: the world is replaced by a few flat drawings of the final blow --------
+	local shock = UI.frame(stage, { 0, 0, 0, 0 }, Theme.ink, { ZIndex = 16, Visible = false, ClipsDescendants = true })
+	local shot: any = nil
+	-- background, drawing, seconds, size, tilt. Only three, so it never strobes.
+	local SHOTS = {
+		{ Theme.ink, Color3.new(1, 1, 1), 0.13, 0.95, -5 },
+		{ Color3.new(1, 1, 1), Theme.ink, 0.13, 1.2, 4 },
+		{ hex(0xD8344E), Theme.ink, 0.2, 1.45, -3 },
+	}
+	local function impactFrames(u: any)
+		if not UI.motion then
+			return
+		end
+		UI.clear(shock)
+		local cx, cy = W * 0.5, H * 0.5
+		local rays, cracks, art = {}, {}, {}
+		for i = 1, 30 do
+			rays[i] = { f = UI.frame(shock, { 0, 0, 1, 1 }, Theme.text, { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 2 }), a = i / 30 * math.pi * 2 }
+		end
+		for i, mode in { "flash", "silhouette" } do
+			art[i] = Sprite.label(shock, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), ZIndex = 4 })
+			Sprite.character(art[i], u.view.look, u.view.v, u.view.ev, mode, u.dir < 0)
+		end
+		-- a jagged cut straight through the middle
+		local px, py = -20, H * 0.82
+		for i = 1, 8 do
+			local nx, ny = W * i / 8 + 10, H * (0.82 - 0.64 * i / 8) + (i % 2 == 0 and 26 or -26)
+			local f = UI.frame(shock, { 0, 0, 1, 1 }, Theme.text, { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 6, Rotation = math.deg(math.atan2(ny - py, nx - px)) })
+			f.Position = UDim2.fromOffset((px + nx) / 2, (py + ny) / 2)
+			cracks[i] = { f = f, len = math.sqrt((nx - px) ^ 2 + (ny - py) ^ 2) + 6 }
+			px, py = nx, ny
+		end
+		shot = { t = 0, i = 0, rays = rays, cracks = cracks, art = art, cx = cx, cy = cy }
+		shock.Visible = true
+		Sfx.play("ko")
+		Sfx.play("boom", 0.6, 1.6)
+	end
+	local function stepShot(real: number)
+		shot.t -= real
+		if shot.t > 0 then
+			return
+		end
+		shot.i += 1
+		local s = SHOTS[shot.i]
+		if not s then
+			shot = nil
+			shock.Visible = false
+			UI.clear(shock)
+			fx.flash(Color3.new(1, 1, 1), 0.5)
+			fx.shake = 16
+			return
+		end
+		shot.t = s[3]
+		shock.BackgroundColor3 = s[1]
+		local size = math.floor(H * 0.62 * s[4])
+		for i, a in shot.art do
+			a.Visible = (i == 1) == (shot.i == 1)
+			a.Size, a.Rotation = UDim2.fromOffset(size, size), s[5]
+		end
+		local reach = math.sqrt(W * W + H * H) / 2
+		for i, r in shot.rays do
+			local from = size * (0.5 + math.random() * 0.35)
+			local a = r.a + (math.random() - 0.5) * 0.16
+			local len = math.max(reach - from, 10) * 1.15
+			r.f.BackgroundColor3 = s[2]
+			r.f.Rotation = math.deg(a)
+			r.f.Size = UDim2.fromOffset(len, math.random(3, 7 + shot.i * 6))
+			r.f.Position = UDim2.fromOffset(shot.cx + math.cos(a) * (from + len / 2), shot.cy + math.sin(a) * (from + len / 2))
+		end
+		for _, c in shot.cracks do
+			c.f.Visible = shot.i > 1
+			c.f.BackgroundColor3 = shot.i == 2 and hex(0xD8344E) or Color3.new(1, 1, 1)
+			c.f.Size = UDim2.fromOffset(c.len, shot.i == 2 and 8 or 18)
+		end
+		Sfx.play(shot.i == 3 and "crit" or "slash", 0.6, 1.4)
+	end
+
+	-- where everyone walks -----------------------------------------------------------------
+	--[[ The whole fight is known in advance, so every fighter gets its exact route:
+		{ time, x, y, dash? } and glides along it at a steady pace. ]]
+	local paths: { [number]: { { any } } } = {}
+	local pathClock, march = 0, false
+	local function buildPaths(room: any)
+		paths = {}
+		for _, v in room.views do
+			paths[v.i] = { { 0, sx(v.x), sy(v.y) } }
+		end
+		for _, e in room.events do
+			local t = e[1]
+			if e[2] == "sum" then
+				paths[e[3].i] = { { t, sx(e[3].x), sy(e[3].y) } }
+			elseif e[2] == "mv" and paths[e[3]] then
+				local path = paths[e[3]]
+				local last = path[#path]
+				local x, y = sx(e[4]), sy(e[5])
+				local from, to = t, t
+				if e[6] == 2 then
+					from = t - 0.14 -- a leap lands with its blow
+				elseif e[6] then
+					to = t + 0.14
+				elseif t - last[1] > 0.45 then
+					from = t - 0.1 -- it stood still until now
+				else
+					from = last[1]
+				end
+				if to <= last[1] then
+					last[2], last[3] = x, y
+				else
+					if from > last[1] then
+						table.insert(path, { from, last[2], last[3] })
+					end
+					table.insert(path, { to, x, y, e[6] })
+				end
+			end
+		end
+	end
+	local function place(u: any, dt: number)
+		local path = paths[u.view.i]
+		if not path then
+			return
+		end
+		while path[u.leg + 1] and path[u.leg + 1][1] <= pathClock do
+			u.leg += 1
+		end
+		local a, b = path[u.leg], path[u.leg + 1]
+		u.x, u.y, u.walking = a[2], a[3], false
+		if b and pathClock > a[1] then
+			local k = (pathClock - a[1]) / (b[1] - a[1])
+			u.x, u.y = a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k
+			u.walking = not b[4] and math.abs(b[2] - a[2]) + math.abs(b[3] - a[3]) > 2
+			if b[4] then
+				u.fromX, u.fromY = a[2], a[3]
+			end
+		end
+		if u.lead then -- running in at the start
+			if march then
+				u.lead += dt * 330
+			end
+			if u.lead >= 0 then
+				u.lead = nil
+			else
+				u.x += u.lead
+				u.walking = true
+			end
+		end
+	end
+
+	-- events -----------------------------------------------------------------------
+	local events: { any } = {}
+	local nextEvent, peekEvent, endTime = 1, 1, 0
+	local LEAD = 0.8 -- how far ahead attacks are prepared
+	local wins = false
+	local CLOSE = { slash = true, slam = true, ball = true } :: { [string]: boolean }
+	local SHOT = { bolt = "zap", spark = "zap", laser = "zap", flame = "swing", water = "splash", note = "claim", coin = "coin", arrow = "swing" } :: { [string]: string }
+
+	-- Runs shortly before an event: starts the wind-up and lets go of shots, so blows and
+	-- projectiles arrive exactly when the damage does.
+	local function foresee(e: any, index: number)
+		if e[2] == "atk" then
+			local u, t = units[e[3]], units[e[4]]
+			if not u or not t then
+				return
+			end
+			local style, melee = e[5], u.view.melee
+			local strong = false
+			local i = index + 1
+			while events[i] and events[i][1] <= e[1] + 0.001 do
+				local h = events[i]
+				if h[2] == "hit" and h[3] == e[3] and h[6] % 2 == 1 then
+					strong = true
+					break
+				end
+				i += 1
+			end
+			u.combo = u.combo % 2 + 1
+			e.class, e.move = Moves.classOf(style, melee, u.held), strong and 3 or u.combo
+			local flight = melee and 0 or Effects.flight(style)
+			table.insert(u.queue, { keys = Moves.list[e.class][e.move], t0 = e[1] - flight, target = t })
+			if not melee then
+				cue(e[1] - flight, function()
+					if u.dead then
+						return
+					end
+					local ax, ay = hand(u)
+					local bx, by = center(t)
+					local item = Moves.throwsItem(style, u.held) and { u.view.look, u.view.v } or nil
+					if item then
+						u.empty = clock + flight + 0.12
+					end
+					fx.shoot(style, ax, ay, bx, by, item, strong)
+					Sfx.play(SHOT[style] or "swing", 1.2, 0.8)
+				end)
+			end
+		elseif e[2] == "cast" then
+			local u = units[e[3]]
+			if not u then
+				return
+			end
+			local ult, vfx = e[4] == 3, e[6]
+			e.ready = true
+			local target: any = nil
+			for _, id in e[7] do
+				local t = units[id]
+				if t and t.view.side ~= u.view.side then
+					target = target or t
+				end
+			end
+			local class = "cast"
+			if CLOSE[vfx] and u.view.melee and target then
+				class = u.held == nil and "pounce" or u.held == "none" and "punch" or u.held == "bow" and "bow" or vfx == "slam" and "heavy" or "swing"
+			elseif vfx == "note" then
+				class = "play"
+			end
+			table.insert(u.queue, { keys = Moves.list[class][3], t0 = e[1], target = target })
+			if ult then
+				cue(e[1] - 0.36, function()
+					if not u.dead then
+						cutIn(u, e[5], u.view.name, u.view.side == 1 and Rarity.get(u.view.rarity).color or Theme.bad, "roar")
+					end
+				end)
+			end
+			local shown = 0
+			for _, id in e[7] do
+				local t = units[id]
+				if t and shown < 5 then
+					shown += 1
+					local tx, ty = center(t)
+					fx.omen(vfx, tx, ty, e[1] - clock, ult)
+				end
+			end
+		end
+	end
+
+	local handlers: { [string]: (e: any) -> () } = {}
+	function handlers.mv(e)
+		local u = units[e[3]]
+		if u then
+			-- walking follows the route; a leap leaves a trail
+			if e[6] == 2 then
+				local x, y = u.fromX or u.x, u.fromY or u.y
+				local dx, dy = sx(e[4]) - x, sy(e[5]) - y
+				local len = math.sqrt(dx * dx + dy * dy)
+				fx.play("smoke", x, y - 6)
+				for i = -1, 1 do
+					fx.line(x + dx / 2, y + dy / 2 - u.size * 0.4 + i * 14, math.atan2(dy, dx), len, i == 0 and 9 or 4, i == 0 and Color3.new(1, 1, 1) or hex(0x9FC4FF), 0.26, "thin", 0, 0, 8)
+				end
+				Sfx.play("lunge")
+			end
+		end
+	end
+	function handlers.en(e)
+		local u = units[e[3]]
+		if u then
+			u.en = e[4]
+			bars(u)
+		end
+	end
+	function handlers.atk(e)
+		local u, t = units[e[3]], units[e[4]]
+		if not u or not t then
+			return
+		end
+		if not e.class then
+			foresee(e, nextEvent - 1) -- a helper that has only just appeared
+		end
+		local bx, by = center(t)
+		fx.attack(e[5], e.class, bx - u.dir * t.size * 0.12, by, u.dir, e.move)
+		feel(u, "roar", 0.3, 1)
+	end
+	function handlers.hit(e)
+		local u, from = units[e[4]], units[e[3]]
+		if not u then
+			return
+		end
+		local flags = e[6]
+		local crit, magic, dot = flags % 2 == 1, math.floor(flags / 2) % 2 == 1, math.floor(flags / 4) % 2 == 1
+		u.hp, u.sh = e[7], e[8]
+		bars(u)
+		-- several hits at the same instant land one after another
+		local wait = 0
+		if not dot then
+			if u.lastHit == e[1] then
+				u.stack += 1
+			else
+				u.lastHit, u.stack = e[1], 0
+			end
+			wait = math.min(u.stack, 8) * 0.06
+		end
+		local heavy = e[5] > u.max * 0.12
+		fx.after(wait, function()
+			local x, y = center(u)
+			if not dot then
+				u.flash = 0.07
+				local away = from and (u.x >= from.x and 1 or -1) or -u.dir
+				local push = (crit and 330 or heavy and 240 or 120) * (u.view.boss and 0.35 or 1)
+				u.kv += away * push
+				u.sv += (crit or heavy) and 5 or 2.4
+				Sfx.play(crit and "crit" or "hit")
+				if crit then
+					fx.shake = math.max(fx.shake, 5)
+					fx.impact(x, y, Theme.gold, 26, 8)
+					fx.stamp("boom", x, y, 70, Theme.gold, { life = 0.2, angle = math.random(-25, 25) })
+					hitStop(0.055)
+				else
+					fx.spray(x, y, 4, { magic and hex(0x9FC4FF) or hex(0xFFE0B0), Color3.new(1, 1, 1) }, 170, 420, 0.3, 2, away > 0 and -0.4 or math.pi + 0.4, 1.4)
+				end
+				if u.view.side == 2 then
+					countHit()
+				end
+				if crit or heavy then
+					feel(u, "hurt", 0.4, 2)
+				end
+			end
+			local color = dot and hex(0xD6A0FF) or crit and Theme.gold or magic and hex(0x9FC4FF) or u.view.side == 1 and hex(0xFF9AA8) or Theme.text
+			fx.text(x, y - u.size * 0.35, crit and UI.short(e[5]) .. "!" or UI.short(e[5]), color, crit and 19 or dot and 9 or heavy and 14 or 11, e[4] .. (crit and "c" or dot and "d" or "n"), e[5])
+		end)
+	end
+	function handlers.miss(e)
+		local u, from = units[e[4]], units[e[3]]
+		if u then
+			local x, y = center(u)
+			fx.text(x, y - u.size * 0.3, "MISS", Theme.muted, 10)
+			u.kv += (from and (u.x >= from.x and 1 or -1) or -u.dir) * 230 -- a quick hop aside
+			u.hop = 1
+			feel(u, "laugh", 0.7, 2)
+		end
+	end
+	function handlers.heal(e)
+		local u = units[e[3]]
+		if u then
+			u.hp = e[5]
+			bars(u)
+			local x, y = center(u)
+			fx.text(x, y - u.size * 0.3, "+" .. UI.short(e[4]), Theme.good, 11, e[3] .. "h", e[4])
+			if e[4] > u.max * 0.04 then
+				fx.play("heal", x, y)
+				Sfx.play("heal")
+			end
+		end
+	end
+	function handlers.sh(e)
+		local u = units[e[3]]
+		if u then
+			if e[4] > u.sh then
+				local x, y = center(u)
+				fx.stamp("shield", x, y, 50, hex(0x7FC4FF), { life = 0.35 })
+				Sfx.play("shield")
+			elseif u.sh > 0 and e[4] <= 0 then
+				local x, y = center(u)
+				fx.spray(x, y, 9, { hex(0x7FC4FF), Color3.new(1, 1, 1) }, 200, 480, 0.4, 2)
+				Sfx.play("shatter", 1.3, 0.7)
+			end
+			u.sh = e[4]
+			bars(u)
+		end
+	end
+	function handlers.st(e)
+		local u, kind = units[e[3]], e[4]
+		if not u then
+			return
+		end
+		if kind == "cleanse" then
+			for k in u.status do
+				if not k:find("up$") and k ~= "guard" and k ~= "hot" and k ~= "thorns" then
+					u.status[k] = nil
+				end
+			end
+			statuses(u)
+		elseif statusIcon[kind] then
+			if HARD[kind] and not u.status[kind] then
+				local x, y = center(u)
+				fx.text(x, y - u.size * 0.55, Ability.Ops[kind].name:upper(), hex(statusIcon[kind][2]), 9)
+				if kind == "freeze" then
+					fx.play("ice", x, y)
+				end
+			end
+			u.status[kind] = math.max(u.status[kind] or 0, clock + math.max(e[6], 0.5))
+			statuses(u)
+		end
+	end
+	function handlers.die(e)
+		local u = units[e[3]]
+		if not u then
+			return
+		end
+		u.dead, u.hp = true, 0
+		u.status, u.queue, u.act = {}, {}, nil
+		u.fall, u.fallTime = 0, u.view.boss and 1.25 or 0.5
+		statuses(u)
+		bars(u)
+		local x, y = center(u)
+		fx.impact(x, y, Theme.text, u.size * 0.4, 8)
+		Sfx.play("die", u.view.boss and 0.6 or 1)
+		if u.faces then
+			for _, face in u.faces do
+				face.set("dead")
+			end
+		elseif u.view.side == 1 and boss and not boss.dead then
+			local bx, by = center(boss)
+			feel(boss, "laugh", 1.5, 3)
+			fx.text(bx, by - boss.size * 0.6, "HA HA!", hex(0xFFB38A), 12)
+		end
+		if u.view.side == 2 then
+			local left_ = 0
+			for _, o in units do
+				left_ += o.view.side == 2 and not o.dead and 1 or 0
+			end
+			if left_ == 0 and wins then
+				-- the last one falls in slow motion
+				slowT = UI.motion and (u.view.boss and 1.5 or 0.7) or 0
+				fx.flash(Color3.new(1, 1, 1), 0.35)
+				fx.shake = 8
+				if u.view.boss then
+					impactFrames(u)
+				else
+					Sfx.play("ko")
+				end
+			end
+		end
+	end
+	function handlers.up(e)
+		local u = units[e[3]]
+		if u then
+			u.dead, u.fall, u.hp = false, nil, e[4]
+			u.f.Visible, u.rig.Visible = true, true
+			bars(u)
+			local x, y = center(u)
+			fx.play("heal", x, y, true)
+			fx.text(x, y - 30, "REVIVED", Theme.good, 10)
+			act(u, Moves.cheer)
+		end
+	end
+	function handlers.sum(e)
+		local u = addUnit(e[3])
+		bars(u)
+		local x, y = center(u)
+		fx.play("portal", x, y)
+		u.sq = -0.5
+	end
+	function handlers.cast(e)
+		local u = units[e[3]]
+		if not u then
+			return
+		end
+		if not e.ready then
+			foresee(e, nextEvent - 1)
+		end
+		local slot, name, vfx, targets = e[4], e[5], e[6], e[7]
+		local ult = slot == 3
+		local x, y = center(u)
+		fx.text(x, y - u.size * 0.6, name, ult and Theme.gold or u.view.side == 1 and hex(0x9FF0FF) or hex(0xFFB38A), ult and 14 or 10)
+		if ult then
+			dim.BackgroundTransparency = 0.4
+			fx.ring(x, y, 130, Rarity.get(u.view.rarity).color, 0.45)
+			fx.stamp("swirl", x, y, 150, Rarity.get(u.view.rarity).color, { life = 0.45, spin = 420, z = 8 })
+			fx.flash(Rarity.get(u.view.rarity).color, 0.25)
+			fx.shake = math.max(fx.shake, 9)
+			hitStop(0.1)
+		else
+			Sfx.play("magic")
+		end
+		feel(u, "roar", ult and 1 or 0.6, 2)
+		local shown = 0
+		local hx, hy = hand(u)
+		for _, id in targets do
+			local t = units[id]
+			if t and shown < 5 then
+				shown += 1
+				local tx, ty = center(t)
+				fx.after((shown - 1) * 0.05, function()
+					fx.play(vfx, tx, ty, ult, hx, hy)
+				end)
+			end
+		end
+	end
+	function handlers.warn(e)
+		local u = units[e[3]]
+		if u then
+			say("! " .. e[5]:upper() .. " !", Theme.bad, e[4])
+			u.charge = clock + e[4]
+			local x, y = center(u)
+			fx.ring(x, y, 170, Theme.bad, e[4], true)
+			fx.stamp("eye", x, y - u.size * 0.75, 44, Theme.bad, { life = math.max(e[4], 0.4) })
+			feel(u, "rage", e[4], 3)
+			Sfx.play("warn")
+		end
+	end
+	function handlers.phase(e)
+		local u = units[e[3]]
+		if u then
+			cutRest = 0
+			cutIn(u, e[4], u.view.name .. " is furious", Theme.bad, "rage")
+			say(e[4]:upper(), Theme.gold, 1.6)
+			fx.shake = 11
+			u.angry = true
+			feel(u, "rage", 2.2, 4)
+			local x, y = center(u)
+			fx.ring(x, y, 220, Theme.bad, 0.6)
+			fx.quake(x, u.y, 120, hex(0xA08A6C))
+			Sfx.play("thunder")
+		end
+	end
+
+	-- frame loop ----------------------------------------------------------------------
+	local finished: (() -> ())? = nil
+	local pose = table.create(8, 0)
+	local REST = table.create(8, 0)
+
+	-- The pose a fighter is in now, and who it reaches for.
+	local function poseOf(u: any): (any, any)
+		local a = u.act
+		if a then
+			if Moves.sample(a.keys, anim - a.t0, pose) then
+				return pose, a.target
+			end
+			u.act = nil
+		end
+		local q = u.queue
+		while q[2] and clock - q[2].t0 >= q[2].keys[1][1] do
+			table.remove(q, 1)
+		end
+		local m = q[1]
+		if m and clock - m.t0 >= m.keys[1][1] then
+			if Moves.sample(m.keys, clock - m.t0, pose) then
+				return pose, m.target
+			end
+			table.remove(q, 1)
+		end
+		return nil, nil
+	end
+
+	local function stepUnit(u: any, dt: number)
+		local size, dir = u.size, u.dir
+		local ease = 1 - math.exp(-dt * 9)
+		u.gy = math.clamp(u.y + u.gy, yTop - 6, yBottom + 6) - u.y
+		u.px += (u.gx - u.px) * ease
+		u.py += (u.gy - u.py) * ease
+		place(u, dt)
+		local moving = u.walking
+		-- recoil and squash are springs
+		u.kv += (-u.kx * 260 - u.kv * 22) * dt
+		u.kx = math.clamp(u.kx + u.kv * dt, -44, 44)
+		u.sv += (-u.sq * 420 - u.sv * 20) * dt
+		u.sv = math.clamp(u.sv, -5, 5)
+		u.sq = math.clamp(u.sq + u.sv * dt, -0.5, u.view.boss and 0.1 or 0.22)
+
+		local ox, oy, turn, squash = u.kx, 0, math.clamp(u.kx * 0.7, u.view.boss and -9 or -24, u.view.boss and 9 or 24), u.sq
+		local lift = 0
+		local p, target = nil, nil
+		if not u.dead then
+			p, target = poseOf(u)
+		end
+		local held = u.status.freeze or u.status.stun
+		if p then
+			if target and p[6] ~= 0 then
+				local dx, dy = target.x + target.px - u.x - u.px, target.y + target.py - u.y - u.py
+				local d = math.max(math.sqrt(dx * dx + dy * dy), 1)
+				local go = math.clamp(d - (size + target.size) * 0.3, 16, W * 0.45) * p[6]
+				ox += dx / d * go
+				oy += dy / d * go
+			end
+			lift += p[7] * size / 72
+			turn += p[5] * dir
+			squash += p[8]
+		elseif not u.dead and not held then
+			if moving then
+				-- a light run: leaning in, quick steps, dust behind the heels
+				local s = math.sin(anim * 17 + u.phase)
+				lift += math.abs(s) * size * 0.07
+				turn += 9 * dir + s * 2.5
+				u.step += dt
+				if u.step > 0.13 then
+					u.step = 0
+					fx.bit(u.x + u.px - dir * size * 0.2, u.y + u.py - 4, -dir * 50, -24, 0, 0.3, 6, hex(0xB9AE9C), 0, true)
+				end
+			else
+				squash += math.sin(anim * (u.angry and 9 or 4.5) + u.phase) > 0.2 and 0.035 or 0 -- two steps: resizing a sprite is not free
+			end
+		elseif u.status.stun then
+			turn += math.sin(anim * 5) * 7
+		end
+		p = p or REST
+		if u.hop and u.hop > 0 then
+			lift += math.sin(u.hop * math.pi) * 14
+			u.hop = math.max(u.hop - dt * 4.5, 0)
+		end
+		if u.charge then
+			if clock > u.charge then
+				u.charge = nil
+			else
+				ox += math.sin(clock * 60) * 3
+				squash += 0.08
+			end
+		end
+		if u.flash > 0 then
+			u.flash -= dt
+		end
+		local lit = u.flash > 0
+		if lit ~= u.lit then
+			u.lit = lit
+			u.white.Visible, u.white.Parent = lit, lit and u.rig or nil
+			if u.armWhite then
+				u.armWhite.Visible, u.armWhite.Parent = lit, lit and u.arm or nil
+			end
+		end
+
+		if u.fall then
+			u.fall += dt
+			local f = math.min(u.fall / u.fallTime, 1)
+			if u.view.boss then
+				-- a boss goes down slowly, with explosions all over it
+				ox += math.sin(anim * 70) * 5
+				squash += f * 0.25
+				u.flash = math.floor(anim * 14) % 2 == 0 and 0.03 or 0
+				u.boomAt = (u.boomAt or 0) - dt
+				if u.boomAt <= 0 then
+					u.boomAt = 0.13
+					local x, y = center(u)
+					x, y = x + math.random(-40, 40), y + math.random(-40, 40)
+					fx.play("fire", x, y)
+				end
+			else
+				-- everyone else is knocked off their feet
+				ox -= dir * 110 * f
+				lift += math.sin(f * math.pi) * 56
+				turn -= dir * 400 * f
+			end
+			if f >= 1 then
+				u.fall = nil
+				u.f.Visible = false
+				local x, y = u.x + u.px + ox, u.y + u.py - size * 0.4
+				fx.spray(x, y, u.view.boss and 60 or 16, u.colors, u.view.boss and 420 or 230, 620, u.view.boss and 1 or 0.6, 4)
+				fx.ring(x, y, u.view.boss and 220 or 60, Theme.text, 0.35)
+				if u.view.boss then
+					fx.play("star", x, y, true)
+					fx.flash(Color3.new(1, 1, 1), 0.5)
+					fx.shake = 14
+					Sfx.play("boom", 0.7, 1.6)
+				end
+				return
+			end
+		end
+		if u.nextStatus and clock > u.nextStatus and next(u.status) then
+			statuses(u)
+		end
+
+		if u.faces and not u.dead then
+			local mood = anim < (u.moodTill or 0) and u.mood or resting(u)
+			for _, face in u.faces do
+				face.set(mood)
+				face.step(anim)
+			end
+			u.sweat = (u.sweat or 0) - dt
+			if u.sweat <= 0 then
+				local x, y = center(u)
+				if mood == "panic" then
+					u.sweat = 0.3
+					fx.bit(x + math.random(-24, 24), y - size * 0.35, math.random(-60, 60), -90, 420, 0.5, 6, hex(0x7FD4FF))
+				elseif u.angry then
+					u.sweat = 0.12
+					fx.bit(x + math.random(-30, 30), y - size * 0.3, math.random(-10, 10), -70, 0, 0.5, 6, math.random() < 0.5 and Theme.bad or hex(0xF0833A), 0, true)
+				end
+			end
+		end
+
+		squash = math.clamp(squash, -0.28, 0.3)
+		local w, h = size * (1 + squash), size * (1 - squash)
+		u.rig.Size = UDim2.fromOffset(math.floor(w), math.floor(h))
+		u.rig.Position = UDim2.fromOffset(math.floor(size / 2 - w / 2 + ox), math.floor(size - h + oy - lift))
+		u.rig.Rotation = math.floor(turn + 0.5)
+		u.shadow.Position = UDim2.fromOffset(math.floor(size * 0.2 + ox), math.floor(size - 7 + oy))
+		if u.arm then
+			local sway = p ~= REST and p[2] or moving and math.sin(anim * 17 + u.phase) * 16 or math.sin(anim * 4.5 + u.phase) > 0.2 and 3 or -2
+			u.arm.Position = UDim2.fromScale(0.5 + (5 + p[3]) * dir / 24, (16 + p[4]) / 24)
+			u.arm.Rotation = math.floor(sway * dir + 0.5)
+			u.arm.Visible = not (u.empty and clock < u.empty)
+		end
+		u.f.Position = UDim2.fromOffset(math.floor(u.x + u.px - size / 2), math.floor(u.y + u.py - size + 4))
+		u.f.ZIndex = 10 + math.floor((u.y + u.py) / 4) + (p ~= REST and p[6] > 0.3 and 40 or 0)
+	end
+
+	ctx.track(RunService.RenderStepped:Connect(function(real)
+		if paused then
+			return
+		end
+		fx.watch(real)
+		real = math.min(real, 0.1)
+		local dt = real * (playing and speed or 1)
+		stopRest = math.max(stopRest - real, 0)
+		if stopT > 0 then
+			stopT -= real
+			dt *= 0.06
+		end
+		if slowT > 0 then
+			slowT -= real
+			dt *= 0.35
+		end
+		if cut then
+			stepCut(real)
+			dt = 0
+			anim += real
+		end
+		if shot then
+			stepShot(real)
+			dt = 0
+		end
+		clock += dt
+		if playing then
+			pathClock = clock
+		end
+		anim += dt
+		if playing and not cut and not shot then
+			while peekEvent <= #events and events[peekEvent][1] <= clock + LEAD do
+				local ok, err = pcall(foresee, events[peekEvent], peekEvent)
+				if not ok then
+					warn("[Battle] foresee: " .. tostring(err))
+				end
+				peekEvent += 1
+			end
+		end
+		for i = #cues, 1, -1 do
+			local c = cues[i]
+			if c.t <= clock then
+				table.remove(cues, i)
+				c.fn()
+			end
+		end
+		if playing then
+			while nextEvent <= #events and events[nextEvent][1] <= clock and not cut and not shot do
+				local e = events[nextEvent]
+				nextEvent += 1
+				local ok, err = pcall(handlers[e[2]], e)
+				if not ok then
+					warn("[Battle] " .. e[2] .. ": " .. tostring(err))
+				end
+			end
+			if nextEvent > #events and clock >= endTime then
+				playing = false
+				if finished then
+					task.spawn(finished)
+				end
+			end
+		end
+		fx.step(dt)
+		local shake = UI.motion and fx.shake or 0
+		world.Position = UDim2.fromOffset(math.random(-1, 1) * math.floor(shake), math.random(-1, 1) * math.floor(shake * 0.6))
+		if dim.BackgroundTransparency < 1 then
+			dim.BackgroundTransparency = math.min(dim.BackgroundTransparency + dt * 1.1, 1)
+		end
+		if banner.Visible then
+			if clock > bannerUntil then
+				banner.Visible = false
+			else
+				bannerText.TextTransparency = math.floor(clock * 6) % 2 == 0 and 0 or 0.25
+			end
+		end
+		if combo.n > 0 then
+			combo.pop = math.max(combo.pop - real * 7, 0)
+			comboText.TextSize = 18 + math.floor(combo.pop * 8)
+			if clock > combo.till then
+				combo.n, comboText.Text, comboSub.Visible = 0, "", false
+			end
+		end
+		-- Fighters bunch up on one target. Nudge the drawings apart so everyone stays visible.
+		local standing = {}
+		for _, u in units do
+			if not u.dead then
+				u.gx, u.gy = u.gx * 0.9, u.gy * 0.9
+				table.insert(standing, u)
+			end
+		end
+		for i, a in standing do
+			for j = i + 1, #standing do
+				local b = standing[j]
+				local rx, ry = (a.size + b.size) * 0.36, (a.size + b.size) * 0.24
+				local dx, dy = (b.x + b.gx - a.x - a.gx) / rx, (b.y + b.gy - a.y - a.gy) / ry
+				local d = math.sqrt(dx * dx + dy * dy)
+				if d < 1 then
+					if d < 0.05 then
+						dx, dy, d = 0.3, (i + j) % 2 == 0 and 1 or -1, 1.04
+					end
+					local push = (1 - math.min(d, 0.9)) * 0.5
+					local wx, wy = dx / d * push * rx, dy / d * push * ry
+					a.gx -= wx
+					a.gy -= wy
+					b.gx += wx
+					b.gy += wy
+				end
+			end
+		end
+		for _, u in units do
+			if not u.dead or u.fall then
+				stepUnit(u, dt)
+			end
+		end
+	end))
+
+	-- between rooms -------------------------------------------------------------------
+	local function lootRow(parent: Instance, y: number, loot: any)
+		local bundle = table.clone(loot.mats)
+		bundle.coins, bundle.xp, bundle.tokens, bundle.essence = loot.coins, loot.xp, loot.tokens, loot.essence
+		Cards.bundle(parent, 0, y, bundle, { width = 430 })
+		local rows = 0
+		for i, item in loot.items do
+			if i <= 7 then
+				local slot = Cards.item(parent)
+				slot.gui.Position = UDim2.fromOffset((i - 1) * 58, y + 60)
+				slot.gui.Size = UDim2.fromOffset(54, 54)
+				slot.set({ item = item })
+				rows = 1
+			end
+		end
+		return rows
+	end
+
+	-- Yields until a choice is made; returns the blessing id.
+	local function choose(room: any): string?
+		if not room.boons then
+			return nil
+		end
+		local picked: string? = nil
+		local w, h = math.min(W - 30, 620), math.min(H - 20, 330)
+		local box = UI.panel(popup, { "c", "c", w, h }, { soft = true, edge = Theme.gold })
+		UI.text(box, room.kind == "treasure" and "TREASURE!" or "ROOM CLEARED", { 0, 14, 0, 16 }, { font = "title", size = 14, align = "c", color = Theme.gold })
+		local strip = UI.frame(box, { 20, 38, -20, 116 })
+		lootRow(strip, 0, room.loot)
+		UI.text(box, "Choose a blessing for the rest of this run", { 0, h - 180, 0, 18 }, { align = "c", size = 16, font = "bold" })
+		local cw = (w - 40) / 3
+		for i, id in room.boons do
+			local boon: any
+			for _, b in Dungeons.boons do
+				if b.id == id then
+					boon = b
+				end
+			end
+			local b = UI.button(box, { 16 + (i - 1) * (cw + 4), h - 156, cw, 140 }, { text = "", kind = "quiet", name = "Boon" .. i, sound = "claim", onClick = function()
+				picked = id
+			end })
+			UI.icon(b.body, boon.icon, boon.color, { "c", 10, 40, 40 })
+			UI.text(b.body, boon.name, { 4, 54, -4, 16 }, { font = "title", size = 10, align = "c", color = Theme.gold })
+			UI.text(b.body, boon.text or Describe.hooks(Ability.parseHooks(boon.hooks)), { 8, 74, -8, -8 }, { size = 15, align = "c", valign = "t", wrap = true })
+		end
+		while not picked and ctx.alive() and not (raid and Social.hasRoom()) do
+			task.wait()
+		end
+		box:Destroy()
+		return picked
+	end
+
+	local function curtain(text: string, sub: string, color: Color3)
+		UI.clear(cover)
+		cover.BackgroundTransparency = 0
+		UI.text(cover, text, { 0, H / 2 - 26, 0, 22 }, { font = "title", size = 18, align = "c", color = color })
+		UI.text(cover, sub, { 0, H / 2 + 6, 0, 20 }, { size = 18, align = "c", font = "bold" })
+	end
+	local function openCurtain()
+		UI.clear(cover)
+		UI.tween(cover, 0.25, { BackgroundTransparency = 1 })
+	end
+
+	local function showResults(results: any)
+		if ctx.alive() then
+			App.go("Results", { results = results })
+		end
+	end
+
+	-- Plays one room; returns when it is over.
+	local function playRoom(room: any)
+		here.Position = UDim2.fromOffset(left + 84 + (room.index - 1) * 27, 50)
+		if floorText then
+			floorText.Text = "Floor " .. room.index .. "   Best " .. math.max(run.best or 0, State.p.infinity.best)
+		elseif room.index > 1 and pips[room.index - 1] then
+			UI.frame(pips[room.index - 1], { 0, 0, 0, 0 }, Theme.ink, { BackgroundTransparency = 0.5, ZIndex = 5 })
+		end
+		curtain(duel and "YOU  VS  " .. duel.foe:upper() or infinity and "FLOOR " .. room.index or "ROOM " .. room.index .. " OF " .. #run.rooms, (ROOM_NAME :: any)[room.kind], room.kind == "boss" and Theme.bad or room.kind == "elite" and Theme.hex(0xB36BF2) or Theme.gold)
+		Sfx.play("step")
+		Sfx.song(duel and "duel" or room.kind == "boss" and "boss" or "battle")
+		for _, u in units do
+			u.f:Destroy()
+		end
+		travel(room.place)
+		cues, cutRest, combo.till = {}, 0, 0
+		units, boss = {}, nil
+		bossBox.Visible, banner.Visible = false, false
+		clock, pathClock, march = 0, 0, false
+		if room.kind == "treasure" then
+			task.wait(0.8)
+			openCurtain()
+			local chest = UI.icon(field, "chest", 0xC9603A, { "c", scene.floorY - 40, 144, 144 }, { ZIndex = 50 })
+			UI.tween(chest, 0.3, { Size = UDim2.fromOffset(152, 152) }, Enum.EasingStyle.Back)
+			fx.play("coin", W / 2, scene.floorY + 30, true)
+			fx.ring(W / 2, scene.floorY + 10, 200, Theme.gold, 0.6)
+			Sfx.fanfare(3)
+			task.wait(1)
+			chest:Destroy()
+			return
+		end
+		buildPaths(room)
+		local warm: { [string]: boolean } = {}
+		for _, e in room.events do -- helpers called in mid-fight: draw them now
+			if e[2] == "sum" and not warm[e[3].look] then
+				local v = e[3]
+				warm[v.look] = true
+				Sprite.warm(v.look, v.v, v.ev, SpriteArt.heldBy(v.look) ~= nil, v.side == 2)
+			end
+		end
+		for _, v in room.views do
+			if v.side == 2 then
+				v.uid = nil -- only your own team gets cards
+			end
+			bars(addUnit(v))
+		end
+		buildCards(room.views)
+		for _, u in units do
+			bars(u)
+		end
+		-- heroes run in, enemies wait
+		for _, u in units do
+			if u.view.side == 1 then
+				u.lead = -170
+			end
+		end
+		task.wait(0.75)
+		if boss then
+			-- the boss drops in from above, roars, and laughs at you
+			local b = boss
+			act(b, Moves.drop)
+			b.act.t0 = anim + 0.25
+			feel(b, "angry", 0.6, 3)
+			openCurtain()
+			march = true
+			task.wait(0.57)
+			fx.shake = 14
+			fx.quake(b.x, b.y, 130, hex(0xA08A6C))
+			Sfx.play("boom", 0.8, 1.4)
+			feel(b, "roar", 0.8, 4)
+			say(b.view.name:upper(), Theme.bad, 1.3)
+			task.wait(0.55)
+			Sfx.play("thunder")
+			feel(b, "laugh", 0.9, 4)
+			local bx, by = center(b)
+			fx.text(bx, by - b.size * 0.6, "HA HA!", hex(0xFFB38A), 13)
+			task.wait(0.5)
+		else
+			openCurtain()
+			march = true
+		end
+		task.wait(0.5)
+		if not ctx.alive() then
+			return
+		end
+		events, nextEvent, peekEvent, endTime, clock, wins = room.events, 1, 1, room.time, 0, room.win
+		banner.Visible = false
+		local done = false
+		finished = function()
+			done = true
+		end
+		pathClock = 0
+		playing = true
+		while not done and ctx.alive() do
+			task.wait()
+		end
+		if not ctx.alive() then
+			return
+		end
+		if room.win then
+			Sfx.play("win")
+			say(room.kind == "boss" and "BOSS DEFEATED!" or "VICTORY!", Theme.gold, 0.9)
+			for _, u in units do
+				if u.view.side == 1 and not u.dead then
+					task.delay(math.random() * 0.25, act, u, Moves.cheer)
+				end
+			end
+		else
+			Sfx.play("lose")
+			say("DEFEATED", Theme.bad, 1.2)
+			if boss and not boss.dead then
+				feel(boss, "laugh", 3, 5)
+			end
+		end
+		task.wait(room.kind == "boss" and 1.9 or 1.1)
+	end
+
+	local leaving = false
+	leaveBtn = UI.button(hud, { -right, 8, 42, 34 }, { icon = "cross", iconSize = 20, kind = "danger", name = "Leave", tip = duel and "Skip to the result" or "Leave the dungeon", onClick = function()
+		if duel then
+			if not leaving then
+				leaving = true
+				App.go("Arena", { result = duel })
+			end
+			return
+		end
+		paused = true
+		local yes = UI.confirm({ title = "LEAVE THE DUNGEON?", text = (infinity or raid) and "You keep everything from the rooms you cleared." .. (raid and " The others go on without you." or "") or "You keep the gear and materials from cleared rooms. Walking out of an unfinished fight costs 40% of the coins and XP.", yes = "LEAVE", no = "KEEP GOING", danger = true })
+		paused = false
+		if yes and not leaving and ctx.alive() then
+			leaving = true
+			local ok, r = State.request("run.leave")
+			if ok then
+				showResults(r.results)
+			else
+				leaving = false
+			end
+		end
+	end })
+
+	task.spawn(function()
+		-- the next message of a raid: a room to play or the results
+		local function raidRoom(): any
+			local waited = os.clock()
+			while ctx.alive() and not leaving and not Social.hasRoom() do
+				task.wait(0.05)
+				if os.clock() - waited > 150 then
+					return nil
+				end
+			end
+			return ctx.alive() and not leaving and Social.takeRoom() or nil
+		end
+		if raid then
+			curtain(raid.name:upper(), table.concat(run.names, ", "), Theme.gold)
+			local first = raidRoom()
+			if not first then
+				return
+			elseif first.results then
+				showResults(first.results)
+				return
+			end
+			run.room = first
+		elseif infinity and next(run.gifts or {}) then
+			local list = {}
+			for _, b in Dungeons.boons do
+				if run.gifts[b.id] then
+					table.insert(list, b.name .. (run.gifts[b.id] > 1 and " x" .. run.gifts[b.id] or ""))
+				end
+			end
+			UI.toast("You start with: " .. table.concat(list, ", ") .. ".", "gold", "star", 0xF2BE2E)
+		end
+		local room = run.room
+		while ctx.alive() and not leaving do
+			playRoom(room)
+			if not ctx.alive() or leaving then
+				return
+			end
+			if duel then
+				leaving = true
+				App.go("Arena", { result = duel })
+				return
+			end
+			local boon = choose(room)
+			if not ctx.alive() or leaving then
+				return
+			end
+			curtain(raid and "WAITING FOR THE OTHERS" or "...", "", Theme.muted)
+			local ok, r
+			for _ = 1, 6 do
+				ok, r = State.request("run.next", { boon = boon }, true)
+				if ok or r ~= "The fight is not over yet." then
+					break
+				end
+				task.wait(0.5)
+			end
+			if leaving or not ctx.alive() then
+				return
+			elseif raid then
+				r = raidRoom()
+				if not r then
+					if ctx.alive() and not leaving then
+						App.go("Home")
+					end
+					return
+				end
+				r = { results = r.results, room = r }
+			elseif not ok then
+				UI.toast(tostring(r), "bad")
+				App.go("Home")
+				return
+			end
+			if r.results then
+				showResults(r.results)
+				return
+			end
+			room = r.room
+		end
+	end)
+end
+
+return Battle

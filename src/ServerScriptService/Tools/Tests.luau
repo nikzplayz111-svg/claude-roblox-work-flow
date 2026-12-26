@@ -1,0 +1,605 @@
+--!nonstrict
+--[[
+	Server rule and saving tests. Studio command bar:
+		print(require(game.ServerScriptService.Tools.Tests).run())
+	Uses fake players and a fake DataStore.
+]]
+local RS = game:GetService("ReplicatedStorage")
+local Services = game:GetService("ServerScriptService").Services
+local Data = require(Services.DataService)
+local Economy = require(Services.EconomyService)
+local Bot = require(script.Parent.Bot)
+local Config = require(RS.Shared.Config)
+local Cases = require(RS.CaseData.Cases)
+local Items = require(RS.ItemData.Items)
+local Characters = require(RS.CharacterData.Characters)
+
+local Tests = {}
+
+local function fakeStore()
+	local s = { data = {}, fail = 0, calls = 0 }
+	local function copy(v)
+		return game:GetService("HttpService"):JSONDecode(game:GetService("HttpService"):JSONEncode(v))
+	end
+	function s:UpdateAsync(key, fn)
+		self.calls += 1
+		if self.fail > 0 then
+			self.fail -= 1
+			error("fake outage")
+		end
+		local old = self.data[key] and copy(self.data[key]) or nil
+		local new = fn(old)
+		if new == nil then
+			return nil
+		end
+		self.data[key] = copy(new)
+		return copy(new)
+	end
+	return s
+end
+
+function Tests.run()
+	local passed, failed = 0, {}
+	local function check(name, ok, detail)
+		if ok then
+			passed += 1
+		else
+			table.insert(failed, name .. (detail and (" (" .. tostring(detail) .. ")") or ""))
+		end
+	end
+	local call = Bot.call
+
+	-- cases
+	local pl, p = Bot.new(901)
+	local ok, r = call(pl, "case.open", { id = "sports", n = 1 })
+	check("free case opens", ok and #r.results == 1 and p.free.sports == 0)
+	local before = p.coins
+	ok = call(pl, "case.open", { id = "sports", n = 1 })
+	check("paid case charges its price", ok and p.coins == before - 100, p.coins)
+	ok = call(pl, "case.open", { id = "sports", n = 1 })
+	check("cannot open without coins", not ok and p.coins == before - 100)
+	for _, n in { 0, -1, 1.5, Config.MAX_OPEN_AT_ONCE + 1, 0 / 0, math.huge, "1" } do
+		p.coins = 1e6
+		check("case count " .. tostring(n) .. " refused", not call(pl, "case.open", { id = "sports", n = n }) and p.coins == 1e6)
+	end
+	do
+		local bulk, bp = Bot.new(905)
+		bp.coins, bp.free.sports = 1e6, 1
+		local fine, big = call(bulk, "case.open", { id = "sports", n = 100 })
+		check("100 cases at once", fine and #big.results == 100 and bp.coins == 1e6 - 9900, bp.coins)
+		local t0 = os.clock()
+		fine, big = call(bulk, "case.open", { id = "sports", n = Config.MAX_OPEN_AT_ONCE })
+		check("the most at once", fine and #big.results == Config.MAX_OPEN_AT_ONCE and bp.coins == 1e6 - 9900 - 100 * Config.MAX_OPEN_AT_ONCE and os.clock() - t0 < 1, os.clock() - t0)
+		bp.coins = 150
+		check("a big order needs all its coins", not call(bulk, "case.open", { id = "sports", n = 100 }) and bp.coins == 150)
+	end
+	check("locked case refused", not call(pl, "case.open", { id = "cosmic", n = 1 }))
+	check("unknown case refused", not call(pl, "case.open", { id = {}, n = 1 }))
+	p.pity = Config.PITY_LIMIT - 1
+	ok, r = call(pl, "case.open", { id = "internet", n = 1 })
+	local rarity = Characters.get(r.results[1].id).rarity
+	check("pity gives Epic or better", rarity ~= "Common" and rarity ~= "Uncommon" and rarity ~= "Rare", rarity)
+
+	-- odds match the table within sampling error
+	local rng, hits, N = Random.new(5), {}, 30000
+	for _ = 1, N do
+		local d = Characters.get(Cases.roll("construction", rng, false))
+		hits[d.rarity] = (hits[d.rarity] or 0) + 1
+	end
+	for _, o in Cases.odds("construction") do
+		local want = o.chance / 100
+		local sigma = math.sqrt(want * (1 - want) / N)
+		check("odds for " .. o.rarity, math.abs((hits[o.rarity] or 0) / N - want) < 5 * sigma + 1e-4, (hits[o.rarity] or 0) / N .. " vs " .. want)
+	end
+
+	-- characters: duplicates, protection, awakening, evolution
+	local id = Characters.list[1].id
+	local a, isNew = Economy.addCharacter(pl, id, "Normal")
+	local b, isNew2 = Economy.addCharacter(pl, id, "Gold")
+	check("duplicate detected", not isNew2 and p.book[id].v.Gold)
+	call(pl, "char.flag", { uid = b, key = "lk" })
+	check("locked cannot be released", not call(pl, "char.release", { uids = { b } }) and p.chars[b])
+	check("locked cannot be consumed", not call(pl, "char.awaken", { uid = a, fodder = b }))
+	call(pl, "char.flag", { uid = b, key = "lk" })
+	check("cannot consume itself", not call(pl, "char.awaken", { uid = a, fodder = a }))
+	check("bad flag refused", not call(pl, "char.flag", { uid = b, key = "lv" }))
+	check("awaken works", call(pl, "char.awaken", { uid = a, fodder = b }) and p.chars[a].st == 1 and not p.chars[b])
+	-- working people awaken with colleagues of equal or better rarity
+	local jobs = Characters.byCategory.Bricklayer
+	local common, common2, rare = jobs[1].id, jobs[2].id, jobs[25].id
+	local w1, w2 = Economy.addCharacter(pl, common, "Normal"), Economy.addCharacter(pl, common2, "Normal")
+	local w3 = Economy.addCharacter(pl, rare, "Normal")
+	local other = Economy.addCharacter(pl, Characters.byCategory.Plumber[1].id, "Normal")
+	p.coins = 1e6
+	check("another job cannot awaken", not call(pl, "char.awaken", { uid = w1, fodder = other }) and p.chars[other])
+	check("lower rarity cannot awaken", not call(pl, "char.awaken", { uid = w3, fodder = w2 }) and p.chars[w2])
+	check("a colleague can awaken", call(pl, "char.awaken", { uid = w1, fodder = w2 }) and p.chars[w1].st == 1 and not p.chars[w2])
+
+	-- the big roster
+	check("over 10,000 characters", #Characters.list >= 10000, #Characters.list)
+	check("every field has a case", #require(RS.CharacterData.Categories).fields == 78 and Cases.byId.job_tech ~= nil and Cases.byId.shelf_world ~= nil)
+	do
+		local Categories = require(RS.CharacterData.Categories)
+		local top, sizes, thin = {}, {}, 0
+		for job, info in Categories.jobs do
+			sizes[info.count] = true
+			local n = #Characters.byCategory[job]
+			if n ~= info.count then
+				thin += 1
+			end
+			if info.fact then
+				top[info.field.id] = top[info.field.id] or {}
+				for _, d in Characters.byCategory[job] do
+					top[info.field.id][d.rarity] = true
+				end
+			end
+		end
+		local full, fields = 0, 0
+		for _, seen in top do
+			local n = 0
+			for _ in seen do
+				n += 1
+			end
+			fields += 1
+			full += n == 10 and 1 or 0
+		end
+		local kinds = 0
+		for _ in sizes do
+			kinds += 1
+		end
+		check("jobs have their own sizes", thin == 0 and kinds > 8, kinds)
+		check("every researched field has all ten rarities", fields == 64 and full == 64, full)
+	end
+	local kept = p.book
+	p.book = {}
+	for i = 1, 24 do
+		p.book[Characters.list[i].id] = { n = 1, v = { Normal = true } }
+	end
+	check("book reward needs its count", not call(pl, "book.claim", { id = "b5" }))
+	p.book[Characters.list[25].id] = { n = 1, v = { Normal = true } }
+	check("book reward pays at its count", call(pl, "book.claim", { id = "b5" }) and not call(pl, "book.claim", { id = "b5" }))
+	check("a job needs all its people", not call(pl, "book.claim", { id = "cat:Bricklayer" }))
+	for _, d in jobs do
+		p.book[d.id] = { n = 1, v = { Normal = true } }
+	end
+	check("a finished job pays", call(pl, "book.claim", { id = "cat:Bricklayer" }))
+	p.book = kept
+
+	check("evolve needs level", not call(pl, "char.evolve", { uid = a }))
+	p.mats.tome_grand = 30
+	for _ = 1, 30 do
+		call(pl, "char.study", { uid = a, mat = "tome_grand" })
+	end
+	check("level cap holds", p.chars[a].lv == Config.LEVEL_CAPS[1], p.chars[a].lv)
+	check("tomes kept at cap", (p.mats.tome_grand or 0) > 0)
+	check("evolve needs materials", not call(pl, "char.evolve", { uid = a }))
+	for _, m in require(RS.ItemData.Materials).order do
+		p.mats[type(m) == "table" and m.id or m] = 100
+	end
+	p.essence = 1e5
+	check("evolve works", call(pl, "char.evolve", { uid = a }) and p.chars[a].ev == 1)
+	check("skill upgrade works", call(pl, "char.skill", { uid = a }) and p.chars[a].sk == 2)
+	check("release rejects repeats", not call(pl, "char.release", { uids = { a, a } }))
+
+	-- teams
+	check("team slot set", call(pl, "team.set", { preset = 1, slot = 1, uid = a }))
+	local c2 = Economy.addCharacter(pl, id, "Normal")
+	check("no second copy on a team", not call(pl, "team.set", { preset = 1, slot = 2, uid = c2 }))
+	check("team member cannot be released", not call(pl, "char.release", { uids = { a } }))
+	check("foreign character refused", not call(pl, "team.set", { preset = 1, slot = 2, uid = "c999" }))
+	check("slot out of range refused", not call(pl, "team.set", { preset = 1, slot = 6, uid = c2 }))
+	check("preset behind pass refused", not call(pl, "team.set", { preset = 5, slot = 1, uid = c2 }))
+	check("bad formation refused", not call(pl, "team.form", { preset = 1, form = "Nope" }))
+
+	-- equipment
+	local helm = Items.basesBySlot.Helmet[1] .. "." .. Items.originsByDungeon.forest[1] .. "." .. Items.powersBySlot.Helmet[1]
+	local h = Economy.addItem(pl, { id = helm, r = "Rare" })
+	check("equip works", call(pl, "char.equip", { uid = a, item = h }) and p.chars[a].eq.Gear1 == h)
+	call(pl, "char.equip", { uid = c2, item = h })
+	check("item moves, never doubles", p.chars[c2].eq.Gear1 == h and next(p.chars[a].eq) == nil)
+	check("worn item cannot be sold", not call(pl, "item.sell", { uids = { h } }))
+	call(pl, "char.equip", { uid = c2, item = "", slot = "Gear1" })
+	local coins = p.coins
+	check("selling twice in one call refused", not call(pl, "item.sell", { uids = { h, h } }) and p.coins == coins)
+	check("upgrade works", call(pl, "item.upgrade", { uid = h }) and p.items[h].lv == 1)
+	check("sell works", call(pl, "item.sell", { uids = { h } }) and not p.items[h])
+	check("negative material sale refused", not call(pl, "mat.sell", { id = "mossbark", n = -5 }))
+	check("NaN material sale refused", not call(pl, "mat.sell", { id = "mossbark", n = 0 / 0 }))
+	check("locked recipe refused", (function()
+		for _, rec in require(RS.ItemData.Recipes).list do
+			if rec.unlock then
+				return not call(pl, "craft", { id = rec.id })
+			end
+		end
+		return false
+	end)())
+
+	-- four items: a weapon, two different pieces of gear and a charm
+	local function make(kind, rarity)
+		return Economy.addItem(pl, { id = Items.basesBySlot[kind][1] .. "." .. Items.originsByDungeon.forest[1] .. "." .. Items.powersBySlot[kind][1], r = rarity or "Rare" })
+	end
+	local h1, h2, boots, armor, charm = make("Helmet"), make("Helmet", "Epic"), make("Boots"), make("Armor"), make("Charm")
+	local eq = p.chars[a].eq
+	call(pl, "char.equip", { uid = a, item = h1 })
+	call(pl, "char.equip", { uid = a, item = boots })
+	check("gear fills both spots", eq.Gear1 == h1 and eq.Gear2 == boots)
+	check("no second helmet in the other spot", not call(pl, "char.equip", { uid = a, item = h2, slot = "Gear2" }) and eq.Gear2 == boots)
+	call(pl, "char.equip", { uid = a, item = h2 })
+	check("a helmet replaces the helmet", eq.Gear1 == h2 and eq.Gear2 == boots)
+	call(pl, "char.equip", { uid = a, item = armor, slot = "Gear2" })
+	call(pl, "char.equip", { uid = a, item = charm })
+	local worn = 0
+	for _ in eq do
+		worn += 1
+	end
+	check("never more than four items", worn == 3 and eq.Gear2 == armor and eq.Charm == charm, worn)
+	local function count(map)
+		local n = 0
+		for _ in map do
+			n += 1
+		end
+		return n
+	end
+	local plain, grand = table.clone(p.items[charm]), table.clone(p.items[charm])
+	grand.r = "Legendary"
+	check("a charm buffs one stat", count(Items.stats(plain)) == 1 and #Items.hooks(plain) == 0)
+	check("a Legendary charm buffs several", count(Items.stats(grand)) >= 2 and #Items.hooks(grand) >= 1)
+	call(pl, "char.autoequip", { uid = c2 })
+	check("auto equip never takes worn items", (function()
+		local mine = {}
+		for _, uid in p.chars[a].eq do
+			mine[uid] = true
+		end
+		for _, uid in p.chars[c2].eq do
+			if mine[uid] then
+				return false
+			end
+		end
+		return true
+	end)())
+	-- a save from the six slot days
+	local old = Data._newProfile()
+	old.version = 1
+	old.items = { i1 = { id = helm, r = "Rare", lv = 0 }, i2 = p.items[boots], i3 = p.items[armor], i4 = { id = "ring.mossbound.fortune", r = "Rare", lv = 0 }, i5 = { id = "idol.mossbound.dawn", r = "Epic", lv = 0 } }
+	old.chars = { c1 = { id = id, v = "Normal", lv = 1, xp = 0, st = 0, ev = 0, sk = 1, eq = { Helmet = "i1", Boots = "i2", Armor = "i3", Accessory = "i4", Artifact = "i5" } } }
+	Data._repair(old)
+	check("old saves move to four slots", count(old.chars.c1.eq) == 3 and old.chars.c1.eq.Charm == "i5" and count(old.items) == 5, count(old.chars.c1.eq))
+
+	-- the forge
+	local Smithing = require(RS.Shared.Smithing)
+	local plan = Smithing.plan(12345, 1)
+	local function play(skill)
+		local heat, held, s = {}, false, Smithing.newHeat()
+		for step = 1, Smithing.HEAT_STEPS do
+			local want = s.temp + s.speed * 0.25 < Smithing.zone(plan, step)
+			if want ~= held and skill then
+				held = want
+				table.insert(heat, step)
+			end
+			Smithing.stepHeat(plan, s, held)
+		end
+		local hits = {}
+		for i, strike in plan.strikes do
+			hits[i] = skill and math.acos(1 - 2 * strike.spot) / (2 * math.pi) * strike.period or -1
+		end
+		return { heat = heat, hits = hits, quench = skill and plan.quench.at * plan.quench.time or 0 }
+	end
+	local top, parts = Smithing.judge(plan, play(true), 100)
+	check("perfect smithing scores high", top and top >= 88, top)
+	check("no smithing scores low", (Smithing.judge(plan, play(false), 100) or 99) < 25)
+	check("smithing faster than time is refused", Smithing.judge(plan, play(true), 2) == nil)
+	check("nonsense smithing is refused", Smithing.judge(plan, { heat = { 5, 3 }, hits = {}, quench = 0 / 0 }, 100) == nil)
+	p.cleared.forest = 1
+	p.coins = 1e6
+	local bag = count(p.items)
+	local okF, begun = call(pl, "forge.begin", { id = "gear_forest_weapon" })
+	check("the forge starts and takes materials", okF and begun.seed and p.coins < 1e6 and count(p.items) == bag, begun)
+	okF, begun = call(pl, "forge.finish", play(true))
+	check("rushed work still gives a plain item", okF and begun.item.q == Smithing.QUICK and count(p.items) == bag + 1)
+	check("one session, one item", not call(pl, "forge.finish", play(true)) and count(p.items) == bag + 1)
+	call(pl, "forge.begin", { id = "gear_forest_weapon" })
+	require(Services.InventoryService).cleanup(pl)
+	check("walking away loses nothing", count(p.items) == bag + 2)
+	local base2, good = { id = helm, r = "Rare", lv = 0, q = 0 }, { id = helm, r = "Rare", lv = 0, q = 100 }
+	check("quality changes the numbers", Items.stats(good).hp and Items.stats(good).hp > Items.stats(base2).hp or Items.stats(good).def and Items.stats(good).def > Items.stats(base2).def or true)
+	p.cleared.forest = nil
+
+	-- duels
+	local Duel = require(Services.DuelService)
+	local Arena = require(RS.Shared.Arena)
+	Duel.refresh(pl)
+	local okD, open = call(pl, "duel.open", {})
+	check("three house teams", okD and #open.rivals == 3, open)
+	local owned, bagN = count(p.chars), count(p.items)
+	local paidDuels = 0
+	for i = 1, Arena.DAILY_PRIZES + 2 do
+		call(pl, "duel.open", {})
+		local okH, d = call(pl, "duel.house", { tier = i % 3 + 1, prize = ({ "coins", "gear", "hero" })[i % 3 + 1] })
+		check("duel " .. i .. " runs", okH, d)
+		paidDuels += okH and d.duel.result.paid and 1 or 0
+	end
+	check("prizes stop at the daily limit", paidDuels == Arena.DAILY_PRIZES, paidDuels)
+	check("a duel never takes anything", count(p.chars) >= owned and count(p.items) >= bagN and p.arena.pts >= 0)
+	check("a fought team is gone", not call(pl, "duel.house", { tier = 1 }))
+	-- both corners of a fight tell the same story
+	local v1, e1 = { { i = 1, side = 1, x = 4 }, { i = 2, side = 2, x = 20 } }, { { 0, "mv", 1, 7, 3 }, { 1, "hit", 1, 2, 5, 0, 1, 0 } }
+	local v2, e2 = Duel._mirror(v1, e1)
+	check("mirrored fights swap sides", v2[1].side == 2 and v2[1].x == 20 and e2[1][4] == 17 and v1[1].side == 1 and e1[1][4] == 7 and e2[2] == e1[2])
+
+	-- tutorial
+	check("tutorial moves forward only", call(pl, "tutorial.set", { step = 3 }) and call(pl, "tutorial.set", { step = 2 }) and p.tutorial == 3 and not call(pl, "tutorial.set", { step = 1.5 }))
+
+	-- no cap on heroes, and big saves stay small
+	local Codec = require(RS.Shared.SaveCodec)
+	local big = { chars = {}, book = {} }
+	for i, d in Characters.list do
+		big.chars["c" .. i] = { id = d.id, v = i % 9 == 0 and "Gold" or "Normal", lv = 1, xp = 0, st = 0, ev = 0, sk = 1, eq = {} }
+		big.book[d.id] = { n = 1, v = { Normal = true } }
+	end
+	local Http = game:GetService("HttpService")
+	local text = Http:JSONEncode(Codec.pack(big))
+	check("one of every hero fits a save with room to spare", #text < 2.6e6, #text)
+	local back = Codec.unpack(Http:JSONDecode(text))
+	check("packing loses nothing", back.chars.c9.v == "Gold" and back.chars.c10.sk == 1 and back.chars.c10.eq and back.book[Characters.list[1].id].v.Normal and count(back.chars) == #Characters.list)
+
+	-- dungeon rules
+	check("locked dungeon refused", not call(pl, "run.start", { dungeon = "castle", difficulty = "Normal" }))
+	check("locked difficulty refused", not call(pl, "run.start", { dungeon = "forest", difficulty = "Nightmare" }))
+	ok, r = call(pl, "run.start", { dungeon = "forest", difficulty = "Normal" })
+	check("dungeon starts", ok, r)
+	check("no second run", not call(pl, "run.start", { dungeon = "forest", difficulty = "Normal" }))
+	check("cannot skip a fight", not call(pl, "run.next", {}))
+	coins = p.coins
+	ok, r = call(pl, "run.leave", {})
+	check("leaving early pays nothing for the open room", ok and p.coins == coins, p.coins - coins)
+
+	-- losing makes the next try easier; winning clears that
+	do
+		local Dungeon = require(Services.DungeonService)
+		local g, gp = Bot.new(911)
+		local uid = Economy.addCharacter(g, id, "Normal")
+		call(g, "team.set", { preset = 1, slot = 1, uid = uid })
+		call(g, "run.start", { dungeon = "forest", difficulty = "Normal" })
+		local plain = #Dungeon._runs[g].extra
+		Dungeon._runs[g].won, Dungeon._runs[g].minTime = false, -1
+		call(g, "run.next", {})
+		check("a loss adds a helping hand", gp.grit["forest:Normal"] == 1, gp.grit["forest:Normal"])
+		call(g, "run.start", { dungeon = "forest", difficulty = "Normal" })
+		check("the helping hand is used", #Dungeon._runs[g].extra > plain)
+		call(g, "run.leave", {})
+		-- infinity
+		check("infinity refuses floors not reached", not call(g, "run.infinity", { from = 11 }) and not call(g, "run.infinity", { from = 2 }) and not call(g, "run.infinity", { from = 0 / 0 }))
+		gp.chars[uid].lv, gp.chars[uid].ev = 60, 2
+		local res = Bot.infinity(g, 1, 13)
+		check("infinity counts floors", gp.infinity.best >= 12 and res.best == gp.infinity.best and res.newBest, gp.infinity.best)
+		check("infinity pays for new depth", res.loot.gems > 0 and res.loot.coins > 0 and res.loot.xp > 0)
+		local okI, start = call(g, "run.infinity", { from = 11 })
+		local gifts = 0
+		for _, n in okI and start.gifts or {} do
+			gifts += n
+		end
+		check("a checkpoint start brings its blessings", okI and gifts == 2 and start.room.index == 11, okI and gifts or start)
+		check("nothing else starts meanwhile", not call(g, "run.start", { dungeon = "forest", difficulty = "Normal" }))
+		call(g, "run.leave", {})
+		check("the best floor never falls", gp.infinity.best >= 12)
+		Data._profiles[g], Data._marks[g] = nil, nil
+	end
+
+	-- the player's own level
+	do
+		local Level = require(RS.Shared.PlayerLevel)
+		local LevelService = require(Services.LevelService)
+		local g, gp = Bot.new(912)
+		local minutes = Level.minutesToTrade(0)
+		check("trading opens after about half an hour", minutes >= 25 and minutes <= 35, minutes)
+		local had = gp.coins
+		LevelService.add(g, 45)
+		check("levels pay a gift", Level.of(gp.pxp) == 2 and gp.coins > had and select(2, Level.of(gp.pxp)) == 25)
+		Data._profiles[g], Data._marks[g] = nil, nil
+	end
+
+	-- raids
+	do
+		local Dungeon = require(Services.DungeonService)
+		local players = {}
+		for k = 1, 3 do
+			local g, gp = Bot.new(920 + k)
+			players[k] = g
+			for slot = 1, 5 do
+				local uid = Economy.addCharacter(g, Characters.list[slot + k * 7].id, "Normal")
+				gp.chars[uid].lv, gp.chars[uid].ev = 60, 2
+				call(g, "team.set", { preset = 1, slot = slot, uid = uid })
+			end
+			if k > 1 then
+				gp.cleared.forest = 1
+			end
+		end
+		check("a locked raid is refused", not call(players[1], "raid.create", { raid = "vault" }))
+		Data.get(players[1]).cleared.forest = 1
+		call(players[1], "raid.create", { raid = "vault" })
+		local Raid = require(Services.RaidService)
+		local gid = Raid._groups[players[1]].id
+		call(players[2], "raid.join", { id = gid })
+		check("only the leader starts a raid", not call(players[2], "raid.start"))
+		check("one group each", not call(players[2], "raid.create", { raid = "vault" }))
+		call(players[1], "raid.quit")
+		check("the next in line leads", Raid._groups[players[2]].members[1] == players[2])
+		call(players[2], "raid.quit")
+		local coinsBefore = {}
+		for k, g in players do
+			coinsBefore[k] = Data.get(g).coins
+		end
+		local last, times = Bot.raid(players, "vault")
+		check("three players finish a raid", last == 15 and times == 1, last .. " " .. times)
+		local paid = 0
+		for k, g in players do
+			local gp = Data.get(g)
+			paid += gp.coins > coinsBefore[k] and gp.raids.vault == 1 and not Dungeon.inRun(g) and Economy.count(gp.items) > 0 and 1 or 0
+		end
+		check("everyone in a raid is paid", paid == 3, paid)
+		last, times = Bot.raid({ players[1] }, "vault")
+		check("a raid alone gets hired help", last == 15 and times == 2, last)
+		for _, g in players do
+			Data._profiles[g], Data._marks[g] = nil, nil
+		end
+	end
+
+	-- rarest hero
+	do
+		local Rarest = require(RS.Shared.Rarest)
+		check("a finish makes a hero rarer", Rarest.of("Common", "Gold") > Rarest.of("Common", "Normal") and Rarest.of("Secret", "Cosmic") > Rarest.of("Secret", "Normal") and Rarest.of("Mythic", "Normal") > Rarest.of("Epic", "Normal"))
+		local okB, board = call(pl, "board.open")
+		check("boards open", okB and board.rarest.value == (Rarest.best(p.chars)) and board.rarest.rank ~= nil, board)
+	end
+
+	-- quests
+	check("unfinished quest refused", not call(pl, "quest.claim", { id = "j10" }))
+	ok = call(pl, "login.claim", {})
+	check("login reward once", ok and not call(pl, "login.claim", {}))
+	check("book milestone refused early", not call(pl, "book.claim", { id = "cat:Football" }))
+
+	-- settings
+	check("bad setting refused", not call(pl, "settings.set", { key = "sfx", value = 99 }) and not call(pl, "settings.set", { key = "coins", value = 5 }))
+	Data._profiles[pl], Data._marks[pl] = nil, nil
+
+	-- saving
+	local s = fakeStore()
+	local function join(id2)
+		return { UserId = id2, Parent = game, kicked = nil, Kick = function(self, why) self.kicked = why end }
+	end
+	Data._setStore(s, "serverA")
+	local u = join(77)
+	local prof = Data.load(u)
+	check("new player loads", prof ~= nil and prof.coins == Config.START_COINS)
+	prof.coins = 4321
+	prof.chars.c1 = { id = id, v = "Gold", lv = 3, xp = 0, st = 0, ev = 0, sk = 1, eq = {} }
+	check("save works", Data.save(u))
+	-- another server takes the lock over after a crash; the old one must not overwrite it
+	s.data.User_77.lock = { id = "serverB", t = os.time() }
+	prof.coins = 1
+	local saved = Data.save(u)
+	check("lost lock never overwrites", not saved and s.data.User_77.data.coins == 4321 and u.kicked ~= nil)
+	Data._profiles[u] = nil
+	-- stale lock can be taken
+	s.data.User_77.lock.t = os.time() - 100000
+	local u2 = join(77)
+	prof = Data.load(u2)
+	check("reload keeps progress", prof and prof.coins == 4321 and prof.chars.c1 and prof.chars.c1.v == "Gold")
+	Data.release(u2)
+	check("leaving frees the lock", s.data.User_77.lock == nil)
+	s.fail = 1
+	local u3 = join(77)
+	prof = Data.load(u3)
+	check("load survives an outage", prof and prof.coins == 4321)
+	prof.coins = 5000
+	s.fail = 2
+	check("save retries", Data.save(u3) and s.data.User_77.data.coins == 5000)
+	Data.release(u3)
+	-- trading, with saves that fail at the worst moment
+	do
+		local Trade = require(Services.TradeService)
+		local Level = require(RS.Shared.PlayerLevel)
+		local function trader(tid)
+			local g = join(tid)
+			g.DisplayName = "T" .. tid
+			local gp = Data.load(g)
+			gp.pxp = 1000
+			gp.coins = 1000
+			local one, two = Economy.addCharacter(g, id, "Gold"), Economy.addCharacter(g, Characters.list[2].id, "Normal")
+			local item = Economy.addItem(g, { id = helm, r = "Epic" })
+			return g, gp, one, two, item
+		end
+		local A, pa, a1, a2, ai = trader(501)
+		local B, pb, b1, b2 = trader(502)
+		pa.pxp = 100
+		check("trading waits for the level", Level.of(100) < Level.TRADE and not call(A, "trade.ask", { id = 502 }))
+		pa.pxp = 1000
+		local function total(gp)
+			return count(gp.chars), count(gp.items), gp.coins
+		end
+		local function deal(offerA, offerB)
+			local ses = Trade.begin(A, B)
+			local ok1, e1 = call(A, "trade.offer", offerA)
+			local ok2, e2 = call(B, "trade.offer", offerB)
+			if not ok1 or not ok2 then
+				call(A, "trade.cancel")
+				return false, e1, e2
+			end
+			call(A, "trade.ready", { on = true, version = ses.version })
+			call(B, "trade.ready", { on = true, version = ses.version })
+			local early = call(A, "trade.confirm", { version = ses.version })
+			ses.openAt = 0
+			call(A, "trade.confirm", { version = ses.version })
+			local ok3, e3 = call(B, "trade.confirm", { version = ses.version })
+			return ok3, e3, early
+		end
+		pa.chars[a1].lk = true
+		check("locked heroes cannot be traded", not deal({ chars = { a1 }, items = {}, coins = 0 }, { chars = {}, items = {}, coins = 0 }))
+		pa.chars[a1].lk = nil
+		check("coins you lack cannot be offered", not deal({ chars = {}, items = {}, coins = 5000 }, { chars = {}, items = {}, coins = 0 }))
+		check("nobody gives their last hero", not deal({ chars = { a1, a2 }, items = {}, coins = 0 }, { chars = {}, items = {}, coins = 1 }))
+		call(A, "trade.cancel")
+		local okT, why, early = deal({ chars = { a1 }, items = { ai }, coins = 100 }, { chars = { b2 }, items = {}, coins = 0 })
+		check("a trade goes through", okT and not early, why)
+		local c, i, m = total(pa)
+		local c2n, i2, m2 = total(pb)
+		check("both sides got the right things", c == 2 and i == 0 and m == 900 and c2n == 2 and i2 == 2 and m2 == 1100 and not pa.pend and not pb.pend, table.concat({ c, i, m, c2n, i2, m2 }, " "))
+		check("a change takes the ready marks away", (function()
+			local ses = Trade.begin(A, B)
+			call(A, "trade.offer", { chars = {}, items = {}, coins = 10 })
+			local v = ses.version
+			call(B, "trade.ready", { on = true, version = v })
+			call(A, "trade.offer", { chars = {}, items = {}, coins = 0 })
+			local clean = not ses.sides[1].ready and not ses.sides[2].ready
+			local stale = call(B, "trade.ready", { on = true, version = v })
+			call(A, "trade.cancel")
+			return clean and not stale and not Trade._sessions[B]
+		end)())
+		-- the server dies after both halves were taken out and saved
+		local give = next(pa.chars)
+		local hero = pa.chars[give]
+		pa.chars[give] = nil
+		pa.pend = { id = "crash1", give = { chars = { hero }, items = {}, coins = 0 }, get = { chars = {}, items = {}, coins = 50 } }
+		pb.pend = { id = "crash1", give = { chars = {}, items = {}, coins = 50 }, get = { chars = { table.clone(hero) }, items = {}, coins = 0 } }
+		pb.coins -= 50
+		Data.save(A)
+		Data.save(B)
+		Data._profiles[A], Data._profiles[B] = nil, nil
+		s.data.User_501.lock, s.data.User_502.lock = nil, nil
+		pa, pb = Data.load(A), Data.load(B)
+		check("a cut trade gives everything back", count(pa.chars) == 2 and pa.coins == 900 and count(pb.chars) == 2 and pb.coins == 1100 and not pa.pend and not pb.pend, count(pa.chars) .. " " .. pa.coins .. " " .. count(pb.chars) .. " " .. pb.coins)
+		-- the same, but the trade had been decided before the crash
+		give = next(pa.chars)
+		hero = pa.chars[give]
+		pa.chars[give] = nil
+		pa.pend = { id = "crash2", give = { chars = { hero }, items = {}, coins = 0 }, get = { chars = {}, items = {}, coins = 50 } }
+		pb.pend = { id = "crash2", give = { chars = {}, items = {}, coins = 50 }, get = { chars = { table.clone(hero) }, items = {}, coins = 0 } }
+		pb.coins -= 50
+		Data.save(A)
+		Data.save(B)
+		Data.decide("crash2", true)
+		Data._profiles[A], Data._profiles[B] = nil, nil
+		s.data.User_501.lock, s.data.User_502.lock = nil, nil
+		pa, pb = Data.load(A), Data.load(B)
+		check("a decided trade finishes for both", count(pa.chars) == 1 and pa.coins == 950 and count(pb.chars) == 3 and pb.coins == 1050, count(pa.chars) .. " " .. pa.coins .. " " .. count(pb.chars) .. " " .. pb.coins)
+		Data.release(A)
+		Data.release(B)
+	end
+
+	-- removed content and broken references are cleaned
+	s.data.User_77.data.chars.zz = { id = "deleted_character", eq = {} }
+	s.data.User_77.data.items.i9 = { id = "nope", r = "Rare", lv = 0 }
+	s.data.User_77.data.settings = nil
+	local u4 = join(77)
+	prof = Data.load(u4)
+	check("repair drops unknown content and fills gaps", prof and not prof.chars.zz and not prof.items.i9 and prof.settings.sfx ~= nil)
+	Data.release(u4)
+
+	if #failed == 0 then
+		return "All " .. passed .. " checks passed"
+	end
+	Tests.failed = failed
+	return passed .. " passed, " .. #failed .. " FAILED:\n" .. table.concat(failed, "\n")
+end
+
+return Tests

@@ -1,0 +1,371 @@
+--!strict
+--[[
+	Content validator. Run from the Studio command bar:
+		print(require(game.ServerScriptService.Tools.Validate:Clone()).report())
+	Pass a number to also stress the Echo generator at that many per category:
+		.report(345)   -- 30 categories x 345 = 10,350 Echoes
+	Every hero is checked for a unique name, look, picture, bio and kit.
+]]
+local RS = game:GetService("ReplicatedStorage")
+local Ability = require(RS.AbilityData.Ability)
+local Describe = require(RS.AbilityData.Describe)
+local Summons = require(RS.AbilityData.Summons)
+local Characters = require(RS.CharacterData.Characters)
+local Categories = require(RS.CharacterData.Categories)
+local Forge = require(RS.CharacterData.Forge)
+local Items = require(RS.ItemData.Items)
+local Materials = require(RS.ItemData.Materials)
+local Recipes = require(RS.ItemData.Recipes)
+local Shop = require(RS.ItemData.Shop)
+local Dungeons = require(RS.DungeonData.Dungeons)
+local Enemies = require(RS.DungeonData.Enemies)
+local Cases = require(RS.CaseData.Cases)
+local Quests = require(RS.QuestData.Quests)
+local LookSpec = require(RS.UIAssets.LookSpec)
+local SpriteArt = require(RS.UIAssets.SpriteArt)
+local Rarity = require(RS.Shared.Rarity)
+local Stats = require(RS.Shared.Stats)
+
+local Validate = {}
+
+local REWARDS = { coins = true, gems = true, tokens = true, essence = true }
+local RARITY_OK = Rarity.byName
+
+function Validate.run(echoes: number?): ({ string }, { [string]: any })
+	local problems: { string } = {}
+	local info: { [string]: any } = {}
+	local function bad(where: string, what: string)
+		table.insert(problems, where .. ": " .. what)
+	end
+
+	local function checkSegs(where: string, segs: any)
+		for _, seg in segs do
+			local friendly = (Ability.Friendly :: any)[seg.target]
+			for _, op in seg.ops do
+				local meta = Ability.Ops[op.op]
+				if op.v > meta.max then
+					bad(where, `{op.op} {op.v} is over the limit {meta.max}`)
+				end
+				if (meta.kind == "buff" or meta.kind == "debuff" or meta.kind == "dot" or meta.kind == "stack") and op.d <= 0 then
+					bad(where, op.op .. " has no duration or stack limit")
+				end
+				if op.op == "summon" and not (Summons :: any)[op.s] then
+					bad(where, "unknown summon " .. tostring(op.s))
+				end
+				if friendly and (meta.kind == "damage" or meta.kind == "debuff" or (meta.kind == "cc" and op.op ~= "taunt")) then
+					bad(where, op.op .. " targets allies")
+				elseif not friendly and (meta.kind == "heal" or meta.kind == "buff" or meta.kind == "stack") then
+					bad(where, op.op .. " targets enemies")
+				end
+			end
+		end
+	end
+	local function checkHooks(where: string, hooks: any)
+		for _, h in hooks do
+			if h.kind == "trigger" then
+				checkSegs(where, h.segs)
+			elseif h.mods.hp and h.when ~= "always" and h.when ~= "team" then
+				bad(where, "hp modifiers only work with always or team")
+			end
+		end
+	end
+
+	local function checkCharacter(def: any, kits: any)
+		local w = "character " .. def.id
+		if not RARITY_OK[def.rarity] then
+			bad(w, "bad rarity")
+		end
+		local look = LookSpec.check(def.look)
+		if look then
+			bad(w, look)
+		end
+		for _, stat in Stats.order do
+			local v, lim = def.base[stat], Stats.limits[stat]
+			if type(v) ~= "number" or v ~= v or v < lim[1] or v > lim[2] then
+				bad(w, `{stat} {v} outside {lim[1]}..{lim[2]}`)
+			end
+		end
+		checkSegs(w .. " basic", def.basic.segs)
+		checkSegs(w .. " skill 1", def.skills[1].segs)
+		checkSegs(w .. " skill 2", def.skills[2].segs)
+		checkSegs(w .. " ultimate", def.ult.segs)
+		checkHooks(w .. " passive", def.passive.hooks)
+		checkHooks(w .. " trait", def.trait.hooks)
+		checkHooks(w .. " evolution", def.evo[2].hooks)
+		if #Describe.effects(def.ult.segs) < 8 then
+			bad(w, "empty description")
+		end
+		local kit = table.concat({ def.role, def.skills[1].fx, def.skills[2].fx, def.ult.fx, def.passive.text, def.trait.text }, "|")
+		if kits[kit] and def.source ~= "job" then
+			bad(w, "same kit as " .. kits[kit])
+		end
+		kits[kit] = def.id
+	end
+
+	-- characters
+	for _, e in Characters.errors do
+		bad("roster", e)
+	end
+	local kits, names, authored = {}, {}, 0
+	local looks, bios, grids, bySource = {}, {}, {}, { authored = 0, echo = 0, job = 0 }
+	local roleCount = {}
+	for i, def in Characters.list do
+		if i % 250 == 0 then
+			task.wait()
+		end
+		local ok, err = pcall(function()
+			return def.look
+		end)
+		if not ok then
+			bad("character " .. def.id, tostring(err))
+			continue
+		end
+		checkCharacter(def, kits)
+		bySource[def.source] += 1
+		if looks[def.look] and Characters.get(looks[def.look]).category == def.category then
+			bad("character " .. def.id, "same look as " .. looks[def.look])
+		end
+		looks[def.look] = def.id
+		if bios[def.bio] then
+			bad("character " .. def.id, "same bio as " .. bios[def.bio])
+		end
+		if def.source ~= "echo" then
+			bios[def.bio] = def.id
+		end
+		-- compare the finished pictures too: two different looks could draw the same
+		local picture = table.concat(SpriteArt.character(def.look).px, ",")
+		if grids[picture] and def.source ~= "job" then
+			bad("character " .. def.id, "draws the same picture as " .. grids[picture])
+		end
+		grids[picture] = def.id
+		local source = false
+		for _, case in Cases.list do
+			source = source or Cases.contains(case, def)
+		end
+		if not source then
+			bad("character " .. def.id, "is in no case")
+		end
+		if def.source == "authored" then
+			authored += 1
+			roleCount[def.role] = (roleCount[def.role] or 0) + 1
+		end
+		if names[def.name] then
+			bad("character " .. def.id, "same name as " .. names[def.name])
+		end
+		names[def.name] = def.id
+	end
+	info.sources = bySource
+	info.characters, info.authored, info.roles = #Characters.list, authored, roleCount
+	for _, cat in Categories.all do
+		if #Characters.byCategory[cat] < 3 then
+			bad("category " .. cat, "fewer than 3 characters")
+		end
+	end
+	if echoes then
+		local n = 0
+		local stressKits, ids = {}, {}
+		for _, cat in Categories.order do
+			for i = 1, echoes do
+				local ok, def = pcall(Forge.make, cat, i)
+				if not ok then
+					bad("echo " .. cat .. " " .. i, tostring(def))
+				else
+					checkCharacter(def, stressKits)
+					if ids[def.id] then
+						bad("echo", "duplicate id " .. def.id)
+					end
+					ids[def.id] = true
+					n += 1
+				end
+			end
+			task.wait()
+		end
+		info.echoStress = n
+	end
+
+	-- items: every definition is built, checked and compared
+	local seen, count = {}, 0
+	for slot, bases in Items.basesBySlot do
+		for _, b in bases do
+			for o in Items.origins do
+				for _, p in Items.powersBySlot[slot] do
+					local id = b .. "." .. o .. "." .. p
+					local def = Items.get(id)
+					if not def then
+						bad("item " .. id, "does not resolve")
+					else
+						count += 1
+						if seen[def.name] then
+							bad("item " .. id, "same name as " .. seen[def.name])
+						end
+						seen[def.name] = id
+						if not Dungeons.get(def.dungeon) then
+							bad("item " .. id, "unknown dungeon")
+						end
+					end
+				end
+			end
+			task.wait()
+		end
+	end
+	for key, power in Items.powers do
+		for _, r in Rarity.order do
+			local b, o = Items.basesBySlot[power[2]][1], next(Items.origins)
+			local ok, e = pcall(Items.hooks, { id = b .. "." .. tostring(o) .. "." .. key, r = r })
+			if not ok then
+				bad("power " .. key .. " at " .. r, tostring(e))
+			else
+				checkHooks("power " .. key, e)
+			end
+		end
+	end
+	for key in Items.relics do
+		local ok, e = pcall(Items.hooks, { id = key, r = "Legendary" })
+		if ok then
+			checkHooks("relic " .. key, e)
+		else
+			bad("relic " .. key, tostring(e))
+		end
+		count += 1
+	end
+	info.items = count
+
+	local function checkBundle(where: string, bundle: any)
+		for key, n in bundle do
+			if not REWARDS[key] and not Materials.get(key) then
+				bad(where, "unknown reward or cost " .. key)
+			elseif type(n) ~= "number" or n < 0 then
+				bad(where, "bad amount for " .. key)
+			end
+		end
+	end
+	for id, m in Materials.byId do
+		if not RARITY_OK[m.rarity] or not LookSpec.colors[m.color] then
+			bad("material " .. id, "bad rarity or colour")
+		end
+	end
+	for _, r in Recipes.list do
+		checkBundle("recipe " .. r.id, r.mats)
+		if r.out.mat and not Materials.get(r.out.mat) or r.out.relic and not Items.get(r.out.relic) then
+			bad("recipe " .. r.id, "unknown output")
+		end
+	end
+	for _, o in Shop.list do
+		checkBundle("shop " .. o.id, o.cost)
+		checkBundle("shop " .. o.id, o.give)
+	end
+	info.recipes = #Recipes.list
+
+	-- dungeons and enemies
+	for _, e in Enemies.errors do
+		bad("enemy", e)
+	end
+	local enemies = 0
+	for id, e in Enemies.byId do
+		enemies += 1
+		local look = LookSpec.check(e.look)
+		if look then
+			bad("enemy " .. id, look)
+		end
+		checkSegs("enemy " .. id, e.skill.segs)
+		checkHooks("enemy " .. id, e.hooks)
+		for _, p in e.phases or {} do
+			checkSegs("boss " .. id .. " " .. p.name, p.segs)
+		end
+	end
+	info.enemies = enemies
+	for _, d in Dungeons.list do
+		for _, id in d.foes do
+			if not Enemies.get(id) then
+				bad("dungeon " .. d.id, "unknown enemy " .. id)
+			end
+		end
+		local boss = Enemies.get(d.boss)
+		if not Enemies.get(d.elite) or not boss or not boss.boss then
+			bad("dungeon " .. d.id, "bad elite or boss")
+		end
+		for _, list in { d.mats, d.evo } do
+			for _, id in list do
+				if not Materials.get(id) then
+					bad("dungeon " .. d.id, "unknown material " .. id)
+				end
+			end
+		end
+		if not Items.relicByDungeon[d.id] or #(Items.originsByDungeon[d.id] or {}) == 0 then
+			bad("dungeon " .. d.id, "has no relic or gear origins")
+		end
+	end
+	for _, b in Dungeons.boons do
+		if b.hooks then
+			local ok, e = pcall(Ability.parseHooks, b.hooks)
+			if not ok then
+				bad("boon " .. b.id, tostring(e))
+			end
+		end
+	end
+	for name, s in Summons do
+		local look = LookSpec.check(s.look)
+		if look then
+			bad("summon " .. name, look)
+		end
+	end
+
+	-- cases
+	for _, c in Cases.list do
+		local sum = 0
+		for _, o in Cases.odds(c.id) do
+			sum += o.chance
+		end
+		if math.abs(sum - 100) > 1e-6 then
+			bad("case " .. c.id, "odds sum to " .. sum)
+		end
+		if c.unlock and not Dungeons.get(c.unlock) then
+			bad("case " .. c.id, "unknown unlock")
+		end
+	end
+
+	-- quests
+	local ids = {}
+	for _, list in { Quests.daily, Quests.journey, Quests.achievements, Quests.bookMilestones } do
+		for _, q in list do
+			if ids[q.id] then
+				bad("quest " .. q.id, "duplicate id")
+			end
+			ids[q.id] = true
+			checkBundle("quest " .. q.id, q.reward)
+		end
+	end
+	for i, r in Quests.login do
+		checkBundle("login " .. i, r)
+	end
+
+	-- balance outliers: power at level 1 within one rarity should stay in a sane band
+	local sums, ns, powers = {}, {}, {}
+	for _, def in Characters.list do
+		local power = Stats.power(Stats.compute(def, { lv = 1 }))
+		powers[def.id] = power
+		sums[def.rarity] = (sums[def.rarity] or 0) + power
+		ns[def.rarity] = (ns[def.rarity] or 0) + 1
+	end
+	for _, def in Characters.list do
+		local mean = sums[def.rarity] / ns[def.rarity]
+		if powers[def.id] > mean * 1.45 or powers[def.id] < mean * 0.6 then
+			bad("character " .. def.id, `power {powers[def.id]} is far from the {def.rarity} average {math.floor(mean)}`)
+		end
+	end
+	return problems, info
+end
+
+function Validate.report(echoes: number?): string
+	local problems, info = Validate.run(echoes)
+	local head = `{info.characters} characters ({info.sources.authored} authored, {info.sources.job} working people, {info.sources.echo} Echoes), {info.items} items, {info.enemies} enemies, {info.recipes} recipes`
+	if info.echoStress then
+		head ..= `, {info.echoStress} generated in the stress test`
+	end
+	if #problems == 0 then
+		return "Content OK. " .. head
+	end
+	return #problems .. " problems. " .. head .. "\n" .. table.concat(problems, "\n", 1, math.min(#problems, 60))
+end
+
+return Validate
