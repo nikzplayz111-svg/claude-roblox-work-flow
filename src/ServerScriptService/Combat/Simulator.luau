@@ -12,6 +12,7 @@
 		miss src tgt          heal tgt amount hp    sh  tgt shield
 		st  tgt kind value dur                      die i
 		sum view              warn i dur name       phase i name     up i hp (revived)
+		duo i mate id targets (a hero pair's team-up)
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local Ability = require(RS.AbilityData.Ability)
@@ -25,7 +26,7 @@ local FLAT = { crit = true, cdmg = true, eva = true, acc = true }
 local HARD = { stun = true, freeze = true }
 
 function Simulator.view(u: any): any
-	return { i = u.i, side = u.side, name = u.name, look = u.look, role = u.role, boss = u.boss, hp = math.ceil(u.hp), max = math.ceil(u.maxhp), sh = math.ceil(u.sh), en = u.en,
+	return { i = u.i, side = u.side, name = u.name, look = u.look, role = u.role, boss = u.boss, giant = u.giant, hp = math.ceil(u.hp), max = math.ceil(u.maxhp), sh = math.ceil(u.sh), en = u.en,
 		x = u.x, y = u.y, v = u.variation, ev = u.evo, rarity = u.rarity, melee = u.melee, style = u.style, lv = u.level, uid = u.uid, summon = u.summon, ult = u.ult and u.ult.energy or nil, dead = u.dead or nil }
 end
 
@@ -714,7 +715,7 @@ function Simulator.run(args: any): any
 		-- phases and wind-ups for bosses
 		if u.phases then
 			local p = u.phases[(u.phase or 0) + 1]
-			if p and u.hp <= u.maxhp * p.at then
+			if p and (u.hp <= u.maxhp * p.at or p.time and t >= p.time) then
 				u.phase = (u.phase or 0) + 1
 				emit("phase", u.i, p.name)
 				for _, h in p.hooks do
@@ -789,6 +790,49 @@ function Simulator.run(args: any): any
 		end
 	end
 
+	-- hero pairs: when both are free, they strike together
+	local duos: { any } = {}
+	for _, u in units do
+		if u.duo then
+			table.insert(duos, { a = u, b = u.duo.mate, def = u.duo.def, at = t + u.duo.def.first + #duos * 3 + rng:NextNumber() * 2 })
+		end
+	end
+	local function free(u: any): boolean
+		return not u.dead and not u.casting and t >= u.lock and not has(u, "stun") and not has(u, "freeze") and not has(u, "silence")
+	end
+	local function teamUp(d: any)
+		local a, b = d.a, d.b
+		if t < d.at or not free(a) or not free(b) then
+			return
+		end
+		local main = a.target and not a.target.dead and a.target or pickTarget(a)
+		if not main then
+			return
+		end
+		d.at = t + d.def.cd
+		local ids = {}
+		for _, seg in d.def.segs.dmg do
+			if seg.target == "rand" then
+				continue
+			end
+			for _, x in resolve(a, seg.target, main) do
+				if #ids < 8 and not table.find(ids, x.i) then
+					table.insert(ids, x.i)
+				end
+			end
+		end
+		if #ids == 0 then
+			ids[1] = main.i
+		end
+		emit("duo", a.i, b.i, d.def.id, ids)
+		for _, u in { a, b } do
+			u.lock = t + 0.8
+			u.nextAtk = math.max(u.nextAtk, t + 0.9)
+			u.duos = (u.duos or 0) + 1
+			applySegs(u, u.stats.sp > u.stats.atk and d.def.segs.mag or d.def.segs.dmg, u.scale, main, 0)
+		end
+	end
+
 	-- run -----------------------------------------------------------------------
 	local views = {}
 	for _, u in units do
@@ -811,6 +855,9 @@ function Simulator.run(args: any): any
 		end
 		if t > Config.SUDDEN_DEATH_AT then
 			ramp = 1 + (t - Config.SUDDEN_DEATH_AT) * 0.05
+		end
+		for _, d in duos do
+			teamUp(d)
 		end
 		local order = table.clone(units)
 		for _, u in order do

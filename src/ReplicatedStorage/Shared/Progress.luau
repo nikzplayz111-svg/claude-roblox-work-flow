@@ -16,7 +16,18 @@ function Progress.skillCap(c: any): number
 end
 
 -- Lower rarities evolve for less, which keeps a favourite Common worth raising.
-function Progress.evolveCost(def: any, stage: number): { [string]: number }
+-- A hero who has prestiged knows the way, and evolves for half.
+function Progress.evolveCost(def: any, stage: number, prestige: number?): { [string]: number }
+	local cost = Progress.fullEvolveCost(def, stage)
+	if (prestige or 0) > 0 then
+		for key, n in cost do
+			cost[key] = math.ceil(n / 2)
+		end
+	end
+	return cost
+end
+
+function Progress.fullEvolveCost(def: any, stage: number): { [string]: number }
 	local i = Rarity.index(def.rarity)
 	local material = Categories.families[def.family].material
 	if stage == 0 then
@@ -36,9 +47,29 @@ function Progress.awakenCost(stars: number): number
 	return 150 * (stars + 1) ^ 2
 end
 
+--[[ Prestige: a hero at the very top starts over at level 1 and is stronger for good, in a
+	new colour. Stars, skill levels and gear stay. ]]
+Progress.ranks = {
+	{ name = "Crimson", color = 0xFF5C72 }, { name = "Azure", color = 0x5AA8FF }, { name = "Emerald", color = 0x4FE08A },
+	{ name = "Violet", color = 0xB98CFF }, { name = "Radiant", color = 0xFFE27A },
+} :: { any }
+
+function Progress.canPrestige(c: any): (boolean, string?)
+	if (c.pr or 0) >= Config.PRESTIGE_MAX then
+		return false, "This hero has every prestige."
+	elseif c.ev < 2 or c.lv < Config.LEVEL_CAPS[3] then
+		return false, "Reach level " .. Config.LEVEL_CAPS[3] .. " at the final stage first."
+	end
+	return true
+end
+
+function Progress.prestigeCost(prestige: number): { [string]: number }
+	return { coins = 10000 * (prestige + 1), essence = 100 * (prestige + 1) }
+end
+
 function Progress.releaseValue(def: any, c: any): (number, number)
 	local r = Rarity.get(def.rarity)
-	local k = 1 + 0.05 * (c.lv - 1) + 0.5 * c.st + (c.v ~= "Normal" and 0.5 or 0)
+	local k = 1 + 0.05 * (c.lv - 1) + 0.5 * c.st + 4 * (c.pr or 0) + (c.v ~= "Normal" and 0.5 or 0)
 	return math.floor(r.coins * k), math.max(1, math.floor(r.essence * k))
 end
 

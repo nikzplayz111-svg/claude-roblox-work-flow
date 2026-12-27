@@ -72,6 +72,7 @@ function Screen.build(ctx: any)
 		end
 		volume("Sound effects", "sfx")
 		volume("Music", "music")
+		toggle("Low effects", "Smoother fights on a weak phone or PC", "low")
 		toggle("Motion", "Shaking, weather and screen wipes", "motion")
 		toggle("Skip case animation", "Go straight to what you got", "skip")
 		toggle("Duel challenges", "Let players here challenge you", "duels")

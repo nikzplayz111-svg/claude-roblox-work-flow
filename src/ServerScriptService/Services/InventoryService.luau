@@ -13,6 +13,7 @@ local Config = require(RS.Shared.Config)
 local Rarity = require(RS.Shared.Rarity)
 local Stats = require(RS.Shared.Stats)
 local Smithing = require(RS.Shared.Smithing)
+local Bulk = require(RS.Shared.Bulk)
 local Dungeons = require(RS.DungeonData.Dungeons)
 
 local InventoryService = { handlers = {} :: { [string]: any } }
@@ -181,6 +182,27 @@ H["item.sell"] = function(player: Player, a: any)
 	end
 	Economy.add(player, "coins", coins)
 	return true, { reward = { coins = coins } }
+end
+
+-- Clears out weak gear. The server does the picking, so nothing precious can slip in.
+H["item.bulk"] = function(player: Player, a: any)
+	if type(a.limit) ~= "number" or a.limit ~= math.floor(a.limit) or a.limit < 1 or a.limit > Bulk.MAX_RARITY then
+		return false, "Pick a rarity."
+	elseif a.mode ~= "sell" and a.mode ~= "melt" then
+		return false, "Sell or melt?"
+	end
+	local p = Data.get(player)
+	local found = Bulk.pick(p, a.limit, a.keep ~= false)
+	if #found.uids == 0 then
+		return false, "There is nothing to clear out."
+	end
+	for _, uid in found.uids do
+		p.items[uid] = nil
+		Data.mark(player, "items", uid)
+	end
+	local reward = a.mode == "sell" and { coins = found.coins } or { essence = found.essence }
+	Economy.grant(player, reward)
+	return true, { reward = reward, n = #found.uids }
 end
 
 H["mat.sell"] = function(player: Player, a: any)

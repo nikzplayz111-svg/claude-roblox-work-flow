@@ -31,11 +31,14 @@ function Scene.build(parent: Instance, w: number, h: number, dungeon: any, horiz
 	end
 	local rng = Random.new(dungeon.i * 77)
 	-- far silhouettes, then near scenery
+	local layers = {}
 	local function row(size: number, y: number, step: number, c1: any, c2: any, fade: number, z: number)
+		local layer = UI.frame(root, { 0, 0, 0, floorY + 8 }, nil, { ZIndex = z })
+		table.insert(layers, layer)
 		local x = -rng:NextInteger(0, 60)
 		while x < w do
 			local s = size * rng:NextNumber(0.8, 1.2)
-			local art = Sprite.label(root, { ZIndex = z, ImageTransparency = fade })
+			local art = Sprite.label(layer, { ZIndex = z, ImageTransparency = fade })
 			UI.at(art, { math.floor(x), math.floor(y - s + 4), math.floor(s), math.floor(s) })
 			Sprite.scene(art, dungeon.scenery, c1, c2, false, rng:NextInteger(0, 1) == 1)
 			art.ScaleType = Enum.ScaleType.Fit
@@ -66,7 +69,7 @@ function Scene.build(parent: Instance, w: number, h: number, dungeon: any, horiz
 	end
 
 	-- weather
-	local style = not calm and weatherStyles[dungeon.weather] or nil
+	local style = not calm and not UI.low and weatherStyles[dungeon.weather] or nil
 	local bits = {}
 	if style then
 		for i = 1, UI.motion and style.n or math.ceil(style.n / 3) do
@@ -113,7 +116,16 @@ function Scene.build(parent: Instance, w: number, h: number, dungeon: any, horiz
 			end
 		end)
 	end
-	return { root = root, floorY = floorY }
+	-- Far things move along with the camera a little, which gives the picture depth.
+	local panned = 0
+	local function pan(by: number)
+		by = math.floor(by / 2 + 0.5) * 2
+		if by ~= panned then
+			panned = by
+			layers[1].Position = UDim2.fromOffset(by, 0)
+		end
+	end
+	return { root = root, floorY = floorY, pan = pan }
 end
 
 return Scene

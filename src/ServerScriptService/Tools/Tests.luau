@@ -643,4 +643,355 @@ function Tests.run()
 	return passed .. " passed, " .. #failed .. " FAILED:\n" .. table.concat(failed, "\n")
 end
 
+local function checker()
+	local passed, failed = 0, {}
+	local function check(name, ok, detail)
+		if ok then
+			passed += 1
+		else
+			table.insert(failed, name .. (detail ~= nil and (" (" .. tostring(detail) .. ")") or ""))
+		end
+	end
+	return check, function()
+		return #failed == 0 and "All " .. passed .. " checks passed" or passed .. " passed, " .. #failed .. " FAILED:\n" .. table.concat(failed, "\n")
+	end
+end
+
+-- Bulk sale, pairs, prestige, collection, weekly boss, guilds and bases.
+function Tests.more()
+	local check, result = checker()
+	local call = Bot.call
+	local Stats = require(RS.Shared.Stats)
+	local HttpService = game:GetService("HttpService")
+
+	-- bulk sale
+	do
+		local Bulk = require(RS.Shared.Bulk)
+		local pl, p = Bot.new(3001)
+		local sword
+		local Loot = require(Services.LootService)
+		for _ = 1, 200 do
+			local item = Loot.gear("forest", 0, nil, "Common")
+			local d = Items.get(item.id)
+			if d.slot == "Weapon" and not d.relic then
+				sword = item.id
+				break
+			end
+		end
+		local hero = Economy.addCharacter(pl, Characters.list[1].id, "Normal")
+		local all = {}
+		for i = 1, 12 do
+			all[i] = Economy.addItem(pl, { id = sword, r = "Common" })
+		end
+		local epic, locked, upgraded, forged = Economy.addItem(pl, { id = sword, r = "Epic" }), all[1], all[2], all[3]
+		p.items[locked].lk, p.items[upgraded].lv, p.items[forged].q = true, 2, 95
+		p.chars[hero].eq.Weapon = all[4]
+		check("bulk refuses bad input", not call(pl, "item.bulk", { limit = 9, mode = "sell" }) and not call(pl, "item.bulk", { limit = 1, mode = "gift" }) and not call(pl, "item.bulk", { limit = 0 / 0, mode = "sell" }))
+		local seen = Bulk.pick(p, 1, false)
+		local coins = p.coins
+		local ok, r = call(pl, "item.bulk", { limit = 1, mode = "sell", keep = false })
+		check("bulk sells what it showed", ok and r.n == 8 and #seen.uids == 8 and p.coins == coins + seen.coins, ok and r.n or r)
+		check("bulk keeps worn, locked, upgraded, forged and rare gear", p.items[locked] and p.items[upgraded] and p.items[forged] and p.items[all[4]] and p.items[epic])
+		check("nothing left to clear", not call(pl, "item.bulk", { limit = 1, mode = "sell", keep = false }))
+		for _ = 1, 9 do
+			Economy.addItem(pl, { id = sword, r = "Common" })
+		end
+		local essence = p.essence
+		ok, r = call(pl, "item.bulk", { limit = 1, mode = "melt", keep = true })
+		check("melting pays essence and keeps the best", ok and p.essence == essence + r.reward.essence and r.reward.essence > 0 and r.n < 9, ok and r.n or r)
+	end
+
+	-- low effects
+	do
+		local pl, p = Bot.new(3002)
+		check("low effects can be set", call(pl, "settings.set", { key = "low", value = true }) and p.settings.low == true and not call(pl, "settings.set", { key = "low", value = 3 }))
+	end
+
+	-- pairs
+	do
+		local Duos = require(RS.Shared.Duos)
+		local Simulator = require(game:GetService("ServerScriptService").Combat.Simulator)
+		local UnitBuilder = require(game:GetService("ServerScriptService").Combat.UnitBuilder)
+		local duo = Duos.list[1]
+		local a, b
+		for _, d in Characters.list do
+			if not a and duo.sides[1][d.category] then
+				a = d
+			elseif not b and duo.sides[2][d.category] then
+				b = d
+			end
+		end
+		check("a pair is found", a and b and #Duos.find({ a, false, b }) == 1 and #Duos.find({ a, a }) <= 1)
+		local function fight(second)
+			local team = {}
+			for i, d in { a, second } do
+				team[i] = { uid = "c" .. i, inst = { id = d.id, v = "Normal", lv = 30, xp = 0, st = 0, ev = 1, sk = 1, eq = {} } }
+			end
+			for i = 3, 5 do
+				team[i] = false
+			end
+			local units = UnitBuilder.team(team, {}, "Crossfire", {})
+			local foe = UnitBuilder.enemy(require(RS.DungeonData.Dungeons).list[1].boss, 30, 19, 3)
+			foe.maxhp, foe.hp, foe.stats.hp = 1e9, 1e9, 1e9
+			foe.stats.atk, foe.stats.sp = 1, 1
+			table.insert(units, foe)
+			local out, n = Simulator.run({ units = units, limit = 40, seed = 5 }), 0
+			for _, e in out.events do
+				n += e[2] == "duo" and 1 or 0
+			end
+			return n
+		end
+		local together = fight(b)
+		check("a pair strikes together, again and again", together >= 2, together)
+	end
+
+	-- prestige
+	do
+		local Progress = require(RS.Shared.Progress)
+		local pl, p = Bot.new(3003)
+		local uid = Economy.addCharacter(pl, Characters.list[1].id, "Gold")
+		local c = p.chars[uid]
+		c.lv, c.ev, c.st, c.sk = 20, 1, 3, 4
+		p.coins, p.essence = 1e6, 1e4
+		check("prestige needs a maxed hero", not call(pl, "char.prestige", { uid = uid }))
+		c.ev, c.lv = 2, Config.LEVEL_CAPS[3]
+		local fresh = Stats.compute(Characters.get(c.id), { id = c.id, v = c.v, lv = 1, xp = 0, st = 3, ev = 0, sk = 4, eq = {} }, {})
+		local cost = Progress.prestigeCost(0)
+		local ok, r = call(pl, "char.prestige", { uid = uid })
+		check("prestige resets the level and keeps the rest", ok and c.pr == 1 and c.lv == 1 and c.ev == 0 and c.st == 3 and c.sk == 4 and c.v == "Gold" and p.coins == 1e6 - cost.coins, r)
+		local now = Stats.compute(Characters.get(c.id), c, {})
+		check("prestige makes a hero stronger", now.atk > fresh.atk * 1.2 and now.hp > fresh.hp * 1.2, now.atk / fresh.atk)
+		c.pr, c.ev, c.lv = Config.PRESTIGE_MAX, 2, Config.LEVEL_CAPS[3]
+		check("prestige has an end", not call(pl, "char.prestige", { uid = uid }))
+		check("only your own heroes", not call(pl, "char.prestige", { uid = "nope" }))
+	end
+
+	-- collection
+	do
+		local Collection = require(RS.Shared.Collection)
+		local pl, p = Bot.new(3004)
+		check("no sets, no bonus", #Collection.hooks(p.claimed) == 0)
+		check("an open set pays nothing", not call(pl, "book.claim", { id = "cat:Chefs" }))
+		for _, d in Characters.list do
+			if d.category == "Chefs" and not d.hidden then
+				p.book[d.id] = p.book[d.id] or 1
+			end
+		end
+		local ok, r = call(pl, "book.claim", { id = "cat:Chefs" })
+		check("a finished set gives its bonus once", ok and #Collection.hooks(p.claimed) > 0 and not call(pl, "book.claim", { id = "cat:Chefs" }), r)
+	end
+
+	-- weekly boss
+	do
+		local Weekly = require(Services.WeeklyService)
+		local WeekBoss = require(RS.DungeonData.WeekBoss)
+		local week = WeekBoss.week()
+		local keepKnown, keepPending = Weekly._known[week], Weekly._pending[week]
+		Weekly._known[week], Weekly._pending[week] = nil, nil
+		local pl, p = Bot.new(3005)
+		for i = 1, 5 do
+			local uid = Economy.addCharacter(pl, Characters.list[i * 3].id, "Normal")
+			p.teams[1].slots[i] = uid
+			p.chars[uid].lv = 20
+		end
+		check("the boss waits for the first dungeon", not call(pl, "weekly.fight"))
+		p.cleared.forest = 1
+		local ok, r = call(pl, "weekly.fight")
+		check("a weekly fight does damage", ok and r.duel.result.dealt > 0 and p.weekly.dealt == r.duel.result.dealt and p.weekly.used == 1, r)
+		p.weekly.used = WeekBoss.TRIES
+		check("three attacks a day", not call(pl, "weekly.fight"))
+		Weekly._known[week] = WeekBoss.levels[1] + WeekBoss.levels[2] + 1
+		ok, r = call(pl, "weekly.claim")
+		check("beaten levels pay once", ok and r.levels == WeekBoss.progress(Weekly._total(week)) and not call(pl, "weekly.claim"), r)
+		local lazy, lp = Bot.new(3006)
+		check("no hit, no reward", not call(lazy, "weekly.claim"))
+		-- a new week
+		lp.weekly = { week = week - 1, dealt = 50, best = 50, hits = 2, got = 0, day = 0, used = 3 }
+		Weekly._known[week - 1] = WeekBoss.levels[1] + 1
+		ok, r = call(lazy, "weekly.claim")
+		check("last week can still be claimed", ok and r.levels == 1 and lp.weekly.week == week and lp.weekly.used == 0 and lp.weekly.dealt == 0 and not call(lazy, "weekly.claim"), r)
+		Weekly._known[week - 1] = nil
+		-- the shared total survives an outage
+		local s = fakeStore()
+		Weekly._test, Weekly._known[week], Weekly._pending[week] = s, 0, 700
+		s.fail = 1
+		Weekly.flush()
+		check("damage waits out an outage", Weekly._pending[week] == 700)
+		Weekly.flush()
+		Weekly._pending[week] = 300
+		Weekly.flush()
+		local sum = 0
+		for _, v in s.data do
+			sum += v
+		end
+		check("all damage arrives once", sum == 1000 and Weekly._pending[week] == nil and Weekly._known[week] == 1000, sum)
+		Weekly._test, Weekly._known[week], Weekly._pending[week] = nil, keepKnown, keepPending
+	end
+
+	-- guilds
+	do
+		local Guild = require(Services.GuildService)
+		local Guilds = require(RS.Shared.Guilds)
+		local Quests = require(Services.QuestService)
+		local realFilter = Guild._filter
+		Guild._filter = function(text)
+			return (text:gsub("[Bb]adword", "#######"))
+		end
+		local s = fakeStore()
+		s.board = { SetAsync = function(self, key, value)
+			self[key] = value
+		end }
+		function s:GetAsync(key)
+			return self.data[key] and HttpService:JSONDecode(HttpService:JSONEncode(self.data[key]))
+		end
+		function s:RemoveAsync(key)
+			self.data[key] = nil
+		end
+		Guild._use(s)
+		local a, pa = Bot.new(3010)
+		local b, pb = Bot.new(3011)
+		local c, pc = Bot.new(3012)
+		pa.coins, pb.coins, pc.coins = 20000, 20000, 20000
+		local sign = { icon = Guilds.icons[1], color = Guilds.colors[1] }
+		local function make(who, name)
+			return call(who, "guild.create", { name = name, icon = sign.icon, color = sign.color })
+		end
+		check("guild names are checked", not make(a, "ab") and not make(a, "<b>x</b>") and not make(a, string.rep("a", 30)) and not make(a, "Badword Club") and pa.coins == 20000 and next(s.data) == nil)
+		local ok, r = make(a, "  Night   Shift ")
+		check("a guild is founded", ok and r.mine.name == "Night Shift" and pa.guild.id == r.mine.id and pa.coins == 20000 - Guilds.COST, r)
+		local id = pa.guild.id
+		check("names are taken once", not make(b, "night shift") and pb.coins == 20000 and pb.guild.id == "")
+		check("one guild each", not make(a, "Second Home"))
+		check("no numbers, no tables as a guild", not call(b, "guild.join", { id = 5 }) and not call(b, "guild.join", { id = {} }) and not call(b, "guild.join", { id = "nothere" }))
+		ok, r = call(b, "guild.find", { name = "NIGHT SHIFT" })
+		check("found by its name", ok and r.found.id == id, r)
+		check("joining", call(b, "guild.join", { id = id }) and pb.guild.id == id and #select(2, call(b, "guild.open")).mine.members == 2)
+		check("only the leader changes things", not call(b, "guild.set", { open = false }) and not call(b, "guild.kick", { id = a.UserId }) and call(a, "guild.set", { open = false }))
+		check("a closed guild is closed", not call(c, "guild.join", { id = id }) and pc.guild.id == "")
+		-- points
+		Quests.bump(a, "clears")
+		Quests.bump(b, "weekhits", 2)
+		check("points count at once", pa.guild.mine == 10 and pb.guild.mine == 50 and select(2, call(a, "guild.open")).mine.points == 60)
+		s.fail = 1
+		Guild.flush()
+		check("points wait out an outage", s.data["G_" .. id].wpts == 0 and Guild._pending[id] ~= nil)
+		s.data["G_" .. id].wpts += 500 -- another server was faster
+		s.data["G_" .. id].pts += 500
+		Guild.flush()
+		check("points of two servers add up", s.data["G_" .. id].wpts == 560 and s.data["G_" .. id].pts == 560 and Guild._pending[id] == nil and s.board[id] == 560, s.data["G_" .. id].wpts)
+		local gems = pa.gems
+		ok, r = call(a, "guild.claim")
+		check("weekly chests open once", ok and r.n == 1 and pa.gems == gems + Guilds.goals[1].reward.gems and not call(a, "guild.claim"), r)
+		-- a new week: last week's chests can still be opened
+		s.data["G_" .. id].week -= 1
+		s.data["G_" .. id].wpts = 1200
+		pb.guild.week, pb.guild.got, pb.guild.mine = pb.guild.week - 1, 0, 50
+		Guild._use(s)
+		ok, r = call(b, "guild.claim")
+		check("last week's chests can be opened", ok and r.n == 2 and pb.guild.got == 0 and pb.guild.mine == 0 and not call(b, "guild.claim"), r)
+		check("leaving hands the guild on", call(a, "guild.leave") and pa.guild.id == "" and s.data["G_" .. id].owner == b.UserId)
+		check("a new member starts at zero", (function()
+			call(b, "guild.set", { open = true })
+			return call(c, "guild.join", { id = id }) and pc.guild.mine == 0 and not call(c, "guild.claim")
+		end)())
+		check("the leader can remove members", call(b, "guild.kick", { id = c.UserId }) and s.data["G_" .. id].members[tostring(c.UserId)] == nil)
+		Guild.reconcile(c)
+		check("a removed member finds out", pc.guild.id == "")
+		s.fail = 0
+		check("the last one out ends the guild", call(b, "guild.leave") and s.data["G_" .. id] == nil and s.data["N_night shift"] == nil)
+		check("the name is free again", make(c, "Night Shift"))
+		-- full house
+		local rec = s.data["G_" .. pc.guild.id]
+		for i = 1, Guilds.MAX_MEMBERS - 1 do
+			rec.members["9" .. i] = { n = "M" .. i, p = 0, w = rec.week, j = i }
+		end
+		check("a full guild is full", not call(b, "guild.join", { id = pc.guild.id }))
+		local lvl = Guilds.level(1e9)
+		check("guild levels end", lvl == Guilds.MAX_LEVEL and Guilds.level(0) == 1 and Guilds.level(1000) == 2)
+		check("the board lists guilds", #select(2, call(c, "board.open")).guilds.list >= 0)
+		Guild._use(nil)
+		Guild._filter = realFilter
+	end
+
+	-- base
+	do
+		local Base = require(RS.Shared.Base)
+		local pl, p = Bot.new(3020)
+		local uids = {}
+		for i = 1, 9 do
+			uids[i] = Economy.addCharacter(pl, Characters.list[i * 5].id, "Normal")
+		end
+		for i = 1, 5 do
+			p.teams[1].slots[i] = uids[i]
+		end
+		local function heroes()
+			return select(2, call(pl, "base.open", {})).base.heroes
+		end
+		check("the team stands there at first", heroes()[1].uid == uids[1] and heroes()[5].uid == uids[5] and heroes()[6] == false)
+		check("a new hero joins them", call(pl, "base.hero", { slot = 6, uid = uids[7] }) and heroes()[1].uid == uids[1] and heroes()[6].uid == uids[7])
+		check("heroes trade places", call(pl, "base.hero", { slot = 1, uid = uids[7] }) and heroes()[1].uid == uids[7] and heroes()[6].uid == uids[1])
+		check("bad places are refused", not call(pl, "base.hero", { slot = 99, uid = uids[1] }) and not call(pl, "base.hero", { slot = 1.5, uid = uids[1] }) and not call(pl, "base.hero", { slot = 1, uid = "nope" }))
+		p.chars[uids[7]] = nil
+		check("a sold hero leaves the base", heroes()[1] == false)
+		check("best heroes", call(pl, "base.best") and heroes()[1] and heroes()[Base.HEROES])
+		check("a trophy must be won", not call(pl, "base.trophy", { slot = 1, id = "boss_forest" }) and not call(pl, "base.trophy", { slot = 1, id = "nope" }))
+		p.cleared.forest = 1
+		check("a won trophy goes up and moves", call(pl, "base.trophy", { slot = 1, id = "boss_forest" }) and call(pl, "base.trophy", { slot = 3, id = "boss_forest" }) and p.base.trophies[1] == "" and p.base.trophies[3] == "boss_forest")
+		p.coins = 10000
+		check("rooms cost coins once", call(pl, "base.set", { id = "loft" }) and p.coins == 5000 and p.base.room == "loft" and call(pl, "base.set", { id = "cabin" }) and call(pl, "base.set", { id = "loft" }) and p.coins == 5000)
+		check("no coins, no palace", not call(pl, "base.set", { id = "palace" }) and p.base.room == "loft")
+		check("furniture swaps sides", call(pl, "base.set", { id = "lamp", side = "left" }) and p.base.left == "lamp" and p.base.right == "plant" and not call(pl, "base.set", { id = "lamp", side = "roof" }) and not call(pl, "base.set", { id = "t:boss_forest", side = "left" }))
+		check("nobody likes their own base", not call(pl, "base.like", { id = pl.UserId }))
+		local ids, art = {}, require(RS.UIAssets.SceneArt)
+		local fine = true
+		for _, f in Base.furniture do
+			local rows = art[f.id] and art[f.id]:split("\n") or {}
+			fine = fine and #rows > 0 and not ids[f.id]
+			ids[f.id] = true
+			for _, line in rows do
+				fine = fine and #line == #rows[1]
+			end
+		end
+		check("all furniture has a clean picture", fine)
+	end
+	return result()
+end
+
+-- Two members of one guild win a guild raid (up to 50 s).
+function Tests.guildRaid()
+	local check, result = checker()
+	local Guild = require(Services.GuildService)
+	local realFilter = Guild._filter
+	Guild._filter, Guild._offline = function(text)
+		return text
+	end, true
+	local players, profiles = {}, {}
+	for n = 1, 3 do
+		local pl, p = Bot.new(3100 + n)
+		players[n], profiles[n] = pl, p
+		p.coins, p.cleared.forest, p.pxp = 20000, 1, 5000
+		for i = 1, 5 do
+			local uid = Economy.addCharacter(pl, Characters.list[(n * 7 + i * 11) % #Characters.list + 1].id, "Normal")
+			p.chars[uid].lv, p.chars[uid].ev, p.chars[uid].st = 40, 2, 5
+			p.teams[1].slots[i] = uid
+		end
+	end
+	local Guilds = require(RS.Shared.Guilds)
+	check("raid needs a guild", not Bot.call(players[1], "raid.create", { raid = "guild" }))
+	Bot.call(players[1], "guild.create", { name = "Raiders " .. math.random(1000, 9999), icon = Guilds.icons[1], color = Guilds.colors[1] })
+	Bot.call(players[2], "guild.join", { id = profiles[1].guild.id })
+	check("both are in", profiles[2].guild.id ~= "" and profiles[2].guild.id == profiles[1].guild.id)
+	local Raid = require(Services.RaidService)
+	assert(Bot.call(players[1], "raid.create", { raid = "guild" }))
+	check("strangers cannot join a guild raid", not Bot.call(players[3], "raid.join", { id = Raid._groups[players[1]].id }))
+	Bot.call(players[1], "raid.quit")
+	local last, wins = Bot.raid({ players[1], players[2] }, "guild")
+	check("the guild raid runs", last >= 1, last)
+	if wins > 0 then
+		check("a win pays guild points", profiles[1].guild.mine >= 120 and profiles[2].guild.mine >= 120 and profiles[1].stats.guildraids == 1, profiles[1].guild.mine)
+	end
+	Guild._filter, Guild._offline = realFilter, false
+	return result() .. " (reached room " .. last .. ", wins " .. wins .. ")"
+end
+
 return Tests

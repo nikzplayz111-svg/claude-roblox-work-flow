@@ -18,7 +18,7 @@ local Theme = require(script.Parent.Theme)
 local Sprite = require(script.Parent.Sprite)
 local Sfx = require(script.Parent.Sfx)
 
-local UI = { motion = true, W = 960, H = 540, scale = 1, topLeft = 0, topRight = 0, topHeight = 44 }
+local UI = { motion = true, low = false, W = 960, H = 540, scale = 1, topLeft = 0, topRight = 0, topHeight = 44 }
 
 -- basics ------------------------------------------------------------------------
 local function axis(p: any, s: number): (UDim, UDim)
@@ -463,11 +463,22 @@ UI.resized = {} :: { () -> () }
 function UI.start()
 	gui = new("ScreenGui", nil, { Name = "Game", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets })
 	local back = new("ScreenGui", nil, { Name = "Backdrop", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None, DisplayOrder = -1 })
-	UI.frame(back, { 0, 0, 0, 0 }, Theme.night)
+	local rim = UI.frame(back, { 0, 0, 0, 0 }, Theme.night)
 	back.Parent = player:WaitForChild("PlayerGui")
 	root = UI.frame(gui, { 0, 0, 0, 0 }, Theme.night, { Name = "Root", ClipsDescendants = true })
 	uiscale = new("UIScale", root)
 	UI.root = root
+	-- Lets the 3D world show through behind the screens (see Board).
+	function UI.window(on: boolean)
+		root.BackgroundTransparency = on and 1 or 0
+		rim.BackgroundTransparency = 0
+	end
+	-- How much of that world shows beside the notch and the home bar of a phone.
+	function UI.rim(transparency: number)
+		if rim.BackgroundTransparency ~= transparency then
+			rim.BackgroundTransparency = transparency
+		end
+	end
 	for i, name in { "screen", "top", "modal", "overlay", "toast", "wipe", "tooltip" } do
 		(UI :: any)[name .. "Layer"] = UI.frame(root, { 0, 0, 0, 0 }, nil, { Name = name, ZIndex = i * 10 })
 	end

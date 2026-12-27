@@ -210,7 +210,7 @@ function Screen.build(ctx: any, params: any)
 				power += State.powerOf(team.slots[i])
 				local art = Sprite.label(tile, {})
 				UI.at(art, { "c", "c", 44, 44 })
-				Sprite.character(art, Characters.get(c.id).look, c.v, c.ev)
+				Sprite.character(art, Characters.get(c.id).look, c.v, State.look(c))
 			end
 			UI.hit(tile, function()
 				App.go("Team")

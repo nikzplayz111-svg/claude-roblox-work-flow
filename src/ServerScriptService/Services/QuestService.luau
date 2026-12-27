@@ -6,8 +6,9 @@ local Economy = require(script.Parent.EconomyService)
 local Quests = require(RS.QuestData.Quests)
 local Characters = require(RS.CharacterData.Characters)
 local Rng = require(RS.Shared.Rng)
+local Collection = require(RS.Shared.Collection)
 
-local QuestService = { handlers = {} :: { [string]: any } }
+local QuestService = { handlers = {} :: { [string]: any }, onBump = nil :: any } -- onBump: GuildService listens here
 
 local function today(): number
 	return math.floor(os.time() / 86400)
@@ -17,6 +18,9 @@ function QuestService.bump(player: Player, stat: string, n: number?)
 	local p = Data.get(player)
 	p.stats[stat] = (p.stats[stat] or 0) + (n or 1)
 	Data.mark(player, "stats", stat)
+	if QuestService.onBump then
+		QuestService.onBump(player, stat, n or 1)
+	end
 end
 
 -- Rolls the daily quests and login streak over when the UTC day changes.
@@ -177,7 +181,9 @@ QuestService.handlers["book.claim"] = function(player: Player, a: any)
 	p.claimed[id] = true
 	Data.mark(player, "claimed", id)
 	Economy.grant(player, reward)
-	return true, { reward = reward }
+	-- a finished set also helps the whole team for good (see Shared.Collection)
+	local cat = not milestone and id:sub(5) or nil
+	return true, { reward = reward, bonus = cat and Collection.bonus(cat).text or nil }
 end
 
 return QuestService

@@ -7,6 +7,7 @@ local Materials = require(RS.ItemData.Materials)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Rarity = require(RS.Shared.Rarity)
 local Stats = require(RS.Shared.Stats)
+local Progress = require(RS.Shared.Progress)
 local Variation = require(RS.Shared.Variation)
 local Theme = require(script.Parent.Theme)
 local UI = require(script.Parent.UI)
@@ -57,6 +58,8 @@ function Cards.character(parent: Instance, onClick: (data: any) -> ()): any
 	local role = Sprite.label(window, { ZIndex = 4 })
 	UI.at(role, { -1, 1, 20, 20 })
 	name.TextTruncate, sub.TextTruncate = Enum.TextTruncate.SplitWord, Enum.TextTruncate.SplitWord
+	local prestige = UI.icon(window, "star", 0xFF5C72, { -1, 21, 22, 22 }, { ZIndex = 4, Visible = false })
+	local prestigeText = UI.text(prestige, "", { 0, 1, 0, 0 }, { size = 13, font = "bold", align = "c", stroke = 1.5, z = 5 })
 	local heart = UI.icon(window, "heart", 0xFF6B8A, { 1, 58, 18, 18 }, { ZIndex = 4, Visible = false })
 	local lock = UI.icon(window, "lock", 0xF2BE2E, { -1, 58, 18, 18 }, { ZIndex = 4, Visible = false })
 	local badge = UI.text(window, "", { 0, 62, 0, 14 }, { size = 13, font = "bold", align = "c", stroke = 1.5, z = 5, color = Theme.gold })
@@ -83,6 +86,12 @@ function Cards.character(parent: Instance, onClick: (data: any) -> ()): any
 			team = State.place(data.uid)
 		end
 		ribbon.Visible = team ~= nil
+		local pr = not data.unknown and (c and c.pr or data.pr) or 0
+		prestige.Visible = pr > 0
+		if pr > 0 then
+			Sprite.icon(prestige, "star", Progress.ranks[pr].color)
+			prestigeText.Text = tostring(pr)
+		end
 		if team then
 			local active = team == State.p.team
 			ribbon.BackgroundColor3 = active and Theme.onTeam or Theme.otherTeam
@@ -103,7 +112,7 @@ function Cards.character(parent: Instance, onClick: (data: any) -> ()): any
 			glow.BackgroundColor3 = Theme.panel
 		else
 			base, edge = r.dark:Lerp(Theme.panel, 0.25), data.selected and Theme.text or team == State.p.team and Theme.good or r.color
-			Sprite.character(art, def.look, v, c and c.ev or 0)
+			Sprite.character(art, def.look, v, c and State.look(c) or data.stage or 0)
 			name.Text, name.TextColor3 = def.name, Theme.text
 			name.TextSize = #def.name <= 12 and 14 or #def.name <= 14 and 12.5 or 11.5
 			level.Text = c and "Lv" .. c.lv or ""
@@ -163,7 +172,7 @@ function Cards.item(parent: Instance, onClick: ((data: any) -> ())?): any
 			if who then
 				local c = State.p.chars[who]
 				worn.Visible = true
-				Sprite.character(worn, Characters.get(c.id).look, c.v, c.ev)
+				Sprite.character(worn, Characters.get(c.id).look, c.v, State.look(c))
 				local mine = data.owner == nil or data.owner == who
 				strip.Visible = true
 				strip.BackgroundColor3 = mine and Theme.onTeam or Theme.otherTeam
@@ -268,6 +277,15 @@ function Cards.toastReward(reward: { [string]: number }?)
 		local icon, color, name = Cards.info(key)
 		UI.toast("+" .. UI.short((reward :: any)[key]) .. " " .. name, "good", icon, color)
 	end
+end
+
+-- A guild's sign: its icon on its colour.
+function Cards.sign(parent: Instance, at: { any }, icon: string, color: number, z: number?): Frame
+	local c = Theme.hex(color)
+	local box = UI.panel(parent, at, { color = c:Lerp(Theme.ink, 0.35), edge = c, notch = 2, flat = true, z = z })
+	local s = math.floor((at[3] - 10) / 16) * 16
+	UI.icon(box, icon, 0xF2F2F7, { "c", "c", math.max(s, 16), math.max(s, 16) })
+	return box
 end
 
 -- stat lines ----------------------------------------------------------------------

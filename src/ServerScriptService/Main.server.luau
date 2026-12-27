@@ -16,11 +16,13 @@ local RaidService = require(Services.RaidService)
 local TradeService = require(Services.TradeService)
 local BoardService = require(Services.BoardService)
 local LevelService = require(Services.LevelService)
+local WeeklyService = require(Services.WeeklyService)
+local GuildService = require(Services.GuildService)
 local SaveCodec = require(RS.Shared.SaveCodec)
 local Request = RS.Remotes.Request :: RemoteFunction
 
 local handlers: { [string]: any } = {}
-for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService" } do
+for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService" } do
 	for action, fn in (require :: any)(Services[name]).handlers do
 		assert(not handlers[action], "duplicate handler " .. action)
 		handlers[action] = fn
@@ -30,6 +32,8 @@ end
 handlers["sync"] = function(player: Player)
 	QuestService.refresh(player)
 	DuelService.refresh(player)
+	WeeklyService.refresh(player)
+	GuildService.refresh(player)
 	return true, { profile = SaveCodec.pack(Data.get(player)), passes = Economy.passes[player] or {}, memoryOnly = Data.isMemoryOnly() }
 end
 
@@ -104,6 +108,7 @@ local function join(player: Player)
 	end
 	QuestService.refresh(player)
 	task.spawn(ShopService.checkPasses, player)
+	task.spawn(GuildService.reconcile, player)
 end
 
 -- Anything half finished is settled before the last save.
@@ -113,6 +118,7 @@ local function settle(player: Player)
 	pcall(DuelService.cleanup, player)
 	pcall(RaidService.cleanup, player)
 	pcall(TradeService.cleanup, player)
+	pcall(GuildService.cleanup, player)
 end
 
 local function leave(player: Player)
@@ -135,12 +141,15 @@ end)
 Data.start()
 LevelService.start()
 BoardService.start()
+WeeklyService.start()
+GuildService.start()
 
 --[[ Studio only: lets you jump ahead while testing. From the server command bar:
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { coins = 5000, gems = 100 })
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { unlock = 5 })   clears dungeons 1-5
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { heroes = { "nyx_carter", "nyx_carter:Galaxy" } })
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { level = 40, playerXp = 500, floor = 30 })
+	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { team = true, prestige = 2, noGuide = true, gear = 40 })   newest heroes on the team
 	It does not exist in a live game. ]]
 if game:GetService("RunService"):IsStudio() then
 	local dev = Instance.new("BindableFunction")
@@ -159,6 +168,45 @@ if game:GetService("RunService"):IsStudio() then
 			end
 			Data.mark(player, "chars")
 		end
+		local profile = Data.get(player)
+		if give.team then
+			local list = {}
+			for uid in profile.chars do
+				table.insert(list, uid)
+			end
+			table.sort(list, function(a, b)
+				return tonumber(a:sub(2)) :: number > tonumber(b:sub(2)) :: number
+			end)
+			for i = 1, 5 do
+				profile.teams[profile.team].slots[i] = list[i] or ""
+			end
+			Data.mark(player, "teams")
+		end
+		if give.prestige then
+			for i, uid in profile.teams[profile.team].slots do
+				local c = profile.chars[uid]
+				if c then
+					c.pr = math.clamp(give.prestige + i - 1, 1, Config.PRESTIGE_MAX)
+				end
+			end
+			Data.mark(player, "chars")
+		end
+		if give.noGuide then
+			profile.tutorial = 99
+			Data.mark(player, "tutorial")
+		end
+		if give.sets then
+			for _, cat in give.sets do
+				for _, def in require(RS.CharacterData.Characters).byCategory[cat] do
+					profile.book[def.id] = profile.book[def.id] or { n = 1, v = { Normal = true } }
+				end
+			end
+			Data.mark(player, "book")
+		end
+		for _ = 1, give.gear or 0 do
+			Economy.addItem(player, require(script.Parent.Services.LootService).gear("forest", 0.5))
+		end
+		give.team, give.prestige, give.noGuide, give.sets, give.gear = nil, nil, nil, nil, nil
 		LevelService.add(player, give.playerXp or 0)
 		Data.get(player).infinity.best = give.floor or Data.get(player).infinity.best
 		Data.mark(player, "infinity")

@@ -25,6 +25,8 @@ local LookSpec = require(RS.UIAssets.LookSpec)
 local SpriteArt = require(RS.UIAssets.SpriteArt)
 local Rarity = require(RS.Shared.Rarity)
 local Stats = require(RS.Shared.Stats)
+local Duos = require(RS.Shared.Duos)
+local Collection = require(RS.Shared.Collection)
 
 local Validate = {}
 
@@ -307,6 +309,29 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 		local look = LookSpec.check(s.look)
 		if look then
 			bad("summon " .. name, look)
+		end
+	end
+
+	-- collection bonuses
+	for _, cat in Categories.order do
+		if not Collection.perks[cat] then
+			bad("category " .. cat, "has no set perk")
+		else
+			checkHooks("set " .. cat, Ability.parseHooks(Collection.perks[cat][2]))
+		end
+	end
+
+	-- hero pairs
+	for _, e in Duos.errors do
+		bad("pair", e)
+	end
+	for _, duo in Duos.list do
+		checkSegs("pair " .. duo.id, duo.segs.dmg)
+		checkSegs("pair " .. duo.id, duo.segs.mag)
+	end
+	for _, cat in Categories.all do
+		if #Duos.of(cat) == 0 then
+			bad("category " .. cat, "has no hero pair")
 		end
 	end
 

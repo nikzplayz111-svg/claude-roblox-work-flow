@@ -94,9 +94,26 @@ local bosses: { [string]: { any } } = {
 		{ { 0.7, "Heat Death", "all:burn 0.2/8; self:summon wisp 3", "always: sp 15" }, { 0.4, "Silence Between Stars", "all:silence 2.5,mark 25/8", "always: spd 20, sp 20" }, { 0.15, "Not Yet", "self:shield 5,hot 0.5/6", "always: dmg 25" } } },
 }
 
+-- Bosses of the week. Nobody beats them alone, so their phases start at a time in seconds
+-- instead of at a share of their HP. They must not summon or heal.
+local weekly: { [string]: { any } } = {
+	wb_monday = { "The Monday", "beast=eye c=slate/navy", "1 1.35 1.2 100", "orb", "Alarm Clock|8|all:mag 0.6,stun 0.5", "every 11 > all:slow 15/4",
+		{ { 14, "Snooze Denied", "all:mag 0.7,silence 1.5", "always: sp 15" }, { 30, "Second Coffee", "all:mag 0.9,burn 0.1/5", "always: spd 20, sp 20" }, { 45, "It Is Only 9:15", "all:mag 1.2,mark 20/8", "always: sp 40, spd 15" } } },
+	wb_rush_hour = { "Rush Hour", "beast=mech c=amber/black", "1 1.4 1.4 92", "smash", "Honk|8|splash:dmg 1.1,stun 0.7", "every 10 > rand*2:dmg 0.6",
+		{ { 14, "Merging Without Looking", "all:dmg 0.8,sunder 15/6", "always: atk 15" }, { 30, "Road Work Ahead", "all:dmg 0.9,root 1.2", "always: atk 20, spd 15" }, { 45, "All Lanes Closed", "all:dmg 1.3", "always: atk 40, spd 15" } } },
+	wb_landlord = { "The Landlord", "beast=dragon c=green/gold", "1 1.4 1.3 96", "flame", "Rent Is Due|8|rand*3:mag 0.7,weaken 12/4", "every 12 > strong:mag 0.9",
+		{ { 14, "No Pets", "all:mag 0.7,weaken 15/6", "always: sp 15, atk 10" }, { 30, "Heating Not Included", "all:mag 0.8,slow 25/5", "always: sp 20, atk 15" }, { 45, "Final Notice", "all:mag 1.3,burn 0.12/6", "always: sp 40, atk 30" } } },
+	wb_queue = { "The Long Queue", "beast=snake c=teal/amber", "1 1.4 1.2 110", "bite", "Take a Number|8|strong:dmg 1.5,poison 0.1/4", "every 9 > rand*2:poison 0.1/3",
+		{ { 14, "Window Four Is Closed", "all:dmg 0.7,slow 20/5", "always: atk 15" }, { 30, "Wrong Form", "all:dmg 0.8,silence 2", "always: atk 20, spd 15" }, { 45, "Lunch Break", "all:dmg 1.3", "always: atk 40, spd 20" } } },
+	wb_printer = { "Printer Jam", "beast=mimic c=silver/cyan", "1 1.35 1.5 96", "laser", "Low on Magenta|8|rand*4:mag 0.5,blind 12/4", "every 10 > rand:mag 0.8,silence 1.5",
+		{ { 14, "Paper Jam", "all:mag 0.7,root 1", "always: sp 15" }, { 30, "Tray Two", "all:mag 0.9,sunder 15/6", "always: sp 20, spd 15" }, { 45, "Printing All 900 Pages", "all:mag 1.3", "always: sp 40, spd 20" } } },
+	wb_audit = { "The Audit", "beast=spider c=crimson/cream", "1 1.4 1.3 104", "stab", "Cross-Reference|8|splash:dmg 1,mark 12/5", "every 11 > weak:dmg 1",
+		{ { 14, "Missing Receipts", "all:dmg 0.7,mark 15/6", "always: atk 15" }, { 30, "Penalty Interest", "all:dmg 0.8,bleed 0.12/5", "always: atk 20, spd 15" }, { 45, "Assets Frozen", "all:dmg 1.2,freeze 0.8", "always: atk 40, spd 15" } } },
+}
+
 local Enemies = { byId = {} :: { [string]: any }, errors = {} :: { string } }
 
-local function build(id: string, r: { any }, boss: boolean): any
+local function build(id: string, r: { any }, boss: boolean, giant: boolean?): any
 	local m = {}
 	for n in (r[3] :: string):gmatch("%S+") do
 		table.insert(m, tonumber(n) :: number)
@@ -104,13 +121,13 @@ local function build(id: string, r: { any }, boss: boolean): any
 	local melee = r[4] == "slash" or r[4] == "smash" or r[4] == "bite" or r[4] == "claw" or r[4] == "punch" or r[4] == "stab"
 	local def: any = {
 		id = id, name = r[1], look = r[2], hp = m[1], atk = m[2], def = m[3], spd = m[4], style = r[4], melee = melee,
-		skill = Ability.parseSkill(r[5]), hooks = r[6] ~= "" and Ability.parseHooks(r[6]) or {}, hookText = r[6], boss = boss,
+		skill = Ability.parseSkill(r[5]), hooks = r[6] ~= "" and Ability.parseHooks(r[6]) or {}, hookText = r[6], boss = boss, giant = giant,
 	}
 	if boss then
 		def.ai = "brute"
 		def.phases = {}
 		for _, p in r[7] do
-			table.insert(def.phases, { at = p[1], name = p[2], fx = p[3], segs = Ability.parse(p[3]), hooks = Ability.parseHooks(p[4]) })
+			table.insert(def.phases, { at = giant and -1 or p[1], time = giant and p[1] or nil, name = p[2], fx = p[3], segs = Ability.parse(p[3]), hooks = Ability.parseHooks(p[4]) })
 		end
 	else
 		def.ai = r[7]
@@ -128,6 +145,14 @@ for id, r in rows do
 end
 for id, r in bosses do
 	local ok, def = pcall(build, id, r, true)
+	if ok then
+		Enemies.byId[id] = def
+	else
+		table.insert(Enemies.errors, id .. ": " .. tostring(def))
+	end
+end
+for id, r in weekly do
+	local ok, def = pcall(build, id, r, true, true)
 	if ok then
 		Enemies.byId[id] = def
 	else

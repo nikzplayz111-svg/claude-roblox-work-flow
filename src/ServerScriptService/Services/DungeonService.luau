@@ -24,6 +24,8 @@ local Materials = require(RS.ItemData.Materials)
 local Quests = require(RS.QuestData.Quests)
 local Config = require(RS.Shared.Config)
 local Stats = require(RS.Shared.Stats)
+local Collection = require(RS.Shared.Collection)
+local Guilds = require(RS.Shared.Guilds)
 local Rng = require(RS.Shared.Rng)
 local PlayerLevel = require(RS.Shared.PlayerLevel)
 
@@ -242,8 +244,20 @@ local function finish(player: Player, outcome: string, rate: number): any
 			p.raids[run.raidId] = (p.raids[run.raidId] or 0) + 1
 			Data.mark(player, "raids", run.raidId)
 			QuestService.bump(player, "raids")
-			loot.gems += firstClear and 40 * run.raidTier or 5 * run.raidTier
-			table.insert(loot.items, Loot.gear(run.dungeon.id, run.difficulty.rarityShift + 0.5, nil, "Epic"))
+			local best = "Epic"
+			if run.raidId == "guild" then
+				-- the first one each day pays the most
+				local day = os.time() // 86400
+				firstClear = false
+				loot.gems += p.guild.raidDay ~= day and 20 or 4
+				best = p.guild.raidDay ~= day and "Legendary" or best
+				p.guild.raidDay = day
+				Data.mark(player, "guild")
+				QuestService.bump(player, "guildraids")
+			else
+				loot.gems += firstClear and 40 * run.raidTier or 5 * run.raidTier
+			end
+			table.insert(loot.items, Loot.gear(run.dungeon.id, run.difficulty.rarityShift + 0.5, nil, best))
 		end
 	elseif run.mode == "infinity" then
 		QuestService.bump(player, "floors", run.won and run.banked == run.index and run.index - run.from + 1 or run.index - run.from)
@@ -284,7 +298,7 @@ local function finish(player: Player, outcome: string, rate: number): any
 		if m then
 			local levels = CharacterService.addXp(player, m.uid, loot.xp)
 			local s = run.stats[m.uid]
-			table.insert(team, { uid = m.uid, id = m.inst.id, v = m.inst.v, ev = m.inst.ev, lv = m.inst.lv, levels = levels, dealt = math.floor(s.dealt), healed = math.floor(s.healed), taken = math.floor(s.taken), kills = s.kills })
+			table.insert(team, { uid = m.uid, id = m.inst.id, v = m.inst.v, ev = Stats.look(m.inst), lv = m.inst.lv, levels = levels, dealt = math.floor(s.dealt), healed = math.floor(s.healed), taken = math.floor(s.taken), kills = s.kills })
 		end
 	end
 	return { outcome = outcome, dungeon = run.dungeon.id, difficulty = run.difficultyName, loot = loot, team = team, firstClear = firstClear, kills = run.kills, rooms = run.won and run.banked == run.index and run.index or run.index - 1, total = #run.rooms, time = math.floor(os.clock() - run.began), soldOverflow = sold > 0 and sold or nil,
@@ -316,8 +330,12 @@ local function prepare(player: Player, count: number?): (any, string?)
 			stats[m.uid] = { dealt = 0, healed = 0, taken = 0, kills = 0 }
 		end
 	end
+	local extra = Collection.hooks(p.claimed)
+	if p.guild.id ~= "" then
+		table.move(Guilds.hooks(p.guild.level or 1), 1, 1, #extra + 1, extra)
+	end
 	return {
-		index = 1, team = team, formation = preset.form, extra = {}, stats = stats, taken = {}, kills = 0, began = os.clock(),
+		index = 1, team = team, formation = preset.form, extra = extra, stats = stats, taken = {}, kills = 0, began = os.clock(),
 		loot = { coins = 0, xp = 0, tokens = 0, essence = 0, mats = {}, items = {} },
 	}
 end

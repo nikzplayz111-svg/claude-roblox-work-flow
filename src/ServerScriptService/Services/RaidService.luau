@@ -17,6 +17,7 @@ local UnitBuilder = require(Combat.UnitBuilder)
 local Cases = require(RS.CaseData.Cases)
 local Characters = require(RS.CharacterData.Characters)
 local Raids = require(RS.DungeonData.Raids)
+local WeekBoss = require(RS.DungeonData.WeekBoss)
 local Config = require(RS.Shared.Config)
 local Synergy = require(RS.Shared.Synergy)
 local Rng = require(RS.Shared.Rng)
@@ -45,7 +46,7 @@ local function describe(group: any): any
 	for i, m in group.members do
 		members[i] = { id = m.UserId, name = m.DisplayName }
 	end
-	return { id = group.id, raid = group.raid.id, leader = group.members[1].UserId, members = members, started = group.started }
+	return { id = group.id, raid = group.raid.id, guild = group.guild, guildName = group.guildName, leader = group.members[1].UserId, members = members, started = group.started }
 end
 
 local function tell(group: any)
@@ -91,15 +92,20 @@ H["raid.create"] = function(player: Player, a: any)
 		return false, "You are already in a group."
 	elseif not Raids.isUnlocked(Data.get(player).cleared, raid.id) then
 		return false, "This raid is still locked."
+	elseif raid.id == "guild" and Data.get(player).guild.id == "" then
+		return false, "Join a guild first."
 	end
 	nextId += 1
-	local group = { id = nextId, raid = raid, members = { player }, started = false }
+	local group: any = { id = nextId, raid = raid, members = { player }, started = false }
+	if raid.id == "guild" then
+		group.guild, group.guildName = Data.get(player).guild.id, Data.get(player).guild.name
+	end
 	groups[player] = group
 	-- let the server know, at most once a minute per player
 	if os.clock() - (called[player] or -1e9) > 60 then
 		called[player] = os.clock()
 		for _, other in Players:GetPlayers() do
-			if other ~= player and Data.get(other) and not groups[other] and not DungeonService.inRun(other) then
+			if other ~= player and Data.get(other) and not groups[other] and not DungeonService.inRun(other) and (not group.guild or Data.get(other).guild.id == group.guild) then
 				push(other, "raidCall", { name = player.DisplayName, raid = raid.id })
 			end
 		end
@@ -119,6 +125,8 @@ H["raid.join"] = function(player: Player, a: any)
 				return false, "That group is full."
 			elseif not Raids.isUnlocked(Data.get(player).cleared, group.raid.id) then
 				return false, "You have not unlocked this raid yet."
+			elseif group.guild and Data.get(player).guild.id ~= group.guild then
+				return false, "Only members of " .. group.guildName .. " can join."
 			end
 			table.insert(group.members, player)
 			groups[player] = group
@@ -276,6 +284,20 @@ H["raid.start"] = function(player: Player)
 		end
 	end
 	local data = group.raid
+	if group.guild then
+		-- as strong as the heroes who go in
+		local levels, n = 0, 0
+		for _, m in group.members do
+			local p = Data.get(m)
+			for _, uid in p.teams[p.team].slots do
+				if p.chars[uid] then
+					levels += p.chars[uid].lv
+					n += 1
+				end
+			end
+		end
+		data = Raids.guild(WeekBoss.week(), levels / math.max(n, 1))
+	end
 	local raid: any = { data = data, runs = {}, names = {}, boons = { taken = {}, mode = "infinity" } }
 	local teams = math.max(#group.members, 2)
 	for i, m in group.members do

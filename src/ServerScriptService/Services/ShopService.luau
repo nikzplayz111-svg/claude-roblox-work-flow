@@ -57,6 +57,7 @@ local SETTINGS: { [string]: (any) -> boolean } = {
 	sfxOn = function(v) return type(v) == "boolean" end,
 	musicOn = function(v) return type(v) == "boolean" end,
 	motion = function(v) return type(v) == "boolean" end,
+	low = function(v) return type(v) == "boolean" end,
 	skip = function(v) return type(v) == "boolean" end,
 	duels = function(v) return type(v) == "boolean" end,
 	trades = function(v) return type(v) == "boolean" end,

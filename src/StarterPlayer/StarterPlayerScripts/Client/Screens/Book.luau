@@ -15,6 +15,7 @@ local Describe = require(RS.AbilityData.Describe)
 local Quests = require(RS.QuestData.Quests)
 local Rarity = require(RS.Shared.Rarity)
 local Variation = require(RS.Shared.Variation)
+local Collection = require(RS.Shared.Collection)
 
 local Screen = { title = "COLLECTION BOOK", song = "menu" }
 -- The sidebar: core families first, then the fields of work. One group is open at a time.
@@ -156,13 +157,111 @@ local function rewards(ctx: any)
 	end)
 end
 
+local function claimSet(cat: string): boolean
+	local ok, r = State.request("book.claim", { id = "cat:" .. cat })
+	if ok then
+		UI.toast(cat .. " complete! For good: " .. r.bonus, "gold", "crown", 0xF2BE2E)
+		Cards.toastReward(r.reward)
+	end
+	return ok
+end
+
+-- What finished sets give, and which ones are nearly there.
+local function setsWindow(onPick: (string) -> ())
+	UI.modal({ title = "SET BONUSES", w = 760, h = 470 }, function(body, close)
+		local w = math.min(760, UI.W - 20) - 28
+		UI.text(body, "Find everyone in a category and claim it: your whole team gets stronger for good. Works everywhere except duels.", { 0, 0, -40, 34 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+		local half = math.floor(w * 0.4)
+		local left = UI.panel(body, { 0, 42, half, 0 }, { color = Theme.slot, notch = 2, flat = true })
+		local mine = UI.scroll(left, { 10, 8, -6, -8 }, { auto = false })
+		local right = UI.scroll(body, { half + 10, 42, 0, 0 }, { auto = false })
+		local function draw()
+			UI.clear(mine)
+			UI.clear(right)
+			local total = Collection.total(State.p.claimed)
+			local mw = half - 26
+			UI.text(mine, "YOUR BONUSES (" .. total.sets .. ")", { 0, 0, mw, 14 }, { font = "title", size = 9, color = Theme.gold })
+			local y = 22
+			for _, key in Categories.familyOrder do
+				local n, fam = total.families[key] or 0, Collection.families[key]
+				UI.text(mine, Categories.families[key].name .. " jobs", { 0, y, mw * 0.5, 18 }, { size = 15, color = Theme.hex(Categories.families[key].color), font = "bold", trunc = true })
+				UI.text(mine, Collection.percent(n) .. " " .. fam.name, { mw * 0.42, y, mw * 0.58, 18 }, { size = 15, align = "r", color = n > 0 and Theme.good or Theme.muted })
+				y += 20
+			end
+			y += 8
+			for _, perk in total.perks do
+				local lines = math.ceil(#perk.text * 7.4 / mw)
+				UI.text(mine, perk.cat .. ": " .. perk.name, { 0, y, mw, 18 }, { size = 15, font = "bold", color = Theme.gold, trunc = true })
+				UI.text(mine, perk.text, { 0, y + 17, mw, lines * 16 + 2 }, { size = 14, wrap = true, valign = "t" })
+				y += 24 + lines * 16
+			end
+			if #total.perks == 0 then
+				UI.text(mine, "The first 30 categories each have a special bonus. Finish one to see it here.", { 0, y, mw, 50 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
+				y += 54
+			end
+			mine.CanvasSize = UDim2.fromOffset(0, y)
+
+			local have = tally()
+			local rows = {}
+			for _, cat in Categories.all do
+				if not State.p.claimed["cat:" .. cat] then
+					local n, of = have[cat] or 0, #Characters.byCategory[cat]
+					if n > 0 then
+						table.insert(rows, { cat = cat, n = n, of = of, left = of - n, core = Collection.perks[cat] ~= nil })
+					end
+				end
+			end
+			table.sort(rows, function(a, b)
+				if a.left ~= b.left then
+					return a.left < b.left
+				elseif a.of ~= b.of then
+					return a.of > b.of
+				end
+				return a.cat < b.cat
+			end)
+			local rw = w - half - 26
+			UI.text(right, "CLOSEST TO DONE", { 0, 0, rw, 14 }, { font = "title", size = 9, color = Theme.gold })
+			for i = 1, math.min(#rows, 40) do
+				local row = rows[i]
+				local box = UI.panel(right, { 0, 20 + (i - 1) * 58, rw, 52 }, { color = Theme.raised, edge = row.left == 0 and Theme.gold or nil, notch = 2 })
+				UI.text(box, row.cat, { 10, 5, -150, 18 }, { size = 16, font = "bold", trunc = true })
+				UI.text(box, Collection.bonus(row.cat).text, { 10, 24, -96, 20 }, { size = 14, trunc = true, color = Theme.good })
+				if row.left == 0 then
+					UI.button(box, { -8, "c", 82, 34 }, { text = "CLAIM", name = "Claim" .. row.cat, size = 9, kind = "primary", sound = "claim", onClick = function()
+						if claimSet(row.cat) and right.Parent then
+							draw()
+						end
+					end })
+				else
+					UI.text(box, row.n .. "/" .. row.of, { -96, 5, 50, 18 }, { size = 15, align = "r", color = Theme.muted })
+					UI.button(box, { -8, "c", 82, 34 }, { text = "SHOW", size = 9, kind = "quiet", onClick = function()
+						close()
+						onPick(row.cat)
+					end })
+				end
+			end
+			if #rows == 0 then
+				UI.text(right, "Open some cases to start your first set.", { 0, 40, rw, 40 }, { size = 16, wrap = true, align = "c", color = Theme.muted })
+			end
+			right.CanvasSize = UDim2.fromOffset(0, 20 + math.min(#rows, 40) * 58)
+		end
+		draw()
+	end)
+end
+
 function Screen.build(ctx: any)
 	local root, W = ctx.root, ctx.W
 	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
 	local total = #Characters.list
 	local head = UI.panel(root, { 10, 8, -10, 46 }, {})
-	local progress = UI.bar(head, { 14, "c", W - 260, 22 }, Theme.gold, 0, { text = "", size = 15 })
-	local rewardBtn = UI.button(head, { -8, 6, 190, 32 }, { text = "REWARDS", icon = "gift", iconColor = 0xE0506A, iconSize = 22, onClick = function()
+	local progress = UI.bar(head, { 14, "c", W - 416, 22 }, Theme.gold, 0, { text = "", size = 15 })
+	local showCat: (string) -> ()
+	local setsBtn = UI.button(head, { -206, 6, 148, 32 }, { text = "SET BONUSES", name = "SetBonuses", size = 9, icon = "crown", iconColor = 0xF2BE2E, iconSize = 22, onClick = function()
+		setsWindow(function(cat)
+			showCat(cat)
+		end)
+	end })
+	local rewardBtn = UI.button(head, { -8, 6, 190, 32 }, { text = "REWARDS", name = "Rewards", icon = "gift", iconColor = 0xE0506A, iconSize = 22, onClick = function()
 		rewards(ctx)
 	end })
 	local listW = 216
@@ -194,19 +293,17 @@ function Screen.build(ctx: any)
 			defs = table.clone(Characters.byCategory[cat])
 			local n, of = tally()[cat] or 0, #defs
 			title.Text = cat:upper()
-			sub.Text = n .. " of " .. of .. " found, " .. Categories.families[Categories.familyOf[cat]].name .. " family"
+			sub.Text = n .. " of " .. of .. " found. " .. (State.p.claimed["cat:" .. cat] and "Active: " or "Set bonus: ") .. Collection.bonus(cat).text
+			sub.TextColor3 = State.p.claimed["cat:" .. cat] and Theme.good or Theme.muted
 			local id = "cat:" .. cat
 			if State.p.claimed[id] then
 				UI.text(claimHolder, "COMPLETE", { 0, 0, 0, 0 }, { font = "title", size = 10, align = "r", color = Theme.good })
 			else
 				local b = UI.button(claimHolder, { 0, 0, 0, 36 }, { text = n == of and "CLAIM" or "COMPLETE IT", size = 9, kind = "primary", sound = "claim", disabled = n < of, why = "Find all " .. of .. " for a reward.", onClick = function()
-					local ok, r = State.request("book.claim", { id = id })
-					if ok then
-						Cards.toastReward(r.reward)
-					end
+					claimSet(cat)
 				end })
 				local pay = Quests.categoryPay(of)
-				UI.tip(b.gui, "Reward: " .. pay.gems .. " Gems and " .. pay.essence .. " Essence")
+				UI.tip(b.gui, "Reward: " .. pay.gems .. " Gems and " .. pay.essence .. " Essence, and for good: " .. Collection.bonus(cat).text)
 			end
 			table.sort(defs, function(a, b)
 				local i, j = Rarity.index(a.rarity), Rarity.index(b.rarity)
@@ -236,12 +333,15 @@ function Screen.build(ctx: any)
 		drawPage()
 	end
 
+	showCat = show
 	function drawList()
 		UI.clear(list)
 		local n, by = State.count(State.p.book), tally()
 		progress(n / total, string.format("%s of %s characters  (%.1f%%)", UI.short(n), UI.short(total), n / total * 100))
 		local _, ready = State.claimable()
-		rewardBtn.set({ kind = ready > 0 and "primary" or "plain" })
+		local sets = #State.readySets()
+		rewardBtn.set({ kind = ready - sets > 0 and "primary" or "plain" })
+		setsBtn.set({ kind = sets > 0 and "primary" or "plain" })
 		local y = 0
 		local heading: string? = nil
 		for _, group in groups do

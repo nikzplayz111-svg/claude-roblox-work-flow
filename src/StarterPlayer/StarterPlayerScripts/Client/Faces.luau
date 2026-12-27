@@ -24,6 +24,9 @@ local RIGS: { [string]: any } = {
 	dragon = { eyes = { { 16, 5, 2, 2 } }, mouth = { 18, 9, 4, 1 }, skin = { 15, 7 }, ink = 0xFFE27A, profile = true },
 	mech = { eyes = { { 8, 7, 3, 1 }, { 14, 7, 3, 1 } }, mouth = { 10, 9, 5, 1 }, skin = { 12, 6 }, ink = 0xFF5AC8 },
 	eye = { eyes = { { 12, 10, 2, 2 } }, skin = { 5, 10 }, iris = true },
+	snake = { eyes = { { 15, 6, 1, 2 } }, mouth = { 16, 9, 3, 1 }, skin = { 14, 6 }, profile = true },
+	spider = { eyes = { { 14, 16, 2, 2 }, { 17, 16, 2, 2 } }, mouth = { 15, 19, 3, 1 }, skin = { 13, 14 } },
+	mimic = { eyes = { { 5, 13, 2, 2 }, { 14, 13, 2, 2 } }, skin = { 9, 13 }, ink = 0xFFE27A }, -- its whole front is the mouth
 }
 
 -- expression = { eyes, brows, mouth }
@@ -196,7 +199,9 @@ function Faces.attach(holder: Instance, look: string, variation: string?, evo: n
 			for _, e in rig.eyes do
 				px(e[1], e[2], e[3], e[4], skin)
 			end
-			px(rig.mouth[1], rig.mouth[2], rig.mouth[3], rig.mouth[4], skin)
+			if rig.mouth then
+				px(rig.mouth[1], rig.mouth[2], rig.mouth[3], rig.mouth[4], skin)
+			end
 			if not (blank and (self.mood == "calm" or self.mood == "focus")) then
 				for i, e in rig.eyes do
 					local side = i == 1 and -1 or 1
@@ -215,7 +220,9 @@ function Faces.attach(holder: Instance, look: string, variation: string?, evo: n
 						px(outer, e[2] - (up and 1 or 3), 1, 1, ink)
 					end
 				end
-				mouth(mood[3], open)
+				if rig.mouth then
+					mouth(mood[3], open)
+				end
 			end
 		end
 		for i = used + 1, #frames do

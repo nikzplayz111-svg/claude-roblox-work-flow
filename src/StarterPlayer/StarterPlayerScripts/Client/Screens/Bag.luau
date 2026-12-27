@@ -13,6 +13,7 @@ local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
 local Config = require(RS.Shared.Config)
 local Rarity = require(RS.Shared.Rarity)
+local Bulk = require(RS.Shared.Bulk)
 local Stats = require(RS.Shared.Stats)
 local Describe = require(RS.AbilityData.Describe)
 local Ability = require(RS.AbilityData.Ability)
@@ -22,6 +23,69 @@ local TABS = { "GEAR", "MATERIALS", "CONSUMABLES", "SPECIAL" }
 local KINDS = { MATERIALS = { material = true, evolution = true }, CONSUMABLES = { consumable = true }, SPECIAL = { treasure = true, key = true } } :: { [string]: { [string]: boolean } }
 local SORTS = { "Rarity", "Level", "Newest" }
 local view = { tab = "GEAR", slot = "All", sort = "Rarity" }
+local clean = { limit = 2, keep = true } -- how the bag was last cleared out
+
+-- One tap clears out weak gear, for coins or for essence.
+local function cleanUp()
+	UI.modal({ title = "CLEAN UP THE BAG", w = 560, h = 390, edge = Theme.gold }, function(body, close)
+		local w = math.min(560, UI.W - 20) - 28
+		local page = UI.frame(body, { 0, 0, 0, 0 })
+		local draw: () -> ()
+		local function go(mode: string, found: any)
+			local best = 0
+			for name in found.byRarity do
+				best = math.max(best, Rarity.index(name))
+			end
+			if best >= 4 and not UI.confirm({ title = mode == "sell" and "SELL THEM?" or "MELT THEM?", text = #found.uids .. " pieces are gone for good, " .. found.byRarity[Rarity.order[best]] .. " of them " .. Rarity.order[best] .. ".", yes = mode == "sell" and "SELL" or "MELT", danger = true }) then
+				return
+			end
+			local ok, r = State.request("item.bulk", { limit = clean.limit, keep = clean.keep, mode = mode })
+			if ok then
+				UI.toast(r.n .. (r.n == 1 and " piece " or " pieces ") .. (mode == "sell" and "sold." or "melted."), "good", mode == "sell" and "coin" or "flame", mode == "sell" and 0xF2BE2E or 0xF0833A)
+				Cards.toastReward(r.reward)
+				close()
+			end
+		end
+		function draw()
+			UI.clear(page)
+			local found = Bulk.pick(State.p, clean.limit, clean.keep)
+			UI.text(page, "Everything up to:", { 0, 0, 200, 18 }, { size = 17, font = "bold" })
+			local cw = (w - 4 * 5) / 5
+			for i = 1, Bulk.MAX_RARITY do
+				local r = Rarity.get(Rarity.order[i])
+				local on = i <= clean.limit
+				local b = UI.button(page, { (i - 1) * (cw + 5), 24, cw, 58 }, { text = "", name = "Limit" .. i, kind = on and "plain" or "quiet", onClick = function()
+					clean.limit = i
+					draw()
+				end })
+				UI.text(b.body, r.name, { 0, 7, 0, 18 }, { size = 15, font = "bold", align = "c", color = on and r.color or Theme.muted })
+				UI.text(b.body, on and UI.short(found.byRarity[r.name] or 0) or "-", { 0, 27, 0, 22 }, { size = 20, font = "bold", align = "c", color = on and Theme.text or Theme.muted })
+			end
+			UI.button(page, { 0, 94, 74, 34 }, { text = clean.keep and "ON" or "OFF", name = "KeepBest", kind = clean.keep and "good" or "quiet", onClick = function()
+				clean.keep = not clean.keep
+				draw()
+			end })
+			UI.text(page, "Keep my best " .. Bulk.KEEP .. " spares of every type", { 84, 94, 0, 34 }, { size = 17, font = "bold" })
+			UI.text(page, "Gear that is worn, locked, upgraded, a relic or a masterwork always stays." .. (found.kept > 0 and " Staying: " .. found.kept .. "." or ""), { 0, 138, 0, 38 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+			local n = #found.uids
+			UI.text(page, n == 0 and "Nothing to clear out" or n .. (n == 1 and " piece goes" or " pieces go"), { 0, 182, 0, 24 }, { size = 21, font = "bold", align = "c", color = n > 0 and Theme.gold or Theme.muted })
+			local bw = (w - 10) / 2
+			local function choice(x: number, mode: string, title: string, icon: string, color: any, key: string, amount: number, kind: string)
+				local b = UI.button(page, { x, 214, bw, 78 }, { text = "", name = mode, kind = kind, sound = "claim", disabled = n == 0, why = "Nothing here fits.", onClick = function()
+					go(mode, found)
+				end })
+				local ink = kind == "primary" and n > 0 and Theme.ink or Theme.text
+				UI.icon(b.body, icon, color, { 12, "c", 46, 46 })
+				UI.text(b.body, title, { 70, 14, -6, 16 }, { font = "title", size = 12, color = ink })
+				UI.text(b.body, "+" .. UI.short(amount) .. " " .. Theme.currency[key].name, { 70, 38, -6, 22 }, { size = 18, font = "bold", color = ink })
+			end
+			choice(0, "sell", "SELL ALL", "coin", 0xF2BE2E, "coins", found.coins, "good")
+			choice(bw + 10, "melt", "MELT ALL", "flame", 0xF0833A, "essence", found.essence, "danger")
+			UI.text(page, "For skills and evolving heroes.", { bw + 10, 296, 0, 18 }, { size = 14, align = "c", color = Theme.muted })
+		end
+		draw()
+	end)
+end
 
 function Screen.build(ctx: any, params: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
@@ -98,7 +162,10 @@ function Screen.build(ctx: any, params: any)
 		local item = uid and State.p.items[uid]
 		if not uid or not item then
 			UI.text(detail, "Tap an item to see what it does.", { 0, 40, 0, 40 }, { wrap = true, align = "c", size = 16, color = Theme.muted })
-			UI.button(detail, { 0, -0.01, 0, 38 }, { text = "SELL SEVERAL", kind = "quiet", onClick = function()
+			UI.icon(detail, "bag", 0xC98F55, { "c", 100, 64, 64 })
+			UI.text(detail, "Too much stuff? Sell or melt all your weak gear with one tap.", { 6, 176, -6, 44 }, { wrap = true, align = "c", valign = "t", size = 16 })
+			UI.button(detail, { 0, -48, 0, 44 }, { text = "CLEAN UP", name = "CleanUp", kind = "primary", onClick = cleanUp })
+			UI.button(detail, { 0, -0.01, 0, 38 }, { text = "PICK BY HAND", kind = "quiet", onClick = function()
 				selling = true
 				draw()
 			end })
@@ -112,7 +179,7 @@ function Screen.build(ctx: any, params: any)
 			local c = State.p.chars[who]
 			local face = Sprite.label(tag, { ZIndex = 2 })
 			UI.at(face, { 1, -2, 26, 26 })
-			Sprite.character(face, State.def(who).look, c.v, c.ev)
+			Sprite.character(face, State.def(who).look, c.v, State.look(c))
 		end
 		UI.text(tag, who and "EQUIPPED: " .. State.def(who).name or "NOT EQUIPPED", { who and 30 or 8, 0, -4, 0 }, { size = 14, font = "bold", stroke = 1.5, trunc = true, color = who and Theme.text or Theme.muted })
 		local h = 28 + Cards.itemText(scroll, 0, 28, dw - 14, item)
@@ -201,8 +268,10 @@ function Screen.build(ctx: any, params: any)
 			view.sort = SORTS[(table.find(SORTS, view.sort) or 1) % #SORTS + 1]
 			draw()
 		end })
+		UI.button(body, { x + 146, 0, 104, 34 }, { text = "CLEAN UP", name = "CleanUpTop", size = 9, kind = "good", tip = "Sell or melt all your weak gear at once.", onClick = cleanUp })
 		if W >= 900 then
-			UI.text(body, State.count(State.p.items) .. "/" .. State.itemCapacity(), { -4, 0, 80, 34 }, { size = 15, align = "r", color = Theme.muted })
+			local n, of = State.count(State.p.items), State.itemCapacity()
+			UI.text(body, n .. "/" .. of, { -4, 0, 80, 34 }, { size = 15, align = "r", color = n > of * 0.9 and Theme.bad or Theme.muted })
 		end
 		local list = {}
 		for uid, item in State.p.items do

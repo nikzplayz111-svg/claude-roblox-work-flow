@@ -27,7 +27,7 @@ function CharacterService.addXp(player: Player, uid: string, amount: number): nu
 	local cap = Config.LEVEL_CAPS[c.ev + 1]
 	local gained = 0
 	if c.lv < cap then
-		c.xp += math.floor(amount)
+		c.xp += math.floor(amount * (1 + Config.PRESTIGE_XP * (c.pr or 0)))
 		while c.lv < cap and c.xp >= Config.xpForLevel(c.lv) do
 			c.xp -= Config.xpForLevel(c.lv)
 			c.lv += 1
@@ -89,7 +89,7 @@ H["char.evolve"] = function(player: Player, a: any)
 	elseif c.lv < Config.LEVEL_CAPS[c.ev + 1] then
 		return false, "Reach level " .. Config.LEVEL_CAPS[c.ev + 1] .. " first."
 	end
-	local ok, err = Economy.spend(player, Progress.evolveCost(Characters.get(c.id), c.ev))
+	local ok, err = Economy.spend(player, Progress.evolveCost(Characters.get(c.id), c.ev, c.pr))
 	if not ok then
 		return false, err
 	end
@@ -97,6 +97,26 @@ H["char.evolve"] = function(player: Player, a: any)
 	QuestService.bump(player, "evolves")
 	Data.mark(player, "chars", a.uid)
 	return true, {}
+end
+
+H["char.prestige"] = function(player: Player, a: any)
+	local c = own(player, a.uid)
+	if not c then
+		return false, "That character is not yours."
+	end
+	local ready, why = Progress.canPrestige(c)
+	if not ready then
+		return false, why
+	end
+	local ok, err = Economy.spend(player, Progress.prestigeCost(c.pr or 0))
+	if not ok then
+		return false, err
+	end
+	c.pr = (c.pr or 0) + 1
+	c.lv, c.xp, c.ev = 1, 0, 0
+	QuestService.bump(player, "prestiges")
+	Data.mark(player, "chars", a.uid)
+	return true, { prestige = c.pr }
 end
 
 -- Awakening consumes one spare per star: a copy, or for working people a colleague.

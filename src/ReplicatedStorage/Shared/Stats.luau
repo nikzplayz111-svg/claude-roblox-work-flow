@@ -69,7 +69,7 @@ function Stats.compute(def: any, inst: any, gear: { [string]: number }?): { [str
 			value *= 1 + growth * (lv - 1)
 		end
 		if Stats.main[stat] then
-			value *= (1 + Config.STAR_BONUS * stars) * (1 + Config.EVO_BONUS * evo)
+			value *= (1 + Config.STAR_BONUS * stars) * (1 + Config.EVO_BONUS * evo) * (1 + Config.PRESTIGE_BONUS * (inst.pr or 0))
 		end
 		local m = mods[stat]
 		if m then
@@ -102,6 +102,11 @@ function Stats.power(s: { [string]: number }): number
 	local offence = math.max(s.atk, s.sp * 0.8) * critMult * (0.5 + s.spd / 200) * math.min(s.acc, 100) / 100 + s.sp * 0.7
 	local bulk = s.hp * (1 + s.def / 160 + s.res / 300) * (1 + s.eva / 150)
 	return math.round(offence * 2.2 + bulk * 0.22 + s.regen * 6)
+end
+
+-- What a hero is drawn as: the evolution stage, plus ten per prestige (see SpriteArt).
+function Stats.look(inst: any): number
+	return (inst.ev or 0) + 10 * (inst.pr or 0)
 end
 
 function Stats.format(stat: string, value: number): string

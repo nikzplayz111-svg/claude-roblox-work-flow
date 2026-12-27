@@ -10,6 +10,9 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 - Automatic battles, dungeons, raids for up to four players, and an endless Infinity dungeon
 - Loot, four item slots per hero, and a forge where your timing decides how good the item is
 - Duels, trading from player level 10, and leaderboards
+- Hero pairs with team-up attacks, prestige for maxed heroes, and set bonuses from the collection book
+- A boss of the week that all players fight together, guilds with raids and weekly chests, and a base to decorate
+- A battle camera that follows the action, and a low effects mode for weak devices
 - Quests, daily gifts, a tutorial, and screens that fit computers, tablets and phones
 
 ## Where things are
@@ -40,6 +43,8 @@ In the Studio command bar:
 
 ```lua
 print(require(game.ServerScriptService.Tools.Tests).run())
+print(require(game.ServerScriptService.Tools.Tests).more())
+print(require(game.ServerScriptService.Tools.Tests).guildRaid())
 print(require(game.ServerScriptService.Tools.Validate).report())
 ```
 

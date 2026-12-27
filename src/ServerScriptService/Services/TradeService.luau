@@ -47,7 +47,7 @@ local function showing(side: any): any
 	for _, uid in side.chars do
 		local c = p.chars[uid]
 		if c then
-			table.insert(out.chars, { uid = uid, id = c.id, v = c.v, lv = c.lv, st = c.st, ev = c.ev, sk = c.sk })
+			table.insert(out.chars, { uid = uid, id = c.id, v = c.v, lv = c.lv, st = c.st, ev = c.ev, sk = c.sk, pr = c.pr })
 		end
 	end
 	for _, uid in side.items do

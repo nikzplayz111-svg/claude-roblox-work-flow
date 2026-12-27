@@ -112,7 +112,7 @@ function Screen.build(ctx: any, params: any)
 	for _, uid in order do
 		local c = State.p.chars[uid]
 		if c then
-			Sprite.character(smith, State.def(uid).look, c.v, c.ev)
+			Sprite.character(smith, State.def(uid).look, c.v, State.look(c))
 			break
 		end
 	end

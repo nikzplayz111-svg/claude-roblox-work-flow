@@ -15,6 +15,7 @@ local Arena = require(RS.Shared.Arena)
 local Level = require(RS.Shared.PlayerLevel)
 local Characters = require(RS.CharacterData.Characters)
 local Dungeons = require(RS.DungeonData.Dungeons)
+local WeekBoss = require(RS.DungeonData.WeekBoss)
 local Synergy = require(RS.Shared.Synergy)
 local Quests = require(RS.QuestData.Quests)
 
@@ -55,7 +56,7 @@ function Home.build(ctx: any)
 			UI.frame(scene.root, { math.floor(x + size * 0.18), math.floor(y - 4), math.floor(size * 0.62), 8 }, Theme.ink, { BackgroundTransparency = 0.6, ZIndex = z })
 			local art = Sprite.label(scene.root, { ZIndex = z + 1 })
 			UI.at(art, { math.floor(x), math.floor(y - size + 4), size, size })
-			Sprite.character(art, def.look, c.v, c.ev)
+			Sprite.character(art, def.look, c.v, State.look(c))
 			local hit = UI.hit(art, function()
 				App.go("Inspect", { uid = uid })
 			end)
@@ -123,13 +124,13 @@ function Home.build(ctx: any)
 	end
 	drawGoal()
 
-	-- everything else to do, in one row
+	-- everything else to do, in two rows
 	local gw = math.min(W - rw - 44, 540)
-	local cell = (gw - 5 * 6) / 6
+	local cell = (gw - 4 * 6) / 5
 	local function spot(i: number, name: string, text: string, icon: string, color: any, tip: any, onClick: () -> ()): any
-		local b = UI.button(root, { 12 + (i - 1) * (cell + 6), 78, cell, 50 }, { text = "", kind = "plain", name = name, z = 6, tip = tip, onClick = onClick })
-		UI.icon(b.body, icon, color, { "c", 4, 26, 26 })
-		UI.text(b.body, text, { 0, 31, 0, 12 }, { font = "title", size = 8, align = "c" })
+		local b = UI.button(root, { 12 + (i - 1) % 5 * (cell + 6), 78 + (i - 1) // 5 * 44, cell, 40 }, { text = "", kind = "plain", name = name, z = 6, tip = tip, onClick = onClick })
+		UI.icon(b.body, icon, color, { 5, "c", 26, 26 })
+		UI.text(b.body, text, { 34, 0, -2, 0 }, { font = "title", size = 8 })
 		return b
 	end
 	local function open(name: string): () -> ()
@@ -138,22 +139,33 @@ function Home.build(ctx: any)
 		end
 	end
 	local _, rank = Arena.rank(p.arena.pts)
-	spot(1, "Arena", "ARENA", "trophy", rank.color, "<b>Arena</b>\nFight other teams. Your rank: " .. rank.name, open("Arena"))
-	local daily = spot(2, "Daily", "DAILY", "gift", 0xE0506A, function()
+	spot(4, "Arena", "ARENA", "trophy", rank.color, "<b>Arena</b>\nFight other teams. Your rank: " .. rank.name, open("Arena"))
+	local daily = spot(6, "Daily", "DAILY", "gift", 0xE0506A, function()
 		return "<b>Daily gift</b>\n" .. (Daily.ready() and "Ready!" or "In " .. Daily.countdown())
 	end, Daily.show)
-	spot(3, "Infinity", "INFINITY", "orb", 0xB36BF2, function()
+	spot(1, "Infinity", "INFINITY", "orb", 0xB36BF2, function()
 		return "<b>Infinity Dungeon</b>\nBest floor: " .. State.p.infinity.best
 	end, open("Infinity"))
-	spot(4, "Raids", "RAIDS", "skull", 0xF0833A, "<b>Raids</b>\nHuge dungeons with up to four players.", open("Raids"))
-	local tradeButton = spot(5, "Trade", "TRADE", "ring", 0x74DB74, "<b>Trade</b>\nSwap heroes, items and coins. Opens at level " .. Level.TRADE .. ".", open("Trade"))
-	spot(6, "Boards", "TOP", "crown", 0xF2BE2E, "<b>Leaderboards</b>\nDeepest floor and rarest hero.", open("Boards"))
+	spot(2, "Raids", "RAIDS", "skull", 0xF0833A, "<b>Raids</b>\nHuge dungeons with up to four players.", open("Raids"))
+	local tradeButton = spot(7, "Trade", "TRADE", "ring", 0x74DB74, "<b>Trade</b>\nSwap heroes, items and coins. Opens at level " .. Level.TRADE .. ".", open("Trade"))
+	spot(8, "Boards", "TOP", "crown", 0xF2BE2E, "<b>Leaderboards</b>\nDeepest floor, rarest hero, best guild and more.", open("Boards"))
+	local weekly = spot(3, "WeekBoss", "BOSS", "skull", 0xE0506A, function()
+		return "<b>Boss of the week</b>\nEveryone in the game fights " .. require(RS.DungeonData.Enemies).get(WeekBoss.of(WeekBoss.week()).id).name .. " together."
+	end, open("WeekBoss"))
+	spot(5, "Guild", "GUILD", "banner", 0x4FA4F7, "<b>Guild</b>\nTeam up with friends for guild raids.", open("Guild"))
+	spot(9, "Base", "BASE", "home", 0xC98F55, "<b>Your base</b>\nShow off your best heroes and trophies.", open("Base"))
 	local tradeLock = UI.icon(tradeButton.body, "lock", 0xF2BE2E, { -4, 3, 16, 16 }, { ZIndex = 4 })
-	local dailyBadge = UI.panel(daily.gui, { 0, 0, 22, 20 }, { color = Theme.hex(0xC23B4E), notch = 2, z = 8 })
-	dailyBadge.Position = UDim2.new(1, -18, 0, -6)
-	UI.text(dailyBadge, "!", { 0, 0, 0, 0 }, { font = "title", size = 10, align = "c", z = 9 })
+	local function mark(button: any): Frame
+		local badge = UI.panel(button.gui, { 0, 0, 22, 20 }, { color = Theme.hex(0xC23B4E), notch = 2, z = 8 })
+		badge.Position = UDim2.new(1, -18, 0, -6)
+		UI.text(badge, "!", { 0, 0, 0, 0 }, { font = "title", size = 10, align = "c", z = 9 })
+		return badge
+	end
+	local dailyBadge, weeklyBadge = mark(daily), mark(weekly)
 	local function drawDaily()
+		local w = State.p.weekly
 		dailyBadge.Visible = Daily.ready()
+		weeklyBadge.Visible = (State.p.cleared[WeekBoss.UNLOCK] or 0) > 0 and (w.day ~= os.time() // 86400 or w.used < WeekBoss.TRIES)
 	end
 	task.spawn(function()
 		while ctx.alive() do

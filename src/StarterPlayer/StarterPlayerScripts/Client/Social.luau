@@ -128,6 +128,31 @@ local handle: { [string]: (any) -> () } = {
 		waiting = { results = data }
 	end,
 	tradeAsk = asked,
+	baseLike = function(data)
+		UI.toast(data.name .. " likes your base!", "good", "heart", 0xE0506A)
+	end,
+	guildNote = function(data)
+		UI.toast(data.text, "info", "banner", 0x4FA4F7)
+	end,
+	guildAsk = function(data)
+		if occupied() or Social.trade then
+			UI.toast(data.name .. " invites you to " .. data.guild .. ". Find it under GUILD.", "gold", data.icon, data.color)
+			return
+		end
+		Sfx.play("claim")
+		local close = UI.modal({ title = "GUILD INVITATION", w = 420, h = 200, edge = Theme.hex(data.color) }, function(body, close)
+			Cards.sign(body, { 0, 4, 56, 56 }, data.icon, data.color)
+			UI.text(body, data.name .. " invites you to " .. data.guild .. ".", { 68, 4, -30, 56 }, { size = 18, font = "bold", wrap = true })
+			UI.button(body, { 0, -0.01, 150, 40 }, { text = "NOT NOW", kind = "quiet", sound = "back", onClick = close })
+			UI.button(body, { -0.01, -0.01, 180, 40 }, { text = "JOIN", name = "AcceptGuild", kind = "good", onClick = function()
+				close()
+				if State.request("guild.join", { id = data.id }) then
+					UI.toast("Welcome to " .. data.guild .. "!", "gold", data.icon, data.color)
+				end
+			end })
+		end)
+		task.delay(data.seconds, close)
+	end,
 	tradeNo = function(data)
 		UI.toast(data.name .. " does not want to trade right now.", "info")
 	end,

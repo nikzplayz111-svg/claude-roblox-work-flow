@@ -5,6 +5,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Ability = require(RS.AbilityData.Ability)
 local Describe = require(RS.AbilityData.Describe)
 local Categories = require(RS.CharacterData.Categories)
+local Duos = require(script.Parent.Duos)
 
 local Synergy = {}
 
@@ -87,6 +88,11 @@ function Synergy.compute(defs: { any }, formation: string?): { any }
 				push(rule.name, rule.need, rule.bonus, 0xFFC13B)
 			end
 		end
+	end
+	for _, pair in Duos.find(defs) do
+		local duo = pair.duo
+		table.insert(out, { name = duo.name, note = "Hero pair", hooks = {}, color = duo.color, duo = duo,
+			text = "Team-up of " .. defs[pair.a].name .. " and " .. defs[pair.b].name .. ", every " .. duo.cd .. "s. Each " .. duo.text:sub(1, 1):lower() .. duo.text:sub(2) })
 	end
 	local f = Synergy.formations[formation or "Balanced"]
 	if f and #defs > 0 then

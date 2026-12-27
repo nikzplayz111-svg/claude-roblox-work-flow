@@ -13,21 +13,24 @@ local Theme = require(Client.Theme)
 local State = require(Client.State)
 local Sfx = require(Client.Sfx)
 local Scene = require(Client.Scene)
+local Board = require(Client.Board)
 local Sprite = require(Client.Sprite)
 local Cards = require(Client.Cards)
 local Effects = require(Client.Effects)
 local Moves = require(Client.Moves)
+local Duos = require(RS.Shared.Duos)
 local Faces = require(Client.Faces)
 local SpriteArt = require(RS.UIAssets.SpriteArt)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Endless = require(RS.DungeonData.Endless)
 local Raids = require(RS.DungeonData.Raids)
+local WeekBoss = require(RS.DungeonData.WeekBoss)
 local Social = require(Client.Social)
 local Describe = require(RS.AbilityData.Describe)
 local Ability = require(RS.AbilityData.Ability)
 local Rarity = require(RS.Shared.Rarity)
 
-local Battle = { title = "BATTLE", bare = true, solid = true, song = "battle" }
+local Battle = { hinted = false, title = "BATTLE", bare = true, solid = true, song = "battle" }
 
 local ROOM_NAME = { battle = "SKIRMISH", elite = "ELITE", boss = "BOSS", treasure = "TREASURE", duel = "DUEL" }
 local ROOM_ICON = { battle = "sword", elite = "skull", boss = "crown", treasure = "chest", duel = "trophy" }
@@ -47,13 +50,13 @@ function Battle.build(ctx: any, params: any)
 	local run = params.run
 	if duel then
 		-- a duel is one room with another team in it
-		run = { dungeon = duel.place, difficulty = "Normal", rooms = { "duel" }, room = { index = 1, kind = "duel", views = duel.views, events = duel.events, time = duel.time, win = duel.win } }
+		run = { dungeon = duel.place, difficulty = "Normal", rooms = { duel.weekly and "boss" or "duel" }, room = { index = 1, kind = duel.weekly and "boss" or "duel", views = duel.views, events = duel.events, time = duel.time, win = duel.win } }
 	end
+	local weekly = duel and duel.weekly -- the boss of the week: its bar is the one everybody shares
 	local infinity, raid = run.mode == "infinity", run.mode == "raid" and Raids.byId[run.raid] or nil
 	local dungeon = Dungeons.get(run.dungeon)
 	local difficulty = Dungeons.difficulties[run.difficulty]
 	local hex = Theme.hex
-	UI.frame(ctx.root, { 0, 0, 0, 0 }, Theme.night)
 
 	-- the stage keeps the size it was built at and scales if the window changes
 	local stage = UI.new("Frame", ctx.root, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, ClipsDescendants = true })
@@ -70,19 +73,29 @@ function Battle.build(ctx: any, params: any)
 	end)
 
 	local hudH = 62
-	local world = UI.frame(stage, { 0, 0, W, H })
-	local scene = Scene.build(world, W, H, dungeon, 0.42)
+	local board = Board.new(stage, W, H)
+	ctx.track(board.close)
+	local world = board.world
+	-- The scenery is wider than the fight, so it reaches past the notch of a phone.
+	local side = math.floor(W * 0.12)
+	local back = UI.new("Frame", world, { Position = UDim2.fromOffset(-side, -40), Size = UDim2.fromOffset(W + side * 2, H + 120), BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true })
+	local function scenery(): any
+		UI.clear(back)
+		UI.frame(back, { 0, 0, 0, 44 }, hex(dungeon.palette[1]))
+		UI.frame(back, { 0, H + 36, 0, 0 }, hex(dungeon.palette[4]))
+		return Scene.build(UI.frame(back, { 0, 40, 0, H }), W + side * 2, H, dungeon, 0.42)
+	end
+	local scene = scenery()
 	-- long runs move on to other places
 	local function travel(place: string?)
 		if place and place ~= dungeon.id then
 			dungeon = Dungeons.get(place)
-			scene.root:Destroy()
-			scene = Scene.build(world, W, H, dungeon, 0.42)
+			scene = scenery()
 		end
 	end
 	local field = UI.frame(world, { 0, 0, 0, 0 }, nil, { ZIndex = 5 })
 	local fx = Effects.new(field)
-	local dim = UI.frame(world, { 0, 0, 0, 0 }, Theme.ink, { ZIndex = 4, BackgroundTransparency = 1 })
+	local dim = UI.new("Frame", world, { Position = back.Position, Size = back.Size, BackgroundColor3 = Theme.ink, BorderSizePixel = 0, ZIndex = 4, BackgroundTransparency = 1 })
 	local hud = UI.frame(stage, { 0, 0, 0, 0 }, nil, { ZIndex = 10 })
 	local cover = UI.frame(stage, { 0, 0, 0, 0 }, Theme.ink, { ZIndex = 20, BackgroundTransparency = 1 })
 	local popup = UI.frame(stage, { 0, 0, 0, 0 }, nil, { ZIndex = 30 })
@@ -96,6 +109,11 @@ function Battle.build(ctx: any, params: any)
 		return yTop + y / 6 * (yBottom - yTop)
 	end
 	local unitSize = raid and (H >= 470 and 60 or 48) or H >= 470 and 72 or 60
+	function fx.dust(...)
+		if not UI.low then
+			fx.bit(...)
+		end
+	end
 	fx.px = math.floor(unitSize / 24 + 0.5) -- effects use pixels as big as the fighters'
 	Effects.prepare()
 
@@ -103,16 +121,16 @@ function Battle.build(ctx: any, params: any)
 	local speed = raid and Raids.SPEED or State.p.settings.speed or 1
 	local clock, playing, paused = 0, false, false
 	local left = UI.topLeft + 10
-	UI.text(hud, duel and "VS " .. duel.foe:upper() or infinity and "INFINITY DUNGEON" or raid and raid.name:upper() or dungeon.name:upper(), { left, 8, 260, 16 }, { font = "title", size = 10, color = Theme.gold, stroke = 2 })
-	UI.text(hud, duel and (duel.house and "House team" or "Player") or infinity and "" or raid and "Raid" or run.difficulty, { left, 26, 100, 16 }, { size = 15, font = "bold", color = hex(difficulty.color), stroke = 1.5 })
+	UI.text(hud, weekly and "BOSS OF THE WEEK" or duel and "VS " .. duel.foe:upper() or infinity and "INFINITY DUNGEON" or raid and raid.name:upper() or dungeon.name:upper(), { left, 8, 260, 16 }, { font = "title", size = 10, color = Theme.gold, stroke = 2 })
+	UI.text(hud, weekly and "Everyone together" or duel and (duel.house and "House team" or "Player") or infinity and "" or raid and "Raid" or run.difficulty, { left, 26, weekly and 200 or 100, 16 }, { size = 15, font = "bold", color = hex(difficulty.color), stroke = 1.5 })
 	local floorText = infinity and UI.text(hud, "", { left, 26, 420, 18 }, { size = 17, font = "bold", stroke = 1.5 }) or nil
 	local pips = {}
-	for i, kind in run.rooms do
+	for i, kind in weekly and {} or run.rooms do
 		local pip = UI.panel(hud, { left + 84 + (i - 1) * 27, 25, 24, 22 }, { color = Theme.panel, notch = 2, flat = true })
 		UI.icon(pip, (ROOM_ICON :: any)[kind], kind == "boss" and 0xF2BE2E or kind == "elite" and 0xE0506A or 0xB4BDCC, { "c", "c", 16, 16 })
 		pips[i] = pip
 	end
-	local here = UI.frame(hud, { left + 84, 50, 24, 3 }, Theme.gold, { Visible = not infinity })
+	local here = UI.frame(hud, { left + 84, 50, 24, 3 }, Theme.gold, { Visible = not infinity and not weekly })
 	local right = UI.topRight + 10
 	local leaveBtn: any, speedBtn: any
 	speedBtn = UI.button(hud, { -(right + 48), 8, 56, 34 }, { text = speed .. "x", kind = "plain", size = 12, name = "Speed", tip = raid and "A raid runs at one speed for everyone" or "Playback speed", disabled = raid ~= nil, why = "A raid runs at one speed for everyone.", onClick = function()
@@ -120,6 +138,16 @@ function Battle.build(ctx: any, params: any)
 		speedBtn.set({ text = speed .. "x" })
 		task.spawn(State.request, "settings.set", { key = "speed", value = speed }, true)
 	end })
+
+	local lowBtn: any
+	lowBtn = UI.button(hud, { -(right + 110), 8, 56, 34 }, { text = "FX", name = "LowEffects", size = 11, kind = State.p.settings.low and "quiet" or "plain", tip = "Low effects: a calmer picture that runs smoother", onClick = function()
+		local low = not State.p.settings.low
+		UI.low = low
+		lowBtn.set({ kind = low and "quiet" or "plain" })
+		UI.toast(low and "Low effects on. Fights run smoother." or "All effects are back.", "info", "bolt", 0xFFE55A)
+		task.spawn(State.request, "settings.set", { key = "low", value = low }, true)
+	end })
+	local slow = 0 -- seconds of poor frame rate
 
 	-- boss bar
 	local bossBox = UI.frame(hud, { "c", 52, math.min(W * 0.5, 440), 30 }, nil, { Visible = false })
@@ -152,7 +180,7 @@ function Battle.build(ctx: any, params: any)
 	local ARM = SpriteArt.ARM / SpriteArt.SIZE
 
 	local function addUnit(v: any)
-		local size = v.boss and math.floor(unitSize * 1.75) or v.summon and math.floor(unitSize * 0.78) or unitSize
+		local size = v.giant and math.floor(math.min(unitSize * 2.75, H * 0.38) / 24) * 24 or v.boss and math.floor(unitSize * 1.75) or v.summon and math.floor(unitSize * 0.78) or unitSize
 		local f = UI.frame(field, { 0, 0, size, size })
 		local flip = v.side == 2
 		local u: any = {
@@ -250,7 +278,17 @@ function Battle.build(ctx: any, params: any)
 			u.fill.Size = UDim2.fromOffset(math.ceil(u.barW * k), 6)
 			u.shield.Size = UDim2.fromOffset(math.ceil(u.barW * math.clamp(u.sh / u.max, 0, 1)), 3)
 		end
-		if u == boss then
+		if u == boss and weekly then
+			local dealt = math.max(u.max - u.hp, 0)
+			local level, into, need = WeekBoss.progress(weekly.total + dealt)
+			bossBar(need > 0 and 1 - into / need or 1, (need > 0 and "Level " .. level + 1 or "All levels beaten") .. "   You: " .. UI.short(dealt))
+			if weekly.level and level > weekly.level then
+				say("LEVEL " .. level .. " BEATEN!", Theme.gold, 1.8)
+				Sfx.play("claim")
+				fx.flash(Color3.new(1, 1, 1), 0.25)
+			end
+			weekly.level = level
+		elseif u == boss then
 			bossBar(k, UI.short(math.max(u.hp, 0)) .. (u.sh > 0 and " +" .. UI.short(u.sh) or ""))
 		end
 		local c = u.view.uid and cards[u.view.uid]
@@ -297,6 +335,99 @@ function Battle.build(ctx: any, params: any)
 		return x + u.dir * u.size * 0.32, y + u.size * 0.04
 	end
 
+	-- the camera ----------------------------------------------------------------------
+	--[[ Frames everyone still standing and leans in as the fight gets smaller. On top of that:
+		short looks at one fighter (cam.look), little kicks on big hits (cam.punch), and one
+		side only once it is over (cam.side). It never shows past the edge of the scene.
+		Low effects and reduced motion keep it still. ]]
+	local cam = { x = W / 2, y = H / 2, z = 1, vx = 0, vy = 0, vz = 0, kick = 0, kx = 0, roll = 0, rest = 0, px = 0, py = 0, now = 1, shot = nil :: any, side = nil :: number?, ax = W / 2, ay = H / 2 }
+	local CAM_Y = (46 + H - hudH) / 2 -- the middle of what the cards and the top strip leave free
+	-- Settles on the goal without overshooting.
+	local function glide(now: number, goal: number, v: number, time: number, dt: number): (number, number)
+		local w = 2 / time
+		local k = w * dt
+		local fade = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k)
+		local off = now - goal
+		local temp = (v + w * off) * dt
+		return goal + (off + temp) * fade, (v - w * temp) * fade
+	end
+	local function camInside(x: number, y: number, z: number): (number, number)
+		local rim = (z - 1) * 0.25 * H / z -- room for a tilt or a shake at the edge
+		return math.clamp(x, W / 2 / z + rim, W - W / 2 / z - rim), math.clamp(y, CAM_Y / z + rim, H - (H - CAM_Y) / z - rim)
+	end
+	-- Looks at a fighter: push = how much closer, time in real seconds, ease = how fast it gets there.
+	function cam.look(u: any, push: number, time: number, ease: number, rank: number, after: any?)
+		if cam.shot and cam.shot.rank > rank or rank < 2 and cam.rest > 0 then
+			return
+		end
+		cam.shot = { u = u, push = push, t = time, ease = ease, rank = rank, after = after }
+		cam.rest = time + 1.4
+	end
+	function cam.punch(amount: number, away: number?)
+		if cam.kick < amount * 0.5 then
+			cam.kick, cam.kx = amount, (away or 0) * amount * W * 0.3
+			cam.roll = (away or 0) * math.min(amount * 24, 1.1)
+		end
+	end
+	-- A cut: it is simply there, and glides on from there.
+	function cam.cut(x: number, y: number, z: number)
+		cam.x, cam.y = camInside(x, y, z)
+		cam.z, cam.vx, cam.vy, cam.vz = z, 0, 0, 0
+	end
+	local function stepCam(real: number)
+		if not UI.motion then
+			cam.now, cam.px, cam.py = 1, 0, 0
+			board.show(0, 0, 1)
+			return
+		end
+		local x1, x2, y1, y2 = math.huge, -math.huge, math.huge, -math.huge
+		for _, u in units do
+			if not u.dead and (not cam.side or u.view.side == cam.side) then
+				local ux, uy = u.x + u.px, u.y + u.py
+				x1, x2 = math.min(x1, ux - u.size * 0.7), math.max(x2, ux + u.size * 0.7)
+				y1, y2 = math.min(y1, uy - u.size * 1.25), math.max(y2, uy + 12)
+			end
+		end
+		local gx, gy, gz, ease = W / 2, H / 2, 1.05, 0.75
+		if x1 < x2 then
+			gz = math.clamp(math.min(W / (x2 - x1), (H - hudH - 46) / (y2 - y1)) * 0.94, 1.05, cam.side and 1.42 or 1.3)
+			gx, gy = (x1 + x2) / 2, (y1 + y2) / 2
+			if not cam.side then
+				gx, gy = gx + (cam.ax - gx) * 0.3, gy + (cam.ay - gy) * 0.3
+			end
+		end
+		cam.rest = math.max(cam.rest - real, 0)
+		local s = cam.shot
+		if s then
+			s.t -= real
+			if s.t <= 0 then
+				cam.shot = s.after and not s.after.dead and { u = s.after, push = s.push * 0.8, t = 0.45, ease = 0.24, rank = s.rank } or nil
+			end
+			local x, y = center(s.u)
+			gx, gy = gx + (x - gx) * 0.8, gy + (y - gy) * 0.8
+			gz, ease = math.min(gz * (1 + s.push), 1.55), s.ease
+		end
+		-- a hand-held breath, so the picture is never quite still
+		local t, sway = os.clock(), playing and 1 or 0
+		gx, gy = camInside(gx + math.sin(t * 0.55) * W * 0.008 * sway, gy + math.sin(t * 0.8) * H * 0.006 * sway, gz)
+		cam.x, cam.vx = glide(cam.x, gx, cam.vx, ease, real)
+		cam.y, cam.vy = glide(cam.y, gy, cam.vy, ease, real)
+		cam.z, cam.vz = glide(cam.z, gz, cam.vz, ease, real)
+		local fade = math.exp(-9 * real)
+		cam.kick *= fade
+		cam.kx *= fade
+		cam.roll *= fade
+		local z = math.max(cam.z * (1 + cam.kick), 1)
+		cam.now = z
+		local shake = fx.shake
+		cam.px = math.clamp(W / 2 - (cam.x + cam.kx) * z + (math.random() * 2 - 1) * shake, W - W * z, 0)
+		cam.py = math.clamp(CAM_Y - cam.y * z + (math.random() * 2 - 1) * shake * 0.6, H - H * z, 0)
+		board.show(cam.px, cam.py, z, cam.roll)
+		fx.view = { 6 - cam.px / z, (W - cam.px) / z - 6, (52 - cam.py) / z }
+		-- what is far away moves less
+		scene.pan((cam.x - W / 2) * 0.12)
+	end
+
 	-- moods: bosses react to the fight -----------------------------------------------
 	-- Holds an expression for a while; a stronger feeling is not replaced by a weaker one.
 	local function feel(u: any, mood: string, time: number, strength: number)
@@ -312,7 +443,7 @@ function Battle.build(ctx: any, params: any)
 		elseif u.charge then
 			return "rage"
 		end
-		local k = u.hp / u.max
+		local k = weekly and 1 - clock / WeekBoss.SECONDS or u.hp / u.max
 		return k > 0.75 and "smug" or k > 0.45 and "angry" or k > 0.18 and "focus" or "panic"
 	end
 
@@ -389,45 +520,59 @@ function Battle.build(ctx: any, params: any)
 	local function closeCut()
 		if cut then
 			cut.hero.Parent = nil
+			if cut.mate then
+				cut.mate.Parent = nil
+			end
 			cut = nil
 		end
 		cine.Visible = false
 	end
-	local function cutIn(u: any, title: string, sub: string, color: Color3, mood: string)
-		if cut and cut.t < 0.4 then
+	-- drawn once per fighter, so a later ultimate costs nothing
+	local function cardOf(u: any, size: number)
+		if not u.card then
+			u.card = Sprite.label(cine, { Name = "Hero", Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 1), ZIndex = 5 })
+			Sprite.character(u.card, u.view.look, u.view.v, u.view.ev, nil, u.dir < 0)
+			if u.faces then
+				u.cardFace = Faces.attach(u.card, u.view.look, u.view.v, u.view.ev, u.dir < 0, 4)
+			end
+		end
+	end
+	-- mate: the other half of a pair, shown beside the first
+	local function cutIn(u: any, title: string, sub: string, color: Color3, mood: string, mate: any?)
+		if UI.low or cut and cut.t < 0.4 then
 			return
 		end
 		closeCut()
 		local dir = u.dir
 		local size = H >= 470 and 96 or 72
-		if not u.card then
-			-- drawn once per fighter, so a later ultimate costs nothing
-			u.card = Sprite.label(cine, { Name = "Hero", Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 1), ZIndex = 5 })
-			Sprite.character(u.card, u.view.look, u.view.v, u.view.ev, nil, dir < 0)
-			if u.faces then
-				u.cardFace = Faces.attach(u.card, u.view.look, u.view.v, u.view.ev, dir < 0, 4)
-			end
-		end
+		cardOf(u, size)
 		if u.cardFace then
 			u.cardFace.set(mood)
 		end
 		u.card.Parent = cine
 		local edge = size * 0.5 + 8
 		u.card.Position = UDim2.fromOffset(dir > 0 and edge or cineW - edge, cineH - 4)
+		local extra = 0
+		if mate then
+			cardOf(mate, size)
+			extra = math.floor(size * 0.62)
+			mate.card.Parent = cine
+			mate.card.Position = UDim2.fromOffset(dir > 0 and edge + extra or cineW - edge - extra, cineH - 4)
+		end
 		cine.BackgroundColor3 = color
 		cineDark.BackgroundColor3 = color:Lerp(Theme.ink, 0.7)
 		for _, s in streaks do
 			s.f.BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.3)
 		end
-		local room = cineW - size - 30
+		local room = cineW - size - 30 - extra
 		local align = dir > 0 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right
-		local x = dir > 0 and size + 18 or 12
+		local x = dir > 0 and size + 18 + extra or 12
 		cutName.Text, cutWho.Text = title:upper(), sub
 		cutName.TextSize = math.floor(math.clamp(room / math.max(#title, 1), 8, 16))
 		cutName.TextXAlignment, cutWho.TextXAlignment = align, align
 		cutName.Size, cutWho.Size = UDim2.fromOffset(room, 20), UDim2.fromOffset(room, 18)
 		cutName.Position, cutWho.Position = UDim2.fromOffset(x, cineH / 2 - 21), UDim2.fromOffset(x, cineH / 2 + 1)
-		cut = { t = 0, time = 1.2 / (1 + (speed - 1) * 0.3), dir = dir, hero = u.card }
+		cut = { t = 0, time = 1.2 / (1 + (speed - 1) * 0.3), dir = dir, hero = u.card, mate = mate and mate.card }
 		Sfx.play("ult")
 	end
 	local function stepCut(real: number)
@@ -443,7 +588,9 @@ function Battle.build(ctx: any, params: any)
 			enter, leave = 1, 0
 		end
 		local out = (1 - enter + leave) * (cineW + 20)
-		cine.Position = UDim2.fromOffset(math.floor(dir > 0 and -out or W - cineW + out), scene.floorY - cineH - 4)
+		-- it lives behind the fighters but sticks to the edge of the screen, wherever the camera is
+		local z = cam.now
+		cine.Position = UDim2.fromOffset(math.floor(dir > 0 and -cam.px / z - out or (W - cam.px) / z - cineW + out), math.floor(math.max(scene.floorY - cineH - 4, (60 - cam.py) / z)))
 		cine.Visible = true
 		if UI.motion then
 			for _, s in streaks do
@@ -463,7 +610,7 @@ function Battle.build(ctx: any, params: any)
 		{ hex(0xD8344E), Theme.ink, 0.2, 1.45, -3 },
 	}
 	local function impactFrames(u: any)
-		if not UI.motion then
+		if not UI.motion or UI.low then
 			return
 		end
 		UI.clear(shock)
@@ -696,7 +843,91 @@ function Battle.build(ctx: any, params: any)
 		end
 	end
 
+	-- a hero pair leaps in from both sides at once
+	local function foreseeDuo(e: any)
+		local a, b, duo = units[e[3]], units[e[4]], Duos.byId[e[5]]
+		if not a or not b then
+			return
+		end
+		e.ready = true
+		local target: any = nil
+		for _, id in e[6] do
+			local t = units[id]
+			if t and t.view.side ~= a.view.side then
+				target = target or t
+			end
+		end
+		for _, u in { a, b } do
+			table.insert(u.queue, { keys = Moves.list.pounce[u == a and 3 or 1], t0 = e[1], target = target })
+			cue(e[1] - 0.3, function()
+				if not u.dead then
+					fx.film("dust", 12, u.x + u.px, u.y + u.py + 2, hex(0xB9AE9C), { z = 9 })
+				end
+			end)
+		end
+		cue(e[1] - 0.45, function()
+			if not a.dead and not b.dead then
+				local color = hex(duo.color)
+				cutIn(a, duo.name, "\"" .. duo.shout .. "\"", color, "roar", b)
+				for _, u in { a, b } do
+					fx.film("aura", 14, u.x + u.px, u.y + u.py, color, { life = 0.5 })
+				end
+			end
+		end)
+	end
+
+	local function prepare(e: any, index: number)
+		if e[2] == "duo" then
+			foreseeDuo(e)
+		else
+			foresee(e, index)
+		end
+	end
+
 	local handlers: { [string]: (e: any) -> () } = {}
+	function handlers.duo(e)
+		local a, b, duo = units[e[3]], units[e[4]], Duos.byId[e[5]]
+		if not a or not b then
+			return
+		end
+		if not e.ready then
+			foreseeDuo(e)
+		end
+		local color = hex(duo.color)
+		feel(a, "roar", 1, 2)
+		feel(b, "roar", 1, 2)
+		fx.flash(color, 0.25)
+		fx.shake = math.max(fx.shake, 10)
+		cam.look(a, 0.12, 0.35, 0.16, 1, units[e[6][1]])
+		cam.punch(0.05)
+		-- a bond of light between the two
+		local ax, ay = center(a)
+		local bx, by = center(b)
+		fx.line((ax + bx) / 2, (ay + by) / 2, math.atan2(by - ay, bx - ax), math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2), 7, color, 0.4, "thin", 0, 0, 8)
+		local shown = 0
+		for _, id in e[6] do
+			local t = units[id]
+			if t and shown < 6 then
+				shown += 1
+				local first = shown == 1
+				local tx, ty = center(t)
+				fx.after((shown - 1) * 0.05, function()
+					fx.play(duo.vfx, tx, ty, t.view.side ~= a.view.side, ax, ay)
+				end)
+				if t.view.side ~= a.view.side then
+					fx.after(0.12 + (shown - 1) * 0.05, function()
+						fx.film("cut1", 20, tx, ty, color, { dir = a.dir })
+						fx.film("crit", 20, tx, ty, Color3.new(1, 1, 1), { dir = -a.dir })
+						if first then
+							hitStop(0.07)
+							Sfx.play("boom", 1.1)
+						end
+					end)
+				end
+			end
+		end
+		Sfx.play("ult")
+	end
 	function handlers.mv(e)
 		local u = units[e[3]]
 		if u then
@@ -755,7 +986,9 @@ function Battle.build(ctx: any, params: any)
 		fx.after(wait, function()
 			local x, y = center(u)
 			if not dot then
-				u.flash = 0.07
+				if not u.view.boss or anim > (u.flashAt or 0) then -- a boss is hit all the time, so it only blinks now and then
+					u.flash, u.flashAt = 0.07, anim + 0.5
+				end
 				local away = from and (u.x >= from.x and 1 or -1) or -u.dir
 				local push = (crit and 330 or heavy and 240 or 120) * (u.view.boss and 0.35 or 1)
 				u.kv += away * push
@@ -763,11 +996,13 @@ function Battle.build(ctx: any, params: any)
 				Sfx.play(crit and "crit" or "hit")
 				if crit then
 					fx.shake = math.max(fx.shake, 5)
+					cam.punch(heavy and 0.04 or 0.022, away)
 					fx.film("crit", 18, x, y, Theme.gold, { dir = away })
 					hitStop(0.055)
 				else
 					fx.spray(x, y, 4, { magic and hex(0x9FC4FF) or hex(0xFFE0B0), Color3.new(1, 1, 1) }, 170, 420, 0.3, 2, away > 0 and -0.4 or math.pi + 0.4, 1.4)
 				end
+				cam.ax, cam.ay = cam.ax + (x - cam.ax) * 0.18, cam.ay + (y - cam.ay) * 0.18
 				if u.view.side == 2 then
 					countHit()
 				end
@@ -776,14 +1011,16 @@ function Battle.build(ctx: any, params: any)
 				end
 			end
 			local color = dot and hex(0xD6A0FF) or crit and Theme.gold or magic and hex(0x9FC4FF) or u.view.side == 1 and hex(0xFF9AA8) or Theme.text
-			fx.text(x, y - u.size * 0.35, crit and UI.short(e[5]) .. "!" or UI.short(e[5]), color, crit and 19 or dot and 9 or heavy and 14 or 11, e[4] .. (crit and "c" or dot and "d" or "n"), e[5])
+			fx.text(x, y - u.size * 0.45, crit and UI.short(e[5]) .. "!" or UI.short(e[5]), color, crit and 18 or dot and 9 or heavy and 14 or 11, e[4] .. "n", e[5])
 		end)
 	end
 	function handlers.miss(e)
 		local u, from = units[e[4]], units[e[3]]
 		if u then
 			local x, y = center(u)
-			fx.text(x, y - u.size * 0.3, "MISS", Theme.muted, 10)
+			if not fx.reading(e[4] .. "n") then
+				fx.text(x, y - u.size * 0.45, "MISS", Theme.muted, 9, e[4] .. "n")
+			end
 			u.kv += (from and (u.x >= from.x and 1 or -1) or -u.dir) * 230 -- a quick hop aside
 			u.hop = 1
 			feel(u, "laugh", 0.7, 2)
@@ -795,7 +1032,7 @@ function Battle.build(ctx: any, params: any)
 			u.hp = e[5]
 			bars(u)
 			local x, y = center(u)
-			fx.text(x, y - u.size * 0.3, "+" .. UI.short(e[4]), Theme.good, 11, e[3] .. "h", e[4])
+			fx.text(x, y - u.size * 0.45, "+" .. UI.short(e[4]), Theme.good, 11, e[3] .. "h", e[4])
 			if e[4] > u.max * 0.04 then
 				fx.play("heal", x, y)
 				Sfx.play("heal")
@@ -874,6 +1111,7 @@ function Battle.build(ctx: any, params: any)
 				slowT = UI.motion and (u.view.boss and 1.5 or 0.7) or 0
 				fx.flash(Color3.new(1, 1, 1), 0.35)
 				fx.shake = 8
+				cam.look(u, u.view.boss and 0.3 or 0.26, u.view.boss and 1.9 or 0.85, 0.16, 4)
 				if u.view.boss then
 					impactFrames(u)
 				else
@@ -912,13 +1150,20 @@ function Battle.build(ctx: any, params: any)
 		local slot, name, vfx, targets = e[4], e[5], e[6], e[7]
 		local ult = slot == 3
 		local x, y = center(u)
-		fx.text(x, y - u.size * 0.6, name, ult and Theme.gold or u.view.side == 1 and hex(0x9FF0FF) or hex(0xFFB38A), ult and 14 or 10)
+		-- an ultimate has its card; of the other skills one name per side is enough at a time
+		local tag = "skill" .. u.view.side
+		if (not ult or UI.low) and not fx.reading(tag) then
+			fx.text(x, y - u.size * 0.75, name, ult and Theme.gold or u.view.side == 1 and hex(0x9FF0FF) or hex(0xFFB38A), ult and 13 or 9, tag)
+		end
 		if ult then
-			dim.BackgroundTransparency = 0.4
+			dim.BackgroundTransparency = UI.low and 1 or 0.4
 			fx.film("circle", 27, u.x + u.px, u.y + u.py, Rarity.get(u.view.rarity).color, { life = 0.65 })
 			fx.film("aura", 15, u.x + u.px, u.y + u.py, Rarity.get(u.view.rarity).color, { life = 0.6 })
 			fx.flash(Rarity.get(u.view.rarity).color, 0.25)
 			fx.shake = math.max(fx.shake, 9)
+			if u.view.side == 1 or u.view.boss or duel then
+				cam.look(u, 0.16, 0.42, 0.17, 1, units[targets[1]])
+			end
 		else
 			Sfx.play("magic")
 		end
@@ -940,6 +1185,7 @@ function Battle.build(ctx: any, params: any)
 		local u = units[e[3]]
 		if u then
 			say("! " .. e[5]:upper() .. " !", Theme.bad, e[4])
+			cam.look(u, 0.14, math.min(e[4] / speed, 1.6), 0.5, 2) -- creeps closer while it charges
 			u.charge = clock + e[4]
 			local x, y = center(u)
 			fx.ring(x, y, 170, Theme.bad, e[4], true)
@@ -955,6 +1201,7 @@ function Battle.build(ctx: any, params: any)
 			cutIn(u, e[4], u.view.name .. " is furious", Theme.bad, "rage")
 			say(e[4]:upper(), Theme.gold, 1.6)
 			fx.shake = 11
+			cam.look(u, 0.24, 1, 0.18, 3)
 			u.angry = true
 			feel(u, "rage", 2.2, 4)
 			local x, y = center(u)
@@ -1034,10 +1281,10 @@ function Battle.build(ctx: any, params: any)
 				u.step += dt
 				if u.step > 0.13 then
 					u.step = 0
-					fx.bit(u.x + u.px - dir * size * 0.2, u.y + u.py - 4, -dir * 50, -24, 0, 0.3, 6, hex(0xB9AE9C), 0, true)
+					fx.dust(u.x + u.px - dir * size * 0.2, u.y + u.py - 4, -dir * 50, -24, 0, 0.3, 6, hex(0xB9AE9C), 0, true)
 				end
 			else
-				squash += math.sin(anim * (u.angry and 9 or 4.5) + u.phase) > 0.2 and 0.035 or 0 -- two steps: resizing a sprite is not free
+				squash += not UI.low and math.sin(anim * (u.angry and 9 or 4.5) + u.phase) > 0.2 and 0.035 or 0 -- two steps: resizing a sprite is not free
 			end
 		elseif u.status.stun then
 			turn += math.sin(anim * 5) * 7
@@ -1126,11 +1373,11 @@ function Battle.build(ctx: any, params: any)
 			end
 		end
 
-		squash = math.clamp(squash, -0.28, 0.3)
+		squash = UI.low and 0 or math.clamp(squash, -0.28, 0.3) -- resizing redraws the whole fighter
 		local w, h = size * (1 + squash), size * (1 - squash)
 		u.rig.Size = UDim2.fromOffset(math.floor(w), math.floor(h))
 		u.rig.Position = UDim2.fromOffset(math.floor(size / 2 - w / 2 + ox), math.floor(size - h + oy - lift))
-		u.rig.Rotation = math.floor(turn + 0.5)
+		u.rig.Rotation = UI.low and math.floor(turn / 15 + 0.5) * 15 or math.floor(turn + 0.5)
 		u.shadow.Position = UDim2.fromOffset(math.floor(size * 0.2 + ox), math.floor(size - 7 + oy))
 		if u.arm then
 			local sway = p ~= REST and p[2] or moving and math.sin(anim * 17 + u.phase) * 16 or math.sin(anim * 4.5 + u.phase) > 0.2 and 3 or -2
@@ -1147,6 +1394,14 @@ function Battle.build(ctx: any, params: any)
 			return
 		end
 		fx.watch(real)
+		UI.rim(shot and 0 or cover.BackgroundTransparency)
+		if playing and not UI.low and not Battle.hinted then
+			slow = math.max(slow + (real > 1 / 24 and real or -real), 0)
+			if slow > 6 then
+				Battle.hinted = true
+				UI.toast("Is it laggy? Tap FX at the top right for low effects.", "info", "bolt", 0xFFE55A)
+			end
+		end
 		real = math.min(real, 0.1)
 		local dt = real * (playing and speed or 1)
 		stopRest = math.max(stopRest - real, 0)
@@ -1172,7 +1427,7 @@ function Battle.build(ctx: any, params: any)
 		anim += dt
 		if playing and not shot then
 			while peekEvent <= #events and events[peekEvent][1] <= clock + LEAD do
-				local ok, err = pcall(foresee, events[peekEvent], peekEvent)
+				local ok, err = pcall(prepare, events[peekEvent], peekEvent)
 				if not ok then
 					warn("[Battle] foresee: " .. tostring(err))
 				end
@@ -1203,8 +1458,7 @@ function Battle.build(ctx: any, params: any)
 			end
 		end
 		fx.step(dt)
-		local shake = UI.motion and fx.shake or 0
-		world.Position = UDim2.fromOffset(math.random(-1, 1) * math.floor(shake), math.random(-1, 1) * math.floor(shake * 0.6))
+		stepCam(real)
 		if dim.BackgroundTransparency < 1 then
 			dim.BackgroundTransparency = math.min(dim.BackgroundTransparency + dt * 1.1, 1)
 		end
@@ -1217,6 +1471,7 @@ function Battle.build(ctx: any, params: any)
 		end
 		if combo.n > 0 then
 			combo.pop = math.max(combo.pop - real * 7, 0)
+			comboText.Visible, comboSub.Visible = cut == nil, cut == nil and comboText.Text ~= ""
 			comboText.TextSize = 18 + math.floor(combo.pop * 8)
 			if clock > combo.till then
 				combo.n, comboText.Text, comboSub.Visible = 0, "", false
@@ -1226,27 +1481,34 @@ function Battle.build(ctx: any, params: any)
 		local standing = {}
 		for _, u in units do
 			if not u.dead then
-				u.gx, u.gy = u.gx * 0.9, u.gy * 0.9
+				u.gx, u.gy = u.gx * 0.94, u.gy * 0.94
 				table.insert(standing, u)
 			end
 		end
-		for i, a in standing do
-			for j = i + 1, #standing do
-				local b = standing[j]
-				local rx, ry = (a.size + b.size) * 0.36, (a.size + b.size) * 0.24
-				local dx, dy = (b.x + b.gx - a.x - a.gx) / rx, (b.y + b.gy - a.y - a.gy) / ry
-				local d = math.sqrt(dx * dx + dy * dy)
-				if d < 1 then
-					if d < 0.05 then
-						dx, dy, d = 0.3, (i + j) % 2 == 0 and 1 or -1, 1.04
+		local crowd = math.clamp(12 / math.max(#standing, 1), 0.75, 1) -- a full raid has less room each
+		for _ = 1, 2 do
+			for i, a in standing do
+				for j = i + 1, #standing do
+					local b = standing[j]
+					local rx, ry = (a.size + b.size) * 0.58 * crowd, (a.size + b.size) * 0.43 * crowd
+					local dx, dy = (b.x + b.gx - a.x - a.gx) / rx, (b.y + b.gy - a.y - a.gy) / ry
+					local d = math.sqrt(dx * dx + dy * dy)
+					if d < 1 then
+						if d < 0.05 then
+							dx, dy, d = 0.3, (i + j) % 2 == 0 and 1 or -1, 1.04
+						end
+						local push = (1 - math.min(d, 0.9)) * 0.4
+						local wx, wy = dx / d * push * rx, dy / d * push * ry
+						a.gx -= wx
+						a.gy -= wy
+						b.gx += wx
+						b.gy += wy
 					end
-					local push = (1 - math.min(d, 0.9)) * 0.5
-					local wx, wy = dx / d * push * rx, dy / d * push * ry
-					a.gx -= wx
-					a.gy -= wy
-					b.gx += wx
-					b.gy += wy
 				end
+			end
+			for _, u in standing do -- the edges of the floor push back
+				u.gx = math.clamp(u.x + u.gx, xLeft - 10, xRight + 10) - u.x
+				u.gy = math.clamp(u.y + u.gy, yTop - 6, yBottom + 6) - u.y
 			end
 		end
 		for _, u in units do
@@ -1398,9 +1660,9 @@ function Battle.build(ctx: any, params: any)
 		elseif room.index > 1 and pips[room.index - 1] then
 			UI.frame(pips[room.index - 1], { 0, 0, 0, 0 }, Theme.ink, { BackgroundTransparency = 0.5, ZIndex = 5 })
 		end
-		curtain(duel and "YOU  VS  " .. duel.foe:upper() or infinity and "FLOOR " .. room.index or "ROOM " .. room.index .. " OF " .. #run.rooms, (ROOM_NAME :: any)[room.kind], room.kind == "boss" and Theme.bad or room.kind == "elite" and Theme.hex(0xB36BF2) or Theme.gold)
+		curtain(weekly and duel.foe:upper() or duel and "YOU  VS  " .. duel.foe:upper() or infinity and "FLOOR " .. room.index or "ROOM " .. room.index .. " OF " .. #run.rooms, weekly and "One minute. Hit it as hard as you can!" or (ROOM_NAME :: any)[room.kind], room.kind == "boss" and Theme.bad or room.kind == "elite" and Theme.hex(0xB36BF2) or Theme.gold)
 		Sfx.play("step")
-		Sfx.song(duel and "duel" or room.kind == "boss" and "boss" or "battle")
+		Sfx.song(duel and not weekly and "duel" or room.kind == "boss" and "boss" or "battle")
 		for _, u in units do
 			u.f:Destroy()
 		end
@@ -1410,11 +1672,14 @@ function Battle.build(ctx: any, params: any)
 		units, boss = {}, nil
 		bossBox.Visible, banner.Visible = false, false
 		clock, pathClock, march = 0, 0, false
+		cam.shot, cam.side, cam.rest, cam.kick = nil, nil, 0, 0
+		cam.ax, cam.ay = W / 2, (yTop + yBottom) / 2
 		if room.kind == "treasure" then
 			task.wait(0.8)
 			openCurtain()
 			local chest = UI.icon(field, "chest", 0xC9603A, { "c", scene.floorY - 40, 144, 144 }, { ZIndex = 50 })
 			UI.tween(chest, 0.3, { Size = UDim2.fromOffset(152, 152) }, Enum.EasingStyle.Back)
+			cam.cut(W / 2, scene.floorY + 20, 1.35)
 			fx.play("coin", W / 2, scene.floorY + 30, true)
 			fx.ring(W / 2, scene.floorY + 10, 200, Theme.gold, 0.6)
 			Sfx.fanfare(3)
@@ -1448,6 +1713,21 @@ function Battle.build(ctx: any, params: any)
 			end
 		end
 		task.wait(0.75)
+		-- opens on the enemies, then pulls back to show everyone
+		if boss then
+			local bx, by = center(boss)
+			cam.cut(bx, by, 1.45)
+			cam.shot = { u = boss, push = 0.4, t = 2, ease = 0.3, rank = 5 }
+		else
+			local ex, ey, n = 0, 0, 0
+			for _, u in units do
+				if u.view.side == 2 then
+					local x, y = center(u)
+					ex, ey, n = ex + x, ey + y, n + 1
+				end
+			end
+			cam.cut(n > 0 and ex / n or W / 2, n > 0 and ey / n or H / 2, 1.3)
+		end
 		if boss then
 			-- the boss drops in from above, roars, and laughs at you
 			local b = boss
@@ -1490,9 +1770,10 @@ function Battle.build(ctx: any, params: any)
 		if not ctx.alive() then
 			return
 		end
+		cam.side = room.win and 1 or 2 -- the winners
 		if room.win then
 			Sfx.play("win")
-			say(room.kind == "boss" and "BOSS DEFEATED!" or "VICTORY!", Theme.gold, 0.9)
+			say(weekly and UI.short(duel.result.dealt) .. " DAMAGE!" or room.kind == "boss" and "BOSS DEFEATED!" or "VICTORY!", Theme.gold, 0.9)
 			for _, u in units do
 				if u.view.side == 1 and not u.dead then
 					task.delay(math.random() * 0.25, act, u, Moves.cheer)
@@ -1513,7 +1794,7 @@ function Battle.build(ctx: any, params: any)
 		if duel then
 			if not leaving then
 				leaving = true
-				App.go("Arena", { result = duel })
+				App.go(duel.back or "Arena", { result = duel })
 			end
 			return
 		end
@@ -1570,7 +1851,7 @@ function Battle.build(ctx: any, params: any)
 			end
 			if duel then
 				leaving = true
-				App.go("Arena", { result = duel })
+				App.go(duel.back or "Arena", { result = duel })
 				return
 			end
 			local boon = choose(room)

@@ -65,7 +65,7 @@ function Screen.build(ctx: any)
 			UI.text(bottom, m and m.name or "Open", { x, 36 + size, 122, 16 }, { size = 14, trunc = true, color = m and Theme.text or Theme.muted })
 		end
 		local bring = Raids.heroes[math.max(n, 2)]
-		UI.text(bottom, n == 1 and "Go alone and a hired team comes along, or wait for others to join." or "Each player brings their " .. bring .. " strongest heroes.", { 540, 34, -16, 40 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+		UI.text(bottom, raid.id == "guild" and n == 1 and "Only guild members can join. Or go alone: a hired team comes along." or n == 1 and "Go alone and a hired team comes along, or wait for others to join." or "Each player brings their " .. bring .. " strongest heroes.", { 540, 34, -16, 40 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
 		UI.button(bottom, { -14, -12, 180, 42 }, { text = mine and "START RAID" or "WAITING", name = "StartRaid", kind = "good", disabled = not mine, why = "The leader starts the raid.", onClick = function()
 			State.request("raid.start")
 		end })
@@ -86,9 +86,9 @@ function Screen.build(ctx: any)
 		for i, g in groups do
 			local raid = Raids.byId[g.raid]
 			local line = UI.panel(scroll, { 0, 0, W - 50, 42 }, { color = Theme.raised, notch = 2, flat = true, order = i })
-			UI.text(line, g.members[1].name .. "'s group", { 12, 0, 220, 0 }, { size = 16, font = "bold", trunc = true })
+			UI.text(line, g.guildName or g.members[1].name .. "'s group", { 12, 0, 220, 0 }, { size = 16, font = "bold", trunc = true })
 			UI.text(line, raid.name .. "   " .. #g.members .. "/" .. Raids.MAX_PLAYERS, { 240, 0, 260, 0 }, { size = 15, color = Theme.hex(raid.color) })
-			UI.button(line, { -5, "c", 110, 34 }, { text = "JOIN", name = "Join", kind = "good", disabled = not Raids.isUnlocked(State.p.cleared, g.raid), why = "Clear " .. Dungeons.get(raid.unlock).name .. " first.", onClick = function()
+			UI.button(line, { -5, "c", 110, 34 }, { text = "JOIN", name = "Join", kind = "good", disabled = not Raids.isUnlocked(State.p.cleared, g.raid) or g.guild ~= nil and g.guild ~= State.p.guild.id, why = g.guild and g.guild ~= State.p.guild.id and "Only for members of this guild." or "Clear " .. Dungeons.get(raid.unlock).name .. " first.", onClick = function()
 				local ok, r = State.request("raid.join", { id = g.id })
 				if ok then
 					Social.setGroup(r.mine)

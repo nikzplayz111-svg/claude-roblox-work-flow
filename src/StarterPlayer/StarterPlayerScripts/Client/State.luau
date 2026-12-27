@@ -131,6 +131,38 @@ function State.powerOf(uid: string): number
 	return power
 end
 
+State.look = Stats.look -- pass this to Sprite.character as the stage
+
+-- Finished categories whose reward is still waiting. Counted again only when the book grows.
+local complete: { string } = {}
+local countedAt = -1
+function State.readySets(): { string }
+	local n = State.count(State.p.book)
+	if n ~= countedAt then
+		countedAt = n
+		complete = {}
+		local found: { [string]: number } = {}
+		for id in State.p.book do
+			local def = Characters.get(id)
+			if def then
+				local cat = def.category
+				found[cat] = (found[cat] or 0) + 1
+				if found[cat] == #Characters.byCategory[cat] then
+					table.insert(complete, cat)
+				end
+			end
+		end
+		table.sort(complete)
+	end
+	local out = {}
+	for _, cat in complete do
+		if not State.p.claimed["cat:" .. cat] then
+			table.insert(out, cat)
+		end
+	end
+	return out
+end
+
 function State.has(key: string): number
 	local v = State.p[key]
 	return if type(v) == "number" then v else State.p.mats[key] or 0
@@ -256,7 +288,7 @@ function State.claimable(): (number, number)
 			book += 1
 		end
 	end
-	return quests, book
+	return quests, book + #State.readySets()
 end
 
 return State

@@ -154,6 +154,11 @@ local function parse(look: string): any
 	return l
 end
 
+-- Prestige dyes: cloth, trim, outline.
+local DYES = {
+	{ 0xC22440, 0xFFC0A8, 0x5A0A24 }, { 0x2A66DC, 0xBFE6FF, 0x0C2A6E }, { 0x16985A, 0xE2FFB0, 0x0A4430 },
+	{ 0x8038DC, 0xFFC4F6, 0x38107A }, { 0xF7F2E4, 0xFFCB3D, 0xB87A10 },
+}
 local GLOVE = ".rrr.\nrRrrr\nrrrrr\n.rrr."
 SpriteArt.ARM = 40 -- side of the "arm" canvas; its centre is the hand
 
@@ -167,13 +172,15 @@ end
 	pieces: "body" (without the front arm), "arm" (hand and held item on a 40x40 canvas with
 	the hand in the middle, so it can be swung) and "item" (only the held item, centred).
 	"bodyflash" and "armflash" are the white versions.
-	evo 1 adds gold shoulders, evo 2 a gold outline as well. ]]
+	evo 1 adds gold shoulders, evo 2 a gold outline as well. Every ten on top is one prestige,
+	which dyes the outfit. ]]
 function SpriteArt.character(look: string, variation: string?, evo: number?, mode: string?): Grid
 	local l = parse(look)
-	local pal = palette(LookSpec.colors[l.c1], LookSpec.colors[l.c2])
+	local rank = DYES[(evo or 0) // 10]
+	local pal = palette(rank and rank[1] or LookSpec.colors[l.c1], rank and rank[2] or LookSpec.colors[l.c2])
 	local piece = mode and (mode:match("^body") or mode:match("^arm") or mode:match("^item"))
 	local g = blank(SpriteArt.SIZE, SpriteArt.SIZE)
-	local stage = evo or 0
+	local stage = (evo or 0) % 10
 	local shiftX, shiftY = 0, 0
 	if (piece == "arm" or piece == "item") and not l.beast then
 		local skin = LookSpec.skins[l.skin]
@@ -265,7 +272,7 @@ function SpriteArt.character(look: string, variation: string?, evo: number?, mod
 			end
 		end
 	end
-	outline(g, stage >= 2 and 0xF2BE2E or finish and finish.outline or SpriteArt.OUTLINE)
+	outline(g, stage >= 2 and 0xF2BE2E or finish and finish.outline or rank and rank[3] or SpriteArt.OUTLINE)
 	local flat = mode and (mode:find("flash$") and 0xFFFFFF or mode == "silhouette" and 0x3A3158)
 	if flat then
 		local c = flat

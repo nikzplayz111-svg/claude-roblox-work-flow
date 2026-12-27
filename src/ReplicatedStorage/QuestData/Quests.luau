@@ -50,6 +50,8 @@ for _, group in {
 	tiers("a_master", "Master Smith", "Forge %d Masterworks", "masterworks", { 1, 10, 50 }, { 15, 40, 120 }),
 	tiers("a_duel", "Duelist", "Win %d duels", "duelwins", { 3, 25, 150 }, { 10, 40, 120 }),
 	tiers("a_evo", "Shapeshifter", "Evolve %d times", "evolves", { 3, 15, 60 }, { 15, 40, 120 }),
+	tiers("a_week", "Team Player", "Hit the boss of the week %d times", "weekhits", { 3, 30, 150 }, { 10, 40, 120 }),
+	tiers("a_pres", "Back to the Start", "Prestige %d times", "prestiges", { 1, 5, 25 }, { 30, 100, 300 }),
 	tiers("a_var", "Finishing Touch", "Find %d rare variations", "variation", { 3, 25, 120 }, { 10, 40, 120 }),
 	tiers("a_set", "Best Dressed", "Fill all 4 item slots on a hero %d times", "fullset", { 1, 5, 20 }, { 10, 25, 60 }),
 } do

@@ -20,6 +20,7 @@ local Rarity = require(RS.Shared.Rarity)
 local Stats = require(RS.Shared.Stats)
 local Rarest = require(RS.Shared.Rarest)
 local Variation = require(RS.Shared.Variation)
+local Duos = require(RS.Shared.Duos)
 
 local Screen = { title = "HERO", song = "menu" }
 local TABS = { "STATS", "SKILLS", "GEAR", "GROW" }
@@ -174,7 +175,7 @@ function Screen.build(ctx: any, params: any)
 		local size = math.floor(artH / 24) * 24
 		local art = Sprite.label(window, { ZIndex = 2 })
 		UI.at(art, { "c", artH - size, size, size })
-		Sprite.character(art, def.look, c.v, c.ev)
+		Sprite.character(art, def.look, c.v, State.look(c))
 		UI.button(window, { 5, 5, 34, 32 }, { icon = "heart", iconColor = c.fv and 0xFF6B8A or 0x5A5478, iconSize = 20, kind = "quiet", z = 5, name = "Favorite", tip = "Favorite: easy to find, and cannot be released.", onClick = function()
 			State.request("char.flag", { uid = uid, key = "fv" })
 		end })
@@ -182,6 +183,12 @@ function Screen.build(ctx: any, params: any)
 			State.request("char.flag", { uid = uid, key = "lk" })
 		end })
 		Cards.stars(window, 6, artH - 34, c.st, 8)
+		if c.pr then
+			local rank = Progress.ranks[c.pr]
+			local tag = UI.panel(window, { -5, artH - 52, 108, 22 }, { color = Theme.ink, edge = Theme.hex(rank.color), notch = 2, z = 5 })
+			UI.icon(tag, "star", rank.color, { 3, 2, 18, 18 }, { ZIndex = 6 })
+			UI.text(tag, rank.name .. " " .. c.pr, { 22, 0, -2, 0 }, { size = 14, font = "bold", color = Theme.hex(rank.color), z = 6 })
+		end
 		local number, spot = State.place(uid)
 		local active = number == State.p.team
 		local status = UI.frame(window, { 0, artH - 20, 0, 20 }, number and (active and Theme.onTeam or Theme.otherTeam) or Theme.ink, { ZIndex = 5 })
@@ -199,7 +206,7 @@ function Screen.build(ctx: any, params: any)
 		local need = Config.xpForLevel(c.lv)
 		UI.text(box, "LEVEL " .. c.lv .. "/" .. cap, { 14, y + 72, 130, 14 }, { font = "title", size = 9 })
 		UI.text(box, "PWR " .. State.powerOf(uid), { 100, y + 70, -14, 18 }, { size = 17, font = "bold", align = "r", color = Theme.gold })
-		UI.bar(box, { 12, y + 92, -12, 18 }, Theme.info, c.lv >= cap and 1 or c.xp / need, { text = c.lv >= cap and (c.ev < 2 and "Ready to evolve" or "Maximum") or UI.short(c.xp) .. " / " .. UI.short(need) .. " XP" })
+		UI.bar(box, { 12, y + 92, -12, 18 }, Theme.info, c.lv >= cap and 1 or c.xp / need, { text = c.lv >= cap and (c.ev < 2 and "Ready to evolve" or Progress.canPrestige(c) and "Ready to prestige" or "Maximum") or UI.short(c.xp) .. " / " .. UI.short(need) .. " XP" })
 		UI.button(box, { 12, y + 118, 134, 34 }, { text = active and "LEAVE TEAM" or "ADD TO TEAM", name = "TeamToggle", kind = active and "quiet" or "good", size = 9, onClick = function()
 			if State.place(uid) == State.p.team then
 				Roster.leave(uid)
@@ -239,6 +246,13 @@ function Screen.build(ctx: any, params: any)
 		block("Passive: " .. def.passive.name, Describe.hooks(def.passive.hooks), Theme.info)
 		if c.v ~= "Normal" then
 			block(c.v .. " finish", Variation.get(c.v).note or "A special look.", Variation.get(c.v).color)
+		end
+		local mates = {}
+		for _, e in Duos.of(def.category) do
+			table.insert(mates, e.duo.who[3 - e.side] .. " (" .. e.duo.name .. ")")
+		end
+		if #mates > 0 then
+			block("Teams up with", table.concat(mates, ", ") .. ".", Theme.good)
 		end
 		block("Story", def.bio .. (def.source == "echo" and " (Echo: a generated visitor.)" or ""), Theme.muted)
 		scroll.CanvasSize = UDim2.fromOffset(0, cy)
@@ -372,18 +386,18 @@ function Screen.build(ctx: any, params: any)
 			local nowArt, nextArt = Sprite.label(b, {}), Sprite.label(b, {})
 			UI.at(nowArt, { 10, 32, 72, 72 })
 			UI.at(nextArt, { 108, 32, 72, 72 })
-			Sprite.character(nowArt, def.look, c.v, c.ev)
-			Sprite.character(nextArt, def.look, c.v, c.ev + 1)
+			Sprite.character(nowArt, def.look, c.v, State.look(c))
+			Sprite.character(nextArt, def.look, c.v, State.look(c) + 1)
 			UI.text(b, ">", { 82, 50, 26, 30 }, { font = "title", size = 14, align = "c", color = Theme.gold })
 			local e = def.evo[c.ev + 1]
 			UI.text(b, e.title .. ": level cap " .. Config.LEVEL_CAPS[c.ev + 2] .. ", +12% main stats", { 192, 8, -10, 18 }, { size = 15, font = "bold", trunc = true })
 			UI.text(b, Describe.hooks(e.hooks), { 192, 27, -10, 34 }, { size = 14, wrap = true, valign = "t", color = Theme.info })
-			local cost = Progress.evolveCost(def, c.ev)
+			local cost = Progress.evolveCost(def, c.ev, c.pr)
 			Cards.bundle(b, 192, 62, cost, { cost = true, size = 20, width = w - 200 - 130 })
 			local low = c.lv < cap
 			UI.button(b, { -10, -10, 126, 38 }, { text = low and "LV " .. cap .. " NEEDED" or "EVOLVE", size = 9, kind = "primary", disabled = low or not State.canPay(cost), why = low and "Reach level " .. cap .. " first." or "You are missing materials. Tap one to see where it comes from.", onClick = function()
 				if UI.confirm({ title = "EVOLVE?", text = def.name .. " becomes stronger for good. The materials are used up.", yes = "EVOLVE" }) and State.request("char.evolve", { uid = uid }) then
-					celebrate("EVOLVED!", def.look, c.v, State.p.chars[uid].ev, def.name .. ", " .. e.title)
+					celebrate("EVOLVED!", def.look, c.v, State.look(State.p.chars[uid]), def.name .. ", " .. e.title)
 				end
 			end })
 		end
@@ -409,12 +423,40 @@ function Screen.build(ctx: any, params: any)
 				Roster.pick({ title = "WHO IS USED UP?", only = spare }, function(other)
 					local o = State.p.chars[other]
 					if UI.confirm({ title = "AWAKEN?", text = "The level " .. o.lv .. (o.v ~= "Normal" and " " .. o.v or "") .. " " .. State.def(other).name .. " is used up for good. Any gear returns to your bag.", yes = "AWAKEN", danger = o.v ~= "Normal" or o.lv >= 10 }) and State.request("char.awaken", { uid = uid, fodder = other }) then
-						celebrate("AWAKENED!", def.look, c.v, c.ev, def.name .. " now has " .. State.p.chars[uid].st .. (State.p.chars[uid].st == 1 and " star" or " stars"))
+						celebrate("AWAKENED!", def.look, c.v, State.look(c), def.name .. " now has " .. State.p.chars[uid].st .. (State.p.chars[uid].st == 1 and " star" or " stars"))
 					end
 				end)
 			end })
 		end
-		scroll.CanvasSize = UDim2.fromOffset(0, 314)
+		-- prestige
+		local pr = c.pr or 0
+		local e = UI.panel(scroll, { 0, 318, w, 136 }, { color = Theme.raised, edge = Progress.canPrestige(c) and Theme.gold or nil })
+		UI.text(e, "PRESTIGE", { 12, 10, 120, 12 }, { font = "title", size = 10, color = Theme.gold })
+		for i, rank in Progress.ranks do
+			UI.icon(e, "star", i <= pr and rank.color or 0x4A4270, { 108 + (i - 1) * 22, 5, 22, 22 })
+		end
+		local after = Progress.ranks[pr + 1]
+		if not after then
+			UI.text(e, def.name .. " has all five prestiges: +" .. math.round(pr * Config.PRESTIGE_BONUS * 100) .. "% main stats for good. Nobody gets further than this.", { 12, 36, -12, 60 }, { size = 16, wrap = true, valign = "t" })
+		else
+			local nowArt, nextArt = Sprite.label(e, {}), Sprite.label(e, {})
+			UI.at(nowArt, { 10, 42, 72, 72 })
+			UI.at(nextArt, { 108, 42, 72, 72 })
+			Sprite.character(nowArt, def.look, c.v, State.look(c))
+			Sprite.character(nextArt, def.look, c.v, 10 * (pr + 1))
+			UI.text(e, ">", { 82, 60, 26, 30 }, { font = "title", size = 14, align = "c", color = Theme.gold })
+			UI.text(e, "Next: " .. after.name, { 228, 8, -10, 18 }, { size = 16, font = "bold", color = Theme.hex(after.color) })
+			UI.text(e, "Back to level 1 in a new color. Main stats +" .. math.round(Config.PRESTIGE_BONUS * 100) .. "% for good, levels " .. math.round(Config.PRESTIGE_XP * 100) .. "% faster, evolving costs half. Keeps stars, skills and gear.", { 192, 30, -10, 52 }, { size = 14, wrap = true, valign = "t", color = Theme.info })
+			local cost = Progress.prestigeCost(pr)
+			Cards.bundle(e, 192, 100, cost, { cost = true, size = 20 })
+			local ready, why = Progress.canPrestige(c)
+			UI.button(e, { -10, -10, 126, 38 }, { text = ready and "PRESTIGE" or "LV " .. Config.LEVEL_CAPS[3] .. " NEEDED", name = "Prestige", size = 9, kind = "primary", disabled = not ready or not State.canPay(cost), why = why or "Not enough coins or Essence.", onClick = function()
+				if UI.confirm({ title = "PRESTIGE?", h = 230, text = def.name .. " goes back to level 1 and has to evolve again, and is weaker until then. In return: +" .. math.round(Config.PRESTIGE_BONUS * 100) .. "% main stats for good and the " .. after.name .. " look. Stars, skills and gear stay.", yes = "PRESTIGE" }) and State.request("char.prestige", { uid = uid }) then
+					celebrate(after.name:upper() .. " PRESTIGE!", def.look, c.v, 10 * (pr + 1), def.name .. " starts over, stronger than ever.")
+				end
+			end })
+		end
+		scroll.CanvasSize = UDim2.fromOffset(0, 460)
 	end
 
 	local function drawPage()

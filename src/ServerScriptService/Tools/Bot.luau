@@ -22,7 +22,7 @@ local Progress = require(RS.Shared.Progress)
 
 local Bot = {}
 local handlers = {}
-for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService" } do
+for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService" } do
 	for action, fn in require(Services[name]).handlers do
 		handlers[action] = fn
 	end
@@ -175,7 +175,7 @@ function Bot.spend(player, p)
 	local reserve, wantTokens, saving = 0, false, false
 	for _, e in team do
 		if e.c.ev < 2 and e.c.lv >= Config.LEVEL_CAPS[e.c.ev + 1] then
-			local cost = Progress.evolveCost(e.def, e.c.ev)
+			local cost = Progress.evolveCost(e.def, e.c.ev, e.c.pr)
 			reserve = math.max(reserve, cost.coins)
 			saving = true
 			for id, n in cost do

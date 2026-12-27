@@ -8,6 +8,7 @@ local Enemies = require(RS.DungeonData.Enemies)
 local Config = require(RS.Shared.Config)
 local Stats = require(RS.Shared.Stats)
 local Synergy = require(RS.Shared.Synergy)
+local Duos = require(RS.Shared.Duos)
 
 local UnitBuilder = {}
 
@@ -42,7 +43,9 @@ end
 	extra: hooks for everyone (blessings, potions). carry: { [uid]: { hp = fraction, en } } ]]
 function UnitBuilder.team(team: { any }, items: { [string]: any }, formation: string, extra: { any }, carry: { [string]: any }?): { any }
 	local units, defs, auras = {}, {}, {}
-	for _, m in team do
+	local cast, bySlot = {}, {}
+	for i, m in team do
+		cast[i] = m and Characters.get(m.inst.id) or false
 		if m then
 			table.insert(defs, Characters.get(m.inst.id))
 		end
@@ -71,13 +74,17 @@ function UnitBuilder.team(team: { any }, items: { [string]: any }, formation: st
 		end
 		local pos = slots[index]
 		local unit: any = {
-			uid = m.uid, side = 1, name = def.name, look = def.look, role = def.role, rarity = def.rarity, variation = inst.v, evo = inst.ev or 0, level = inst.lv,
+			uid = m.uid, side = 1, name = def.name, look = def.look, role = def.role, rarity = def.rarity, variation = inst.v, evo = Stats.look(inst), level = inst.lv,
 			stats = stats, maxhp = stats.hp, hp = stats.hp * (state and state.hp or 1), en = state and state.en or 0, dead = state and state.hp <= 0 or nil,
 			skills = skills, ult = copySkill(def.ult), basic = def.basic, style = def.style, melee = def.melee,
 			hooks = hooks, threat = Stats.roles[def.role].threat, scale = 1 + Config.SKILL_LEVEL_BONUS * ((inst.sk or 1) - 1),
 			x = 2 + pos[1] * 2.6, y = pos[2],
 		}
 		table.insert(units, unit)
+		bySlot[index] = unit
+	end
+	for _, pair in Duos.find(cast) do
+		bySlot[pair.a].duo = { mate = bySlot[pair.b], def = pair.duo }
 	end
 	-- auras reach every teammate, including the owner
 	for _, u in units do
@@ -124,7 +131,7 @@ function UnitBuilder.enemy(id: string, level: number, x: number, y: number, toug
 		stats.range = 2.6
 	end
 	return {
-		side = 2, defId = id, name = def.name, look = def.look, role = "Enemy", ai = def.ai, boss = def.boss or nil, level = level,
+		side = 2, defId = id, name = def.name, look = def.look, role = "Enemy", ai = def.ai, boss = def.boss or nil, giant = def.giant, level = level,
 		stats = stats, maxhp = stats.hp, hp = stats.hp, skills = { copySkill(def.skill) }, basic = { segs = Ability.parse(def.melee and "enemy:dmg 1" or "enemy:mag 0.9") },
 		style = def.style, melee = def.melee, hooks = table.clone(def.hooks), threat = def.ai == "guard" and 2.4 or 1, scale = 1, phases = def.phases, x = x, y = y,
 	}

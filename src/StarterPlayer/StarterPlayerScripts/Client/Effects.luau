@@ -179,6 +179,9 @@ local REACH = { 8, 12, 16, 22, 28, 36, 48, 60 }
 -- These look the same from both sides, so left and right share them.
 local SAME = { boom = true, dust = true, crack = true, flame = true, ice = true, splash = true, zap = true, magic = true, glint = true, ring = true, circle = true, sigil = true, vortex = true, aura = true, crit = true, jaws = true } :: { [string]: boolean }
 local MAX_BOXES = 24000
+-- With low effects only the blow itself is drawn, small, and never more than a few at once.
+local PLAIN = { down = true, up = true, sweep = true, chop = true, heel = true, lance = true, claws = true, jaws = true, cut1 = true, hit = true, hit2 = true, crit = true, boom = true, flame = true, ice = true, splash = true, zap = true, magic = true } :: { [string]: boolean }
+local LOW_REACH, LOW_FILMS = 14, 6
 
 -- A colour with its light and its shadow. Shadows lean to violet, like in good pixel art.
 local ramps: { [Color3]: { [string]: Color3 } } = {}
@@ -226,6 +229,7 @@ function Effects.new(layer: Instance): any
 	local films: { [string]: { any } } = {}
 	local boxes = 0
 	local built = 0 -- boxes made in this step
+	local playing = 0 -- films running in this step
 	local bits, lines, rings, texts = {}, {}, {}, {}
 	local stamps: { [string]: { any } } = {}
 	local stampAt: { [string]: number } = {}
@@ -236,7 +240,7 @@ function Effects.new(layer: Instance): any
 	local slowFrames = 0
 
 	local function amount(n: number): number
-		return math.max(math.floor(n * self.q * (UI.motion and 1 or 0.35) + 0.5), 1)
+		return math.max(math.floor(n * self.q * (UI.low and 0.3 or UI.motion and 1 or 0.35) + 0.5), 1)
 	end
 	self.amount = amount
 
@@ -288,7 +292,9 @@ function Effects.new(layer: Instance): any
 	end
 
 	function self.ring(x: number, y: number, r: number, color: Color3, life: number?, inward: boolean?, wait: number?)
-		if r / self.px <= REACH[#REACH] + 1 then
+		if UI.low then
+			return
+		elseif r / self.px <= REACH[#REACH] + 1 then
 			self.film("ring", r / self.px, x, y, color, { life = life, wait = wait, back = inward, z = 200 })
 			return
 		end
@@ -307,6 +313,15 @@ function Effects.new(layer: Instance): any
 	--[[ Plays a film once at x, y. r is its reach in pixels of the art; films on the floor
 		stand on y. o: dir (-1 mirrors it), wait, life (seconds for all of it), z, back. ]]
 	function self.film(name: string, r: number, x: number, y: number, color: Color3, o: any?)
+		if UI.low then
+			if name == "whirl" then
+				name = "sweep"
+			end
+			if not PLAIN[name] or playing >= LOW_FILMS then
+				return
+			end
+			r = math.min(r, LOW_REACH)
+		end
 		r = math.min(r, name == "ring" and 60 or 36)
 		o = o or {}
 		local left = (o.dir or 1) < 0 and not SAME[name]
@@ -576,17 +591,53 @@ function Effects.new(layer: Instance): any
 	end
 
 	-- numbers -------------------------------------------------------------------------
-	-- key groups repeated numbers on one target into a single growing one
+	--[[ key groups the numbers of one fighter: while blows keep landing they add up in a single
+		growing number instead of a cloud of small ones. New texts look for a free spot, so
+		they never cover each other. ]]
+	local GLUE, KEEP = 0.4, 0.8 -- seconds between blows, and in all
 	local recent: { [string]: any } = {}
+	function self.reading(key: string): boolean
+		local r = recent[key]
+		return r ~= nil and r.on and r.key == key and r.age < 0.5
+	end
 	function self.text(x: number, y: number, text: string, color: Color3, size: number, key: string?, value: number?)
 		if key and value then
 			local r = recent[key]
-			if r and r.on and r.age < 0.2 and r.key == key then
+			if r and r.on and r.key == key and r.sum > 0 and r.age < GLUE and r.total + r.age < KEEP then
+				r.total += r.age
 				r.sum += value
+				if size >= r.base then
+					r.base, r.suffix = size, text:match("%D*$") or ""
+					r.l.TextColor3 = color
+				end
 				r.l.Text = r.prefix .. UI.short(r.sum) .. r.suffix
-				r.size, r.age = math.min(r.size + 1, 20), 0
+				r.y -= 26 * (1 - (1 - r.age / r.life) ^ 2) -- goes on from where it is
+				r.y = math.max(r.y, r.floor)
+				r.size, r.age = math.min(math.max(r.size + 1, size), 22), 0
 				return
 			end
+		end
+		-- a free spot: straight up first, then to the sides
+		local w, h = math.max(#text * size * 0.5, 12), size * 0.5 + 5
+		local bx, by = x, y
+		for try = 0, 7 do
+			local tx = x + (try >= 4 and (try % 2 == 0 and -1 or 1) * (w + 18) or 0)
+			local ty = y - (try % 4) * (h * 2 - 3)
+			local free = true
+			for _, o in texts do
+				if o.on and math.abs(o.x - tx) < w + o.w and math.abs((o.at or o.y) - ty) < h + o.h then
+					free = false
+					break
+				end
+			end
+			if free then
+				bx, by = tx, ty
+				break
+			end
+		end
+		if self.view then -- what the camera shows, so nothing is cut off
+			bx = math.clamp(bx, self.view[1] + w, math.max(self.view[2] - w, self.view[1] + w))
+			by = math.max(by, self.view[3] + h)
 		end
 		local o
 		o, nt = take(texts, nt, MAX_TEXT, function()
@@ -595,8 +646,8 @@ function Effects.new(layer: Instance): any
 		o.l.TextColor3, o.l.TextSize = color, size
 		o.l.Text = text
 		o.prefix, o.suffix = text:match("^%D*") or "", text:match("%D*$") or ""
-		o.key, o.sum = key, value or 0
-		o.x, o.y, o.vx, o.age, o.life, o.size, o.on = x + math.random(-10, 10), y, math.random(-26, 26), 0, size >= 14 and 1 or 0.75, size, true
+		o.key, o.sum, o.base, o.total = key, value or 0, size, 0
+		o.x, o.y, o.at, o.floor, o.w, o.h, o.age, o.life, o.size, o.on = bx, by, by, by - 18, w, h, 0, size >= 14 and 0.95 or 0.75, size, true
 		o.l.Visible = true
 		if key then
 			recent[key] = o
@@ -1003,10 +1054,11 @@ function Effects.new(layer: Instance): any
 				q.fn()
 			end
 		end
-		built = 0
+		built, playing = 0, 0
 		for _, pool in films do
 			for _, a in pool do
 				if a.on then
+					playing += 1
 					stepFilm(a, dt)
 				end
 			end
@@ -1148,7 +1200,7 @@ function Effects.new(layer: Instance): any
 							o.frames[o.now].Visible, o.frames[now].Visible, o.now = false, true, now
 						end
 					end
-					if p.trail and p.color then
+					if p.trail and p.color and not UI.low then
 						o.tick += dt
 						if o.tick > 0.016 / self.q then
 							o.tick = 0
@@ -1167,8 +1219,8 @@ function Effects.new(layer: Instance): any
 					o.on, o.l.Visible = false, false
 				else
 					local k = o.age / o.life
-					local rise = 40 * (1 - (1 - k) ^ 2)
-					o.l.Position = UDim2.fromOffset(o.x - 80 + o.vx * k, o.y - rise - 10)
+					o.at = o.y - 26 * (1 - (1 - k) ^ 2)
+					o.l.Position = UDim2.fromOffset(math.floor(o.x - 80), math.floor(o.at - 10))
 					local size = o.age < 0.07 and math.floor(o.size * 1.4) or o.size -- two sizes only: each new one is drawn afresh
 					if o.l.TextSize ~= size then
 						o.l.TextSize = size
