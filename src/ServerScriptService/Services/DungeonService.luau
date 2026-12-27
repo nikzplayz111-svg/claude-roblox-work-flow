@@ -189,7 +189,8 @@ local function playRoom(player: Player, run: any): any
 	if run.won then
 		run.roomLoot = Loot.room(run.dungeon, run.difficulty, kind, economyMods(p, run))
 		if run.mode == "infinity" then
-			run.boons = run.index % Endless.BOON_EVERY == 0 and offer(run) or nil
+			-- a spin: one blessing, and luck decides which
+			run.boons = run.index % Endless.BOON_EVERY == 0 and { Rng.pick(rng, Dungeons.boons).id } or nil
 		elseif run.index < #run.rooms then
 			run.boons = offer(run)
 		end

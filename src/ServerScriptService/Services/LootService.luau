@@ -35,7 +35,7 @@ local GEAR_CHANCE = { battle = 0.22, elite = 0.55, treasure = 0.75, boss = 1 }
 
 -- mods: { loot, coins, xp } percentages from traits, gear and blessings
 function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
-	local luck = 1 + math.clamp(mods.loot, 0, 150) / 100
+	local luck = 1 + math.clamp(mods.loot, 0, 150) / 100 + (difficulty.bonus or 0)
 	local out = { coins = 0, xp = 0, tokens = 0, essence = 0, mats = {}, items = {} }
 	local function mat(id: string, n: number)
 		out.mats[id] = (out.mats[id] or 0) + n
@@ -59,11 +59,19 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 	if kind == "boss" or kind == "elite" then
 		out.essence = math.floor((kind == "boss" and 4 + dungeon.i * 1.5 or 1 + dungeon.i * 0.5) * (1 + 0.5 * (difficulty.i - 1)))
 	end
-	if chance(GEAR_CHANCE[kind]) then
-		table.insert(out.items, Loot.gear(dungeon.id, difficulty.rarityShift + (kind == "boss" and 0.9 or kind == "elite" and 0.4 or 0)))
+	-- deep in the infinity dungeon the chance passes 100%, which means more than one drop
+	local drops = difficulty.bonus and GEAR_CHANCE[kind] * luck or chance(GEAR_CHANCE[kind]) and 1 or 0
+	while rng:NextNumber() < drops do
+		drops -= 1
+		local item = Loot.gear(dungeon.id, difficulty.rarityShift + (kind == "boss" and 0.9 or kind == "elite" and 0.4 or 0))
+		-- lifted to the minimum afterwards, so a promise does not raise the odds of the very top
+		if kind == "boss" and difficulty.bossGear and Rarity.index(item.r) < Rarity.index(difficulty.bossGear) then
+			item.r = difficulty.bossGear
+		end
+		table.insert(out.items, item)
 	end
 	if kind == "boss" then
-		out.tokens = 1 + difficulty.i
+		out.tokens = 1 + difficulty.i + math.floor(difficulty.bonus or 0)
 		mat("boss_sigil", difficulty.i >= 3 and 2 or 1)
 		if chance(0.025 * difficulty.i) then
 			table.insert(out.items, { id = Items.relicByDungeon[dungeon.id], r = Loot.rarity(1 + difficulty.i, "Epic") })

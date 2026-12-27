@@ -4,6 +4,9 @@
 	lightning, falling things and numbers. One Effects.new per layer. All pieces are pooled,
 	and the amount drops by itself when the frame rate does.
 
+	The shapes of blows are films: small pixel animations, drawn frame by frame (Films.lua).
+	fx.film(name, reach, x, y, colour, { dir, wait, life, z })
+
 	fx.attack(style, ...)  a basic attack landing      fx.shoot(style, ...)  a shot on its way
 	fx.play(vfx, ...)      a skill landing             fx.omen(vfx, ...)     what comes before it
 ]]
@@ -11,6 +14,7 @@ local Theme = require(script.Parent.Theme)
 local UI = require(script.Parent.UI)
 local Sprite = require(script.Parent.Sprite)
 local Sfx = require(script.Parent.Sfx)
+local Films = require(script.Parent.Films)
 
 local Effects = {}
 
@@ -25,25 +29,41 @@ Effects.styleColor = {
 	puck = 0x55556B, card = 0xE0506A, wrench = 0xB4BDCC,
 } :: { [string]: number }
 
--- Projectile pictures: { x, y, w, h, tone } around the centre. c main, w light, d dark, k ink.
-local SHAPES: { [string]: { { any } } } = {
-	arrow = { { -12, -2, 20, 4, "d" }, { 7, -5, 5, 10, "c" }, { 11, -3, 6, 6, "w" }, { -16, -6, 6, 4, "w" }, { -16, 2, 6, 4, "w" } },
-	orb = { { -7, -7, 14, 14, "c" }, { -10, -4, 20, 8, "c" }, { -4, -10, 8, 20, "c" }, { -4, -7, 7, 7, "w" } },
-	shard = { { -14, -3, 28, 6, "c" }, { -7, -6, 14, 12, "c" }, { -5, -3, 12, 3, "w" } },
-	drop = { { -7, -5, 14, 10, "c" }, { -4, -7, 10, 14, "c" }, { 0, -4, 5, 5, "w" } },
-	leaf = { { -8, -4, 16, 8, "c" }, { -4, -7, 9, 14, "c" }, { -8, -1, 16, 2, "d" } },
-	star = { { -3, -12, 6, 24, "c" }, { -12, -3, 24, 6, "c" }, { -6, -6, 12, 12, "c" }, { -3, -3, 6, 6, "w" } },
-	note = { { -8, 3, 10, 8, "c" }, { 0, -12, 4, 18, "c" }, { 0, -12, 11, 5, "c" }, { -6, 4, 3, 3, "w" } },
-	page = { { -8, -10, 16, 20, "w" }, { -5, -6, 10, 2, "d" }, { -5, -2, 10, 2, "d" }, { -5, 2, 7, 2, "d" } },
-	coin = { { -8, -5, 16, 10, "c" }, { -5, -8, 10, 16, "c" }, { -2, -5, 4, 10, "w" } },
-	ball = { { -9, -6, 18, 12, "c" }, { -6, -9, 12, 18, "c" }, { -1, -9, 2, 18, "k" }, { -9, -1, 18, 2, "k" }, { -5, -6, 4, 4, "w" } },
-	puck = { { -10, -4, 20, 8, "c" }, { -10, -4, 20, 3, "w" } },
-	card = { { -7, -10, 14, 20, "w" }, { -3, -4, 6, 8, "c" }, { -6, -9, 3, 3, "c" }, { 3, 6, 3, 3, "c" } },
-	wrench = { { -12, -3, 20, 6, "c" }, { 6, -8, 6, 6, "c" }, { 6, 2, 6, 6, "c" }, { -12, -3, 20, 2, "w" } },
-	plus = { { -3, -8, 6, 16, "c" }, { -8, -3, 16, 6, "c" } },
-	up = { { -3, -8, 6, 6, "c" }, { -7, -4, 14, 5, "c" }, { -3, 1, 6, 8, "c" } },
-	rock = { { -13, -9, 26, 18, "c" }, { -9, -13, 18, 26, "c" }, { -9, -10, 9, 6, "w" }, { 0, 4, 9, 6, "d" } },
+-- Projectile pictures, one or more frames each. w hot, l light, c colour, d dark, k ink.
+local SHAPES: { [string]: { { string } } } = {
+	arrow = { { "ll.........d..", ".lw........cl.", "..dcdcdcdcdwwl", ".lw........cl.", "ll.........d.." } },
+	orb = {
+		{ "c..ccc...", "..clllcc.", ".cllwwlc.", "cclwwwlcd", ".clwwwlcd", "ccllwllcd", "..clllcd.", "c..cccd..", ".....d..." },
+		{ ".........", "..cccc..c", ".cclllcc.", ".clwwwlcd", "cclwwwlcd", ".clwwwlcd", "c.cllccd.", "...cccd..", ".c......." },
+	},
+	flame = {
+		{ "...c....ccc..", "c....cccllcc.", "..cccllwwwlcc", ".c.cclwwwwwlc", "...ccllwwwwlc", ".c...cccllcc.", "...c....ccc.." },
+		{ ".c....c.ccc..", "...c.ccclllc.", "c..cccllwwwlc", "..ccclwwwwwlc", "c....clwwwlcc", "..c.ccccllcc.", "......c.ccc.." },
+	},
+	shard = { { "....llllc.....", ".llwwwwwlcc...", "lwwwwwwwwwwlcc", ".ddcccccccdd..", "....dddd......" } },
+	drop = { { "....cccc..", "..cccllwc.", "cccccclwwc", "..ccccclc.", "....dddd.." } },
+	leaf = { { "......cccl", "...cccclcl", ".ccclllccc", "cclcccccc.", "dccccccd..", "d.dddd....", "d........." } },
+	star = {
+		{ "....l....", "....l....", "...lwl...", "..lwwwl..", "llwwwwwcc", "..lwwwc..", "...cwc...", "....c....", "....c...." },
+		{ ".l.....l.", "lwl...lwc", ".lwl.lwc.", "..lwwwc..", "...www...", "..cwwwc..", ".cwc.cwd.", "cwc...cwd", ".c.....d." },
+	},
+	note = { { "...kkkkkk.", "...klllck.", "...kcccck.", "...kck.kck", "...kck.kck", ".kkkck.kck", "kllckkkkck", "kccckkllck", ".kkk.kccck", "......kkk." } },
+	page = { { "kkkkkkk..", "kwwwwwlk.", "kwddddwlk", "kwwwwwwwk", "kwdddddwk", "kwwwwwwwk", "kwddddwwk", "kwwwwwwwk", "kwdddwwwk", "kkkkkkkkk" } },
+	coin = {
+		{ "..kkkkk..", ".klllcck.", "klwclccck", "klclcccdk", "klclcccdk", "klclcccdk", "kccccccdk", ".kcccddk.", "..kkkkk.." },
+		{ "...kkk...", "..klcck..", "..kwccdk.", "..klccdk.", "..klccdk.", "..klccdk.", "..kccddk.", "..kccdk..", "...kkk..." },
+		{ "...kk....", "...klk...", "...kwdk..", "...kldk..", "...kldk..", "...kldk..", "...kcdk..", "...kdk...", "...kk...." },
+	},
+	ball = { { "..kkkkk..", ".kllkcck.", "klwckccck", "klcckccck", "kkkkkkkkk", "kccckccdk", "kccckccdk", ".kcckddk.", "..kkkkk.." } },
+	puck = { { "..kkkkkkk..", ".klllllllk.", "kccccccccck", "kdddddddddk", ".kkkkkkkkk." } },
+	card = { { "kkkkkkk", "kcwwwwk", "kwwwwwk", "kwwcwwk", "kwcccwk", "kwcccwk", "kwwcwwk", "kwwwwwk", "kwwwwck", "kkkkkkk" } },
+	wrench = { { ".kk......kk.", "klk.....klk.", "klckkkkkklck", "kllllllllcck", ".kcccccccck.", "..kkkkkkkcck", ".........kck", "..........kk" } },
+	plus = { { "..ccc..", "..lwc..", "cclwccc", "lwwwwwc", "cclwccc", "..lwc..", "..ccc.." } },
+	up = { { "...w...", "..lwl..", ".lwwwl.", "lwwcwwl", "cc.c.cc", "...c...", "..ccc..", ".cc.cc." } },
+	rock = { { "...kkkkk...", "..kllllckk.", ".klwllcccck", "klwllccckck", "kllcccckccd", "klcckcccccd", "kcckccccddk", "kccccccddck", ".kccdddddk.", "..kkddkkk..", "....kk....." } },
 }
+-- These stay upright instead of pointing where they fly.
+local UPRIGHT = { note = true, plus = true, up = true, coin = true } :: { [string]: boolean }
 
 --[[ How a basic shot flies. n = how many, gap = seconds between them, arc = height,
 	spin = degrees per second, wave = sideways wobble, trail = pixels left behind,
@@ -51,7 +71,7 @@ local SHAPES: { [string]: { { any } } } = {
 local FLIGHT: { [string]: any } = {
 	arrow = { shape = "arrow", time = 0.16, arc = 8, trail = 1 },
 	orb = { shape = "orb", time = 0.24, arc = 16, trail = 2, pulse = true, wave = 5 },
-	flame = { shape = "orb", time = 0.22, arc = 14, trail = 3, pulse = true, rise = true },
+	flame = { shape = "flame", time = 0.22, arc = 14, trail = 3, pulse = true, rise = true },
 	ice = { shape = "shard", time = 0.18, n = 3, gap = 0.04, fan = 26, trail = 1 },
 	water = { shape = "drop", time = 0.22, n = 4, gap = 0.03, arc = 34, trail = 1 },
 	leaf = { shape = "leaf", time = 0.24, n = 3, gap = 0.04, wave = 16, spin = 720, fan = 14 },
@@ -87,14 +107,41 @@ local STAMPS: { [string]: { string } } = {
 }
 -- Same-coloured runs become one frame each: { x, y, w, h, tone }.
 local stampParts: { [string]: { { any } } } = {}
-local function partsOf(name: string): { { any } }
+
+-- Twice as big without fat pixels: corners are rounded by looking at the neighbours.
+local function double(rows: { string }): { string }
+	local function at(x: number, y: number): string
+		local row = rows[y]
+		local c = row and x > 0 and row:sub(x, x) or "."
+		return c == "" and "." or c
+	end
+	local out = {}
+	for y = 1, #rows do
+		local top, low = {}, {}
+		for x = 1, #rows[1] do
+			local p, a, b, c, d = at(x, y), at(x, y - 1), at(x + 1, y), at(x - 1, y), at(x, y + 1)
+			top[x] = (c == a and c ~= d and a ~= b and a or p) .. (a == b and a ~= c and b ~= d and b or p)
+			low[x] = (d == c and d ~= b and c ~= a and c or p) .. (b == d and b ~= a and d ~= c and d or p)
+		end
+		table.insert(out, table.concat(top))
+		table.insert(out, table.concat(low))
+	end
+	return out
+end
+
+-- scale is 1, 2 or 4.
+local function partsOf(name: string, picture: { string }, scale: number): { { any } }
+	name ..= scale
 	local known = stampParts[name]
 	if known then
 		return known
 	end
+	for _ = 1, scale // 2 do
+		picture = double(picture)
+	end
 	local out: { { any } } = {}
 	local open: { [string]: any } = {}
-	for y, row in STAMPS[name] do
+	for y, row in picture do
 		local x = 1
 		local still: { [string]: any } = {}
 		while x <= #row do
@@ -126,8 +173,59 @@ function Effects.flight(style: string): number
 	return f.time + ((f.n or 1) - 1) * (f.gap or 0) * 0.5
 end
 
+-- Pictures that became films, and how far one reaches compared to the picture.
+local FILM_OF: { [string]: { any } } = { boom = { "boom", 0.42 }, spark = { "hit", 0.5 }, flame = { "flame", 0.42 }, splash = { "splash", 0.36 }, bolt = { "zap", 0.42 }, puff = { "dust", 0.6 }, flake = { "glint", 0.5 }, rune = { "sigil", 0.5 }, swirl = { "vortex", 0.5 } }
+local REACH = { 8, 12, 16, 22, 28, 36, 48, 60 }
+-- These look the same from both sides, so left and right share them.
+local SAME = { boom = true, dust = true, crack = true, flame = true, ice = true, splash = true, zap = true, magic = true, glint = true, ring = true, circle = true, sigil = true, vortex = true, aura = true, crit = true, jaws = true } :: { [string]: boolean }
+local MAX_BOXES = 24000
+
+-- A colour with its light and its shadow. Shadows lean to violet, like in good pixel art.
+local ramps: { [Color3]: { [string]: Color3 } } = {}
+local function ramp(c: Color3): { [string]: Color3 }
+	local known = ramps[c]
+	if known then
+		return known
+	end
+	local h, s, v = c:ToHSV()
+	local way = (0.72 - h + 0.5) % 1 - 0.5
+	local function shade(turn: number, light: number): Color3
+		return Color3.fromHSV((h + way * turn) % 1, math.min(s + turn * 0.5, 1), v * light)
+	end
+	local made = { w = c:Lerp(WHITE, 0.88), l = c:Lerp(WHITE, 0.45), c = c, d = shade(0.16, 0.66), k = shade(0.3, 0.34) }
+	ramps[c] = made
+	return made
+end
+
+-- Works out all films beforehand, a few thousandths of a second at a time.
+local prepared = false
+function Effects.prepare()
+	if prepared then
+		return
+	end
+	prepared = true
+	task.spawn(function()
+		local began = os.clock()
+		for _, r in { 12, 16, 8, 22, 28, 36 } do
+			for _, name in Films.names() do
+				local film = Films.get(name, r)
+				for i = 1, #film do
+					Films.boxes(film, i)
+					if os.clock() - began > 0.003 then
+						task.wait()
+						began = os.clock()
+					end
+				end
+			end
+		end
+	end)
+end
+
 function Effects.new(layer: Instance): any
-	local self: any = { shake = 0, q = 1 }
+	local self: any = { shake = 0, q = 1, px = 3 }
+	local films: { [string]: { any } } = {}
+	local boxes = 0
+	local built = 0 -- boxes made in this step
 	local bits, lines, rings, texts = {}, {}, {}, {}
 	local stamps: { [string]: { any } } = {}
 	local stampAt: { [string]: number } = {}
@@ -190,6 +288,10 @@ function Effects.new(layer: Instance): any
 	end
 
 	function self.ring(x: number, y: number, r: number, color: Color3, life: number?, inward: boolean?, wait: number?)
+		if r / self.px <= REACH[#REACH] + 1 then
+			self.film("ring", r / self.px, x, y, color, { life = life, wait = wait, back = inward, z = 200 })
+			return
+		end
 		local o
 		o, nr = take(rings, nr, MAX_RINGS, function()
 			local f = UI.frame(layer, { 0, 0, 1, 1 }, nil, { ZIndex = 200, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false })
@@ -202,10 +304,120 @@ function Effects.new(layer: Instance): any
 		o.f.Visible = false
 	end
 
+	--[[ Plays a film once at x, y. r is its reach in pixels of the art; films on the floor
+		stand on y. o: dir (-1 mirrors it), wait, life (seconds for all of it), z, back. ]]
+	function self.film(name: string, r: number, x: number, y: number, color: Color3, o: any?)
+		r = math.min(r, name == "ring" and 60 or 36)
+		o = o or {}
+		local left = (o.dir or 1) < 0 and not SAME[name]
+		local reach = REACH[#REACH]
+		for _, step in REACH do
+			if r <= step + 1 then
+				reach = step
+				break
+			end
+		end
+		local key = name .. reach .. (left and "<" or ">") .. self.px
+		local pool = films[key]
+		if not pool then
+			pool = {}
+			films[key] = pool
+		end
+		local a: any = nil
+		for _, other in pool do
+			if not other.on then
+				a = other
+				break
+			elseif not a or other.age > a.age then
+				a = other
+			end
+		end
+		if not a or a.on and #pool < 4 then
+			a = { f = UI.frame(layer, { 0, 0, 1, 1 }, nil, { Visible = false }), frames = {}, film = Films.get(name, reach) }
+			a.total = 0
+			for i = 1, #a.film do
+				a.total += a.film[i][1]
+			end
+			table.insert(pool, a)
+		elseif a.shown then
+			a.shown.f.Visible = false
+		end
+		a.used = os.clock()
+		a.on, a.age, a.color, a.shown, a.flip, a.back = true, -(o.wait or 0), color, nil, left, o.back
+		a.speed = o.life and a.total / o.life or 1
+		local px = self.px
+		a.f.Position = UDim2.fromOffset(math.floor(x / px + 0.5) * px, math.floor(y / px + 0.5) * px)
+		a.f.ZIndex = o.z or (name == "crack" or name == "circle") and 6 or 314
+		a.f.Visible = false
+	end
+
+	-- Shows the frame of a film that belongs to its age. Boxes are made when first needed.
+	local function stepFilm(a: any, dt: number)
+		a.age += dt * (a.age < 0 and 1 or a.speed)
+		if a.age < 0 then
+			return
+		elseif a.age >= a.total then
+			a.on, a.f.Visible = false, false
+			return
+		end
+		local at, i = a.age, 1
+		while at >= a.film[i][1] and i < #a.film do
+			at -= a.film[i][1]
+			i += 1
+		end
+		if a.back then
+			i = #a.film + 1 - i
+		end
+		local frame = a.frames[i]
+		if frame and frame == a.shown then
+			return
+		end
+		if not frame then
+			if built > 160 then
+				return -- enough new drawings for one step; this one keeps its last picture
+			end
+			local px = self.px
+			frame = { f = UI.frame(a.f, { 0, 0, 1, 1 }), parts = {} }
+			for n, b in Films.boxes(a.film, i) do
+				local box = Instance.new("Frame")
+				box.BorderSizePixel = 0
+				box.Position = UDim2.fromOffset((a.flip and -b[1] - b[3] or b[1]) * px, b[2] * px)
+				box.Size = UDim2.fromOffset(b[3] * px, b[4] * px)
+				box.Parent = frame.f
+				frame.parts[n] = { box, b[5] }
+			end
+			boxes += #frame.parts
+			built += #frame.parts
+			a.frames[i] = frame
+		end
+		if frame.color ~= a.color then
+			frame.color = a.color
+			local tones = ramp(a.color)
+			for _, part in frame.parts do
+				part[1].BackgroundColor3 = tones[part[2]]
+			end
+		end
+		if a.shown then
+			a.shown.f.Visible = false
+		end
+		frame.f.Visible, a.f.Visible, a.shown = true, true, frame
+	end
+
 	--[[ Pops a picture up. size is its width in pixels. o: life, wait, spin (degrees per
 		second), angle, vx, vy, z. ]]
 	function self.stamp(shape: string, x: number, y: number, size: number, color: Color3, o: any?)
 		o = o or {}
+		local film = FILM_OF[shape]
+		if film then
+			self.film(film[1], size * film[2] / self.px, x, Films.onFloor[film[1]] and y + size * 0.4 or y, color, { wait = o.wait, z = o.z, life = (shape == "rune" or shape == "swirl") and o.life or nil, dir = (o.angle or 0) < 0 and -1 or 1 })
+			return
+		end
+		local scale = size / self.px / 11
+		scale = scale >= 2.8 and 4 or scale >= 1.5 and 2 or 1
+		size = scale * 11 * self.px
+		local picture, side = STAMPS[shape], scale * 11
+		local name = shape
+		shape ..= scale
 		local pool = stamps[shape]
 		if not pool then
 			pool = {}
@@ -215,9 +427,9 @@ function Effects.new(layer: Instance): any
 		s, stampAt[shape] = take(pool, stampAt[shape] or 0, 6, function()
 			local f = UI.frame(layer, { 0, 0, 1, 1 }, nil, { AnchorPoint = Vector2.new(0.5, 0.5), Visible = false })
 			local parts = {}
-			for i, r in partsOf(shape) do
+			for i, r in partsOf(name, picture, scale) do
 				local c = UI.frame(f, { 0, 0, 1, 1 }, WHITE)
-				c.Position, c.Size = UDim2.fromScale(r[1] / 11, r[2] / 11), UDim2.fromScale(r[3] / 11, r[4] / 11)
+				c.Position, c.Size = UDim2.fromScale(r[1] / side, r[2] / side), UDim2.fromScale(r[3] / side, r[4] / side)
 				parts[i] = { c, r[5] }
 			end
 			return { f = f, parts = parts }
@@ -238,7 +450,8 @@ function Effects.new(layer: Instance): any
 	--[[ A flying picture. p: x, y, tx, ty, time, color, arc, spin, wave, trail, size, wait,
 		look = { look, variation } to throw a held item, done = called on arrival. ]]
 	function self.fly(shape: string, p: any)
-		local key = p.look and "item" or shape
+		local scale = (p.size or 1) >= 1.8 and 2 or 1
+		local key = p.look and "item" or shape .. scale
 		local pool = shots[key]
 		if not pool then
 			pool = {}
@@ -249,30 +462,38 @@ function Effects.new(layer: Instance): any
 			if key == "item" then
 				return { f = Sprite.label(layer, { ZIndex = 312, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false }), base = 48 }
 			end
-			local f = UI.frame(layer, { 0, 0, 24, 24 }, nil, { ZIndex = 312, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false })
-			local parts = {}
-			for i, r in SHAPES[shape] do
-				local c = UI.frame(f, { 0, 0, 1, 1 }, WHITE, { ZIndex = i })
-				c.Position = UDim2.new(0.5 + r[1] / 24, 0, 0.5 + r[2] / 24, 0)
-				c.Size = UDim2.fromScale(r[3] / 24, r[4] / 24)
-				parts[i] = { c, r[5] }
+			local picture = SHAPES[shape]
+			local w, h = #picture[1][1] * scale, #picture[1] * scale
+			local f = UI.frame(layer, { 0, 0, w * self.px, h * self.px }, nil, { ZIndex = 312, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false })
+			local parts, frames = {}, {}
+			for n, rows in picture do
+				frames[n] = UI.frame(f, { 0, 0, 1, 1 }, nil, { Size = UDim2.fromScale(1, 1), Visible = n == 1 })
+				for _, r in partsOf("shot " .. shape .. n .. " x", rows, scale) do
+					local c = UI.frame(frames[n], { 0, 0, 1, 1 }, WHITE)
+					c.Position, c.Size = UDim2.fromScale(r[1] / w, r[2] / h), UDim2.fromScale(r[3] / w, r[4] / h)
+					table.insert(parts, { c, r[5] })
+				end
 			end
-			return { f = f, parts = parts, base = 24 }
+			return { f = f, parts = parts, frames = frames, now = 1 }
 		end)
 		if p.look then
 			Sprite.character(o.f, p.look[1], p.look[2], 0, "item")
 		else
-			local c: Color3 = p.color
-			local tone = { c = c, w = c:Lerp(WHITE, 0.72), d = c:Lerp(Theme.ink, 0.45), k = Theme.ink } :: { [string]: Color3 }
-			for _, part in o.parts do
-				part[1].BackgroundColor3 = tone[part[2]]
+			if o.color ~= p.color then
+				o.color = p.color
+				local tones = ramp(p.color)
+				for _, part in o.parts do
+					part[1].BackgroundColor3 = part[2] == "k" and Theme.ink or tones[part[2]]
+				end
 			end
 		end
 		o.p, o.age, o.on, o.tick = p, -(p.wait or 0), true, 0
-		o.angle = p.angle or math.deg(math.atan2(p.ty - p.y, p.tx - p.x))
+		o.angle = p.angle or UPRIGHT[shape] and 0 or math.deg(math.atan2(p.ty - p.y, p.tx - p.x))
 		o.f.Visible = false
-		local s = o.base * (p.size or 1)
-		o.f.Size = UDim2.fromOffset(s, s)
+		if o.base then
+			local s = o.base * (p.size or 1)
+			o.f.Size = UDim2.fromOffset(s, s)
+		end
 	end
 
 	-- A zigzag between two points.
@@ -328,31 +549,20 @@ function Effects.new(layer: Instance): any
 		end
 	end
 
-	-- The spark of a blow: short streaks flying outwards.
+	-- The flash of a blow.
 	function self.impact(x: number, y: number, color: Color3, size: number, n: number, aim: number?)
-		local start = math.random() * math.pi
-		for i = 1, amount(n) do
-			local a = aim and aim + (i / n - 0.5) * 2 or start + i / n * math.pi * 2 + (math.random() - 0.5) * 0.4
-			local len = size * (0.6 + math.random() * 0.7)
-			self.line(x + math.cos(a) * size * 0.7, y + math.sin(a) * size * 0.7, a, len, 5, i % 2 == 0 and WHITE or color, 0.16, "out", 200)
-		end
-		self.stamp("spark", x, y, size * 1.7, color, { life = 0.15, angle = math.random(0, 3) * 15 })
+		self.film(n >= 7 and "crit" or "hit", size * 1.7 / self.px, x, y, color, { dir = aim and math.cos(aim) < 0 and -1 or 1 })
 	end
 
 	-- Cracks, dust and flying stones on the floor.
 	function self.quake(x: number, y: number, r: number, color: Color3)
-		for i = 1, amount(5) do
-			local side = i % 2 == 0 and 1 or -1
-			self.line(x + side * r * (0.25 + i * 0.12), y + math.random(-3, 5), side * math.random(-12, 12) / 100, r * 0.55, 5, color:Lerp(Theme.ink, 0.6), 0.45, "grow", 0, 0, 5)
+		if r >= 50 then
+			self.film("crack", r * 0.9 / self.px, x, y, color)
 		end
-		for i = 1, amount(9) do
-			local side = i % 2 == 0 and 1 or -1
-			self.bit(x + side * math.random(4, 20), y, side * math.random(60, 200) * r / 60, -math.random(10, 60), 60, 0.4, 9, color:Lerp(WHITE, 0.25), 0, true)
+		self.film("dust", r / self.px, x, y + 3, color:Lerp(WHITE, 0.25))
+		for _ = 1, amount(r >= 50 and 8 or 4) do
 			self.bit(x + math.random(-20, 20), y - 4, math.random(-110, 110), -math.random(150, 300), 800, 0.6, math.random(1, 3) * 3, color)
 		end
-		local dust = color:Lerp(WHITE, 0.35)
-		self.stamp("puff", x - r * 0.4, y - 4, 15 + r * 0.4, dust, { vx = -r * 1.6, vy = -14, life = 0.4 })
-		self.stamp("puff", x + r * 0.4, y - 4, 15 + r * 0.4, dust, { vx = r * 1.6, vy = -14, life = 0.4 })
 	end
 
 	local white = UI.frame(layer, { -300, -300, 0, 0 }, WHITE, { ZIndex = 390, BackgroundTransparency = 1 })
@@ -436,95 +646,100 @@ function Effects.new(layer: Instance): any
 		local color = hex(Effects.styleColor[style] or 0xF4F4F4)
 		local big = move == 3
 		local aim = dir > 0 and 0 or math.pi
+		local warm = hex(0xFFC14D)
+		local floor = y + 28
 		if class == "swing" then
-			local r, thick = big and 46 or 36, big and 18 or 13
-			if move == 1 then
-				self.arc(x - dir * 14, y, r, -1.5 * dir + aim, 1.2 * dir + aim, color, thick)
-			elseif move == 2 then
-				self.arc(x - dir * 14, y, r, 1.3 * dir + aim, -1.6 * dir + aim, color, thick)
-			else
-				self.arc(x, y, r, -2.4 * dir + aim, 2.2 * dir + aim, color, thick)
-				self.arc(x, y, r * 0.65, -2.4 * dir + aim, 2.2 * dir + aim, color, thick * 0.7, 0.04)
-				self.quake(x, y + 28, 40, hex(0x9A8A74))
-			end
-			self.stamp("spark", x, y, big and 62 or 34, color, { life = 0.17, wait = 0.03, angle = move * 20 })
-			Sfx.play("slash", big and 0.8 or 1)
-		elseif class == "heavy" then
-			self.arc(x - dir * 18, y - 6, big and 50 or 38, -2 * dir + aim, 0.7 * dir + aim, color, big and 18 or 12)
-			self.quake(x, y + 28, big and 66 or 38, hex(0xA08A6C))
 			if big then
-				self.stamp("boom", x, y, 92, hex(0xF2A03A), { life = 0.24, angle = math.random(-20, 20) })
+				self.film("whirl", 22, x - dir * 14, y, color, { dir = dir })
+				self.film("down", 18, x - dir * 10, y - 4, color, { dir = dir, wait = 0.07 })
+				self.film("crit", 12, x + dir * 6, y, warm, { dir = dir, wait = 0.05 })
+				self.film("dust", 15, x, floor, hex(0xB9A88C), { wait = 0.03 })
+			else
+				self.film(move == 1 and "down" or move == 2 and "up" or "sweep", move == 4 and 18 or 15, x - dir * 16, y, color, { dir = dir })
+				self.film(move == 2 and "hit2" or "hit", 7, x + dir * 8, y + (move == 2 and -8 or 4), warm, { dir = dir, wait = 0.04 })
+			end
+			Sfx.play("slash", big and 0.8 or move == 2 and 1.12 or 1)
+		elseif class == "heavy" then
+			self.film(move == 2 and "up" or move == 4 and "sweep" or "chop", big and 22 or 18, x - dir * 18, y - 4, color, { dir = dir })
+			if big then
+				self.quake(x, floor, 66, hex(0xA08A6C))
+				self.film("boom", 18, x + dir * 4, y + 4, hex(0xF2A03A), { dir = dir, wait = 0.02 })
 				self.shake = math.max(self.shake, 7)
 				Sfx.play("boom", 1.4)
 			else
-				self.stamp("boom", x, y, 52, color, { life = 0.18, angle = math.random(-20, 20) })
+				self.film("hit", 12, x + dir * 6, y, warm, { dir = dir, wait = 0.03 })
+				self.film("dust", 12, x, floor, hex(0xB9A88C), { wait = 0.03 })
 				Sfx.play("heavy")
 			end
 		elseif class == "thrust" then
-			for i = 1, big and 5 or 3 do
-				local o = (i - (big and 3 or 2)) * 9
-				self.line(x - dir * 4, y + o, 0, big and 110 or 62, i % 2 == 0 and 7 or 4, i % 2 == 0 and WHITE or color, 0.13 + i * 0.01, "out", 240 * dir, (i - 1) * 0.015)
+			if move == 2 then -- three quick stabs
+				for i, up in { -9, 7, -1 } do
+					self.film("lance", 15, x + dir * 6, y + up, color, { dir = dir, wait = (i - 1) * 0.08 })
+					self.film("hit2", 7, x + dir * 16, y + up, warm, { dir = dir, wait = (i - 1) * 0.08 + 0.03 })
+				end
+			else
+				self.film("lance", big and 27 or 18, x + dir * 8, y + (move == 4 and 10 or 0), color, { dir = dir })
+				self.film(big and "crit" or "hit", big and 15 or 9, x + dir * 18, y + (move == 4 and 10 or 0), warm, { dir = dir, wait = 0.03 })
+				if big or move == 4 then
+					self.film("dust", 12, x - dir * 40, floor, hex(0xB9A88C), { dir = dir })
+				end
 			end
-			self.stamp("spark", x + dir * 16, y, big and 74 or 40, color, { life = 0.18 })
 			Sfx.play("lunge", big and 0.8 or 1.2)
 		elseif class == "punch" then
-			for i = 1, big and 4 or 1 do
-				self.after((i - 1) * 0.06, function()
-					local px, py = x + math.random(-12, 12), y + math.random(-14, 10)
-					self.stamp("boom", px, py, big and 50 or 44, i % 2 == 0 and WHITE or hex(0xFFC14D), { life = 0.16, angle = math.random(-30, 30) })
-					self.spray(px, py, 4, { color, WHITE }, 200, 300, 0.25, 1)
+			-- one flash per fist, at the moments the pose has them
+			for i, at in big and { 0, 0.07, 0.14, 0.23 } or { 0 } do
+				self.after(at, function()
+					local last = big and i == 4
+					local px, py = x + (big and not last and math.random(-12, 12) or dir * 4), y + (big and not last and math.random(-14, 10) or move == 2 and -14 or 0)
+					self.film(last and "crit" or i % 2 == 0 and "hit2" or "hit", last and 18 or move == 4 and 12 or 9, px, py, i % 2 == 0 and WHITE or warm, { dir = dir })
+					self.spray(px, py, 3, { color, WHITE }, 200, 300, 0.25, 1)
 					Sfx.play("hit", 1.2)
 				end)
 			end
 		elseif class == "kick" then
-			self.arc(x - dir * 20, y + 6, big and 44 or 34, 1.4 * dir + aim, -1.1 * dir + aim, color, big and 15 or 11, 0, 0.6)
-			self.stamp("boom", x + dir * 6, y, big and 78 or 48, color, { life = 0.2, angle = 20 * dir })
+			self.film(big and "whirl" or move == 4 and "sweep" or "heel", big and 18 or 15, x - dir * 16, y + (move == 4 and 16 or 4), color, { dir = dir })
+			self.film(big and "crit" or "hit", big and 15 or 9, x + dir * 8, y + (move == 4 and 14 or -2), warm, { dir = dir, wait = 0.03 })
+			if move == 4 or big then
+				self.film("dust", 12, x, floor, hex(0xB9A88C))
+			end
 			Sfx.play("swing", 0.9)
 		elseif class == "pounce" then
 			if style == "bite" then
-				-- jaws snapping shut
-				for i = -2, 2 do
-					self.bit(x + i * 11 - 4, y - 30, 0, 260, 0, 0.12, 9, WHITE, 0, true)
-					self.bit(x + i * 11 + 1, y + 24, 0, -260, 0, 0.12, 9, WHITE, 0, true)
-				end
-				self.impact(x, y, color, 16, 5)
+				self.film("jaws", big and 18 or 12, x, y, color, { dir = dir })
+				self.film("hit", big and 12 or 7, x, y, hex(0xE0506A), { wait = 0.08 })
 			else
-				for i = -1, 1 do
-					self.line(x + i * 13, y, 2.1 * dir, big and 70 or 50, 7, color, 0.2, "grow", 0, (i + 1) * 0.025)
-					self.line(x + i * 13, y, 2.1 * dir, big and 60 or 42, 3, WHITE, 0.17, "grow", 0, (i + 1) * 0.025, 317)
+				self.film("claws", big and 18 or 15, x, y, color, { dir = move == 2 and -dir or dir })
+				if big or move == 4 then
+					self.film("claws", big and 18 or 12, x, y, color, { dir = -dir, wait = 0.07 })
 				end
+				self.film("hit2", 7, x + dir * 6, y, warm, { wait = 0.05 })
 			end
 			Sfx.play("slash", 1.2)
 		else -- a shot arriving
 			local pale = color:Lerp(WHITE, 0.6)
 			if style == "flame" then
-				self.stamp("flame", x, y - 4, big and 74 or 52, color, { life = 0.32, vy = -50 })
-				self.stamp("flame", x + math.random(-18, 18), y + 8, 30, hex(0xF2BE2E), { life = 0.34, vy = -90, wait = 0.05 })
-				self.spray(x, y, 6, { color, hex(0xF2BE2E), hex(0xD83A3A) }, 110, -120, 0.4, 3)
+				self.film("flame", big and 18 or 12, x, floor, color)
+				self.film("flame", 7, x + (math.random() < 0.5 and -20 or 20), floor, hex(0xF2BE2E), { wait = 0.07 })
+				self.spray(x, y, 5, { color, hex(0xF2BE2E), hex(0xD83A3A) }, 110, -120, 0.4, 2)
 			elseif style == "ice" then
-				self.stamp("flake", x, y, big and 74 or 50, color, { life = 0.34, spin = 160 })
-				self.spray(x, y, 7, { color, WHITE }, 190, 500, 0.4, 2)
+				self.film("ice", big and 18 or 12, x, floor, color, { dir = dir })
+				self.spray(x, y, 5, { color, WHITE }, 190, 500, 0.4, 2)
 				Sfx.play("shatter", 1.4, 0.6)
 			elseif style == "water" then
-				self.stamp("splash", x, y + 4, big and 76 or 54, color, { life = 0.3, vy = -20 })
-				self.spray(x, y, 8, { color, pale }, 190, 640, 0.45, 2, -1.57, 1.8)
+				self.film("splash", big and 15 or 12, x, floor, color, { dir = dir })
+				self.spray(x, y, 4, { color, pale }, 190, 640, 0.45, 2, -1.57, 1.8)
 				Sfx.play("splash", 1.2, 0.7)
 			elseif style == "bolt" or style == "spark" or style == "laser" then
-				if style == "laser" then
-					self.stamp("spark", x, y, 52, color, { life = 0.18, angle = 45 })
-				else
-					self.stamp("bolt", x, y - 6, big and 74 or 50, color, { life = 0.22, angle = math.random(-25, 25) })
-				end
-				self.spray(x, y, 7, { color, WHITE }, 210, 0, 0.25, 1)
+				self.film(style == "laser" and "crit" or "zap", big and 18 or 12, x, y, color, { dir = dir })
+				self.spray(x, y, 5, { color, WHITE }, 210, 0, 0.25, 1)
 				Sfx.play("zap")
 			elseif style == "coin" or style == "star" then
-				self.stamp("spark", x, y, big and 70 or 46, color, { life = 0.24, spin = 200 })
-				self.stamp("spark", x + math.random(-24, 24), y - 20, 22, WHITE, { life = 0.2, wait = 0.08 })
-				self.spray(x, y, 7, { color, WHITE }, 170, 520, 0.4, 2)
+				self.film("glint", big and 18 or 15, x, y, color, { dir = dir })
+				self.spray(x, y, 5, { color, WHITE }, 170, 520, 0.4, 2)
 				Sfx.play("coin", 0.9, 0.6)
 			elseif style == "ball" or style == "puck" or style == "wrench" then
-				self.stamp(style == "wrench" and "gear" or "boom", x, y, big and 72 or 50, color, { life = 0.22, spin = style == "wrench" and 700 or 0, angle = math.random(-20, 20) })
-				self.spray(x, y, 5, { color, WHITE }, 190, 420, 0.3, 2)
+				self.film(big and "boom" or "hit", big and 15 or 12, x, y, color, { dir = dir })
+				self.spray(x, y, 4, { color, WHITE }, 190, 420, 0.3, 2)
 				Sfx.play("heavy", 1.4)
 			elseif style == "leaf" or style == "book" or style == "card" or style == "note" then
 				-- what was thrown scatters
@@ -533,12 +748,12 @@ function Effects.new(layer: Instance): any
 					local a = -0.5 - i * 0.55
 					self.fly(shape, { x = x, y = y, tx = x + math.cos(a) * 56, ty = y + math.sin(a) * 50, time = 0.34, color = i % 2 == 0 and pale or color, arc = 8, spin = style == "note" and 0 or 700 * dir, angle = 0, size = 0.8 })
 				end
-				self.stamp("spark", x, y, 40, color, { life = 0.16 })
+				self.film("hit2", 9, x, y, color, { dir = dir })
 			elseif style == "orb" then
-				self.stamp("rune", x, y, big and 80 or 54, color, { life = 0.32, spin = 220 * dir })
+				self.film("magic", big and 18 or 12, x, y, color, { dir = dir })
 				self.spray(x, y, 6, { color, pale }, 150, 0, 0.35, 2)
 			else
-				self.stamp("spark", x, y, big and 66 or 42, color, { life = 0.17 })
+				self.film("hit", big and 12 or 9, x, y, color, { dir = dir })
 				self.spray(x, y, 6, { color, pale }, 180, 260, 0.3, 2, aim + math.pi, 1.6)
 			end
 		end
@@ -567,13 +782,12 @@ function Effects.new(layer: Instance): any
 
 	local play: { [string]: (x: number, y: number, k: number, big: boolean, fx: number, fy: number) -> () } = {}
 	function play.slash(x, y, k, big)
+		local c = hex(0xDDEBFF)
 		for i = 1, big and 5 or 3 do
-			local a = ({ 0.7, -0.75, 0.05, 1.3, -0.3 })[i]
-			self.line(x, y, a, 120 * k, 11, hex(0xCBD7E6), 0.24, "grow", 0, (i - 1) * 0.055)
-			self.line(x, y, a, 110 * k, 5, WHITE, 0.24, "grow", 0, (i - 1) * 0.055, 317)
+			self.film(({ "cut1", "cut2", "cut3", "cut4", "cut2" })[i], 18 * k, x, y, c, { wait = (i - 1) * 0.06, dir = i == 5 and -1 or 1 })
 		end
-		self.arc(x, y, 40 * k, -2.2, 2.2, hex(0xDDEBFF), 14 * k, 0.05)
-		self.stamp("spark", x, y, 80 * k, hex(0xCBD7E6), { life = 0.24, wait = 0.14, angle = 45 })
+		self.film("whirl", 18 * k, x, y, c, { wait = big and 0.32 or 0.2 })
+		self.film("crit", 12 * k, x, y, hex(0xFFC14D), { wait = big and 0.34 or 0.2 })
 		Sfx.play("slash", 0.75)
 	end
 	function play.slam(x, y, k)
@@ -596,14 +810,13 @@ function Effects.new(layer: Instance): any
 		Sfx.play("boom", 1.7, 0.8)
 	end
 	function play.ice(x, y, k)
-		for i = -2, 2 do -- spikes out of the floor
-			local h = (62 - math.abs(i) * 14) * k
-			self.line(x + i * 15 * k, y + 28 - h / 2, 1.5708 + i * 0.13, h, 13 * k, hex(0x6CC4E8), 0.42, "grow", 0, math.abs(i) * 0.035)
-			self.line(x + i * 15 * k + 2, y + 28 - h / 2, 1.5708 + i * 0.13, h * 0.8, 5 * k, WHITE, 0.4, "grow", 0, math.abs(i) * 0.035, 317)
-		end
-		self.after(0.26, function()
-			self.stamp("flake", x, y - 14, 84 * k, hex(0x9FF0FF), { life = 0.42, spin = 90 })
-			self.spray(x, y, 10 * k, { hex(0x9FF0FF), WHITE }, 190, 520, 0.5, 2)
+		local c = hex(0x7FD8F4)
+		self.film("ice", 22 * k, x, y + 30, c, { life = 0.5 })
+		self.film("ice", 12 * k, x - 34 * k, y + 32, c, { wait = 0.06, life = 0.44, dir = -1 })
+		self.film("ice", 12 * k, x + 36 * k, y + 32, c, { wait = 0.1, life = 0.44 })
+		self.after(0.32, function()
+			self.film("glint", 15 * k, x, y - 14, hex(0x9FF0FF))
+			self.spray(x, y, 8 * k, { hex(0x9FF0FF), WHITE }, 190, 520, 0.5, 2)
 		end)
 		Sfx.play("shatter", 1.1)
 	end
@@ -630,19 +843,19 @@ function Effects.new(layer: Instance): any
 	function play.arcane(x, y, k)
 		local c = hex(0xB36BF2)
 		self.ring(x, y, 100 * k, c, 0.26, true)
-		self.stamp("rune", x, y, 104 * k, hex(0xC79BFF), { life = 0.5, spin = 260 })
+		self.stamp("rune", x, y, 100 * k, hex(0xC79BFF), { life = 0.42, spin = 360 })
 		self.after(0.2, function()
-			self.stamp("boom", x, y, 70 * k, c, { life = 0.22 })
-			self.spray(x, y, 14 * k, { c, hex(0x7F8CFF), WHITE }, 210 * k, 0, 0.45, 2)
+			self.film("magic", 27 * k, x, y, c)
+			self.spray(x, y, 10 * k, { c, hex(0x7F8CFF), WHITE }, 210 * k, 0, 0.45, 2)
 		end)
 		Sfx.play("magic", 0.7)
 	end
 	function play.star(x, y, k)
 		self.spray(x, y, 12 * k, { hex(0xFFE27A), WHITE }, 220 * k, 260, 0.5, 2)
-		self.stamp("spark", x, y, 96 * k, hex(0xFFE27A), { life = 0.36, spin = 120 })
-		for i = 1, 4 do -- twinkles around it
-			local a = i * 1.57 + 0.6
-			self.stamp("spark", x + math.cos(a) * 44 * k, y + math.sin(a) * 36 * k, 30, i % 2 == 0 and WHITE or hex(0xFFE27A), { life = 0.24, wait = 0.06 + i * 0.05 })
+		self.film("glint", 18 * k, x, y, hex(0xFFE27A))
+		for i = 1, 2 do -- twinkles around it
+			local a = i * 3.14 + 0.6
+			self.film("glint", 9, x + math.cos(a) * 44 * k, y + math.sin(a) * 36 * k, WHITE, { wait = 0.06 + i * 0.06 })
 		end
 		Sfx.play("claim", 1.2, 0.5)
 	end
@@ -652,7 +865,7 @@ function Effects.new(layer: Instance): any
 			local a, d = i / 14 * math.pi * 2, 64 * k
 			self.bit(x + math.cos(a) * d, y + math.sin(a) * d * 0.8, -math.cos(a) * d / 0.34 - math.sin(a) * 60, -math.sin(a) * d * 0.8 / 0.34 + math.cos(a) * 60, 0, 0.34, math.random(2, 3) * 3, c[i % 2 + 1], 0, true)
 		end
-		self.stamp("eye", x, y - 6, 78 * k, c[1], { life = 0.6, vy = -14 })
+		self.stamp("eye", x, y - 40 * k, 40 * k, c[1], { life = 0.6, vy = -14 })
 		self.after(0.3, function()
 			self.line(x, y, 0.5, 90 * k, 8, c[1], 0.18, "grow")
 			self.line(x, y, -0.5, 90 * k, 8, c[1], 0.18, "grow")
@@ -678,7 +891,7 @@ function Effects.new(layer: Instance): any
 			local a = i / 12 * math.pi * 2
 			self.bit(x + math.cos(a) * 40 * k, y + math.sin(a) * 40 * k, -math.sin(a) * 150, math.cos(a) * 150, 0, 0.4, 6, c[i % 2 + 1], 0, true)
 		end
-		self.line(x, y, 1.5708, 120 * k, 12, c[2], 0.3, "grow")
+		self.film("aura", 12 * k, x, y + 28, c[2])
 		Sfx.play("magic", 0.5)
 	end
 	function play.coin(x, y, k)
@@ -690,7 +903,7 @@ function Effects.new(layer: Instance): any
 	end
 	function play.heal(x, y, k)
 		local c = hex(0x74DB74)
-		self.line(x, y - 10, 1.5708, 110 * k, 46 * k, c:Lerp(Theme.ink, 0.35), 0.45, "thin", 0, 0, 6)
+		self.film("aura", 12 * k, x, y + 28, c)
 		for i = 1, amount(4 * k) do
 			self.fly("plus", { x = x + math.random(-26, 26), y = y + 22, tx = x + math.random(-26, 26), ty = y - 56 * k, time = 0.55 + math.random() * 0.2, color = i % 2 == 0 and c or hex(0xD6FFD6), wait = i * 0.05, angle = 0, size = 0.8 + math.random() * 0.5 })
 		end
@@ -750,7 +963,7 @@ function Effects.new(layer: Instance): any
 	end
 	function play.buff(x, y, k)
 		local c = hex(0xF2BE2E)
-		self.line(x, y - 6, 1.5708, 100 * k, 40 * k, c:Lerp(Theme.ink, 0.45), 0.4, "thin", 0, 0, 6)
+		self.film("aura", 12 * k, x, y + 28, c)
 		for i = 1, amount(4 * k) do
 			self.fly("up", { x = x + (i % 2 == 0 and 1 or -1) * math.random(12, 28), y = y + 26, tx = x + (i % 2 == 0 and 1 or -1) * math.random(12, 28), ty = y - 44 * k, time = 0.42, wait = i * 0.06, color = i % 2 == 0 and c or hex(0xFFF0A0), angle = 0 })
 		end
@@ -788,6 +1001,32 @@ function Effects.new(layer: Instance): any
 			if q.t <= 0 then
 				table.remove(queue, i)
 				q.fn()
+			end
+		end
+		built = 0
+		for _, pool in films do
+			for _, a in pool do
+				if a.on then
+					stepFilm(a, dt)
+				end
+			end
+		end
+		if boxes > MAX_BOXES then
+			-- too many drawings kept: let go of the one that has been idle longest, one per step
+			local from: any, at = nil, 0
+			for _, pool in films do
+				for i, a in pool do
+					if not a.on and (not from or a.used < from[at].used) then
+						from, at = pool, i
+					end
+				end
+			end
+			if from then
+				local a = table.remove(from, at)
+				for _, frame in a.frames do
+					boxes -= #frame.parts
+				end
+				a.f:Destroy()
 			end
 		end
 		for _, b in bits do
@@ -869,15 +1108,14 @@ function Effects.new(layer: Instance): any
 						continue
 					end
 					-- pops past its size, settles, melts away
-					local grow = if k < 0.16 then 0.45 + k / 0.16 * 0.75 elseif k < 0.3 then 1.2 - (k - 0.16) / 0.14 * 0.2 elseif k > 0.72 then 1 - (k - 0.72) / 0.28 * 0.9 else 1
-					local size = math.max(math.floor(s.size * grow / 4 + 0.5) * 4, 4) -- in steps: resizing is not free
+					local size = s.size
 					if size ~= s.shown then
 						s.shown = size
 						s.f.Size = UDim2.fromOffset(size, size)
 					end
 					s.f.Position = UDim2.fromOffset(s.x + s.vx * s.age, s.y + s.vy * s.age)
-					s.f.Rotation = s.angle + s.spin * s.age
-					s.f.Visible = true
+					s.f.Rotation = math.floor((s.spin * s.age) / 90 + 0.5) * 90
+					s.f.Visible = k < 0.75 or math.floor(s.age * 24) % 2 == 0 -- flickers out
 				end
 			end
 		end
@@ -903,10 +1141,12 @@ function Effects.new(layer: Instance): any
 						y += math.sin(k * 9 + (p.phase or 0) * 2) * p.wave * math.sin(k * math.pi)
 					end
 					o.f.Position = UDim2.fromOffset(x, y)
-					o.f.Rotation = o.angle + (p.spin or 0) * o.age
-					if p.pulse then
-						local s = o.base * (p.size or 1) * (1 + 0.18 * math.sin(o.age * 50))
-						o.f.Size = UDim2.fromOffset(s, s)
+					o.f.Rotation = p.spin and p.spin ~= 0 and math.floor((p.spin * o.age) / 90 + 0.5) * 90 or o.angle
+					if o.frames and #o.frames > 1 then
+						local now = math.floor(o.age * 18) % #o.frames + 1
+						if now ~= o.now then
+							o.frames[o.now].Visible, o.frames[now].Visible, o.now = false, true, now
+						end
 					end
 					if p.trail and p.color then
 						o.tick += dt

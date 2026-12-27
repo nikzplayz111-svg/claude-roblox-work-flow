@@ -14,7 +14,8 @@ local Screen = { title = "INFINITY DUNGEON", song = "menu" }
 local RULES = {
 	{ "door", 0x8E99B0, "Every floor is one level deeper than the last, and there is no end." },
 	{ "skull", 0xE0506A, "An elite waits on every floor ending in 5 and a boss on every tenth floor." },
-	{ "star", 0xF2BE2E, "Choose a blessing every 5 floors. They stack, and you can take the same one again." },
+	{ "star", 0xF2BE2E, "Every 3 floors a spin gives your team one random blessing. They stack until you fall." },
+	{ "coin", 0xF2BE2E, "Each floor adds 2% more coins and drops, up to 200%. Loot gets rarer too, and deep bosses drop the best gear." },
 	{ "chest", 0xC9603A, "You always keep everything from the floors you cleared, even when you fall." },
 }
 
@@ -46,7 +47,7 @@ function Screen.build(ctx: any)
 	Scene.build(art, lw - 6, H - 26, Endless.theme(math.max(best, 1)), 0.62)
 	UI.text(art, "BEST FLOOR", { 0, H * 0.12, 0, 18 }, { font = "title", size = 13, align = "c", stroke = 3, z = 10 })
 	UI.text(art, tostring(best), { 0, H * 0.12 + 26, 0, 60 }, { font = "title", size = 44, align = "c", color = Theme.gold, stroke = 4, z = 10 })
-	UI.text(art, best > 0 and "Next record pays more loot and gems" or "How deep can your team go?", { 0, H * 0.12 + 94, 0, 20 }, { size = 17, font = "bold", align = "c", stroke = 2, z = 10 })
+	UI.text(art, best > 0 and "Loot +" .. math.floor(Endless.bonus(best) * 100 + 0.5) .. "% on that floor. Go deeper for more." or "How deep can your team go?", { 0, H * 0.12 + 94, 0, 20 }, { size = 17, font = "bold", align = "c", stroke = 2, z = 10 })
 	local empty = true
 	for _, uid in State.p.teams[State.p.team].slots do
 		empty = empty and State.p.chars[uid] == nil

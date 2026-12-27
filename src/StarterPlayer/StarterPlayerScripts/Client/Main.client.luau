@@ -62,6 +62,7 @@ App.start()
 require(script.Parent.Duels).start()
 require(script.Parent.Social).start()
 require(script.Parent.Guide).start()
+task.delay(2, require(script.Parent.Effects).prepare) -- battle pictures, ready before the first fight
 UI.tween(splash, 0.25, { BackgroundTransparency = 1 })
 splash:Destroy()
 if State.memoryOnly then

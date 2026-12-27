@@ -378,7 +378,48 @@ function Tests.run()
 		for _, n in okI and start.gifts or {} do
 			gifts += n
 		end
-		check("a checkpoint start brings its blessings", okI and gifts == 2 and start.room.index == 11, okI and gifts or start)
+		check("a checkpoint start brings its blessings", okI and gifts == 3 and start.room.index == 11, okI and gifts or start)
+		do
+			local Endless = require(RS.DungeonData.Endless)
+			local LootService = require(Services.LootService)
+			local Tier = require(RS.Shared.Rarity)
+			local none = { loot = 0, coins = 0, xp = 0 }
+			local function haul(floor: number): (number, number, boolean)
+				local d, diff = Endless.floor(floor)
+				local money, drops, fine = 0, 0, true
+				for _ = 1, 200 do
+					local l = LootService.room(d, diff, "boss", none)
+					money += l.coins
+					for _, item in l.items do
+						if not item.id:find("%.") then
+							continue -- a relic
+						end
+						drops += 1
+						fine = fine and Tier.index(item.r) >= Tier.index(Endless.bossGear(floor))
+					end
+				end
+				return money, drops, fine
+			end
+			local c1, d1, f1 = haul(10)
+			local c2, d2, f2 = haul(50)
+			local c3, d3, f3 = haul(100)
+			check("deeper floors pay more", c1 < c2 and c2 < c3 and d1 < d2 and d2 < d3, table.concat({ c1, c2, c3, d1, d2, d3 }, " "))
+			check("deep bosses drop good gear", f1 and f2 and f3)
+			local s, sp = Bot.new(913)
+			local hero = Economy.addCharacter(s, id, "Normal")
+			sp.chars[hero].lv, sp.chars[hero].ev = 60, 2
+			call(s, "team.set", { preset = 1, slot = 1, uid = hero })
+			local _, first = call(s, "run.infinity", { from = 1 })
+			local room, seen = first.room, {}
+			for _ = 1, 6 do
+				table.insert(seen, room.boons and #room.boons or 0)
+				Dungeon._runs[s].minTime = -1
+				local _, n = call(s, "run.next", {})
+				room = n.room
+			end
+			check("a spin gives one blessing every third floor", table.concat(seen) == "001001", table.concat(seen))
+			Data._profiles[s], Data._marks[s] = nil, nil
+		end
 		check("nothing else starts meanwhile", not call(g, "run.start", { dungeon = "forest", difficulty = "Normal" }))
 		call(g, "run.leave", {})
 		check("the best floor never falls", gp.infinity.best >= 12)

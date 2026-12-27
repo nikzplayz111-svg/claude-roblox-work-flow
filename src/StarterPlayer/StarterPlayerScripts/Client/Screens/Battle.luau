@@ -96,6 +96,8 @@ function Battle.build(ctx: any, params: any)
 		return yTop + y / 6 * (yBottom - yTop)
 	end
 	local unitSize = raid and (H >= 470 and 60 or 48) or H >= 470 and 72 or 60
+	fx.px = math.floor(unitSize / 24 + 0.5) -- effects use pixels as big as the fighters'
+	Effects.prepare()
 
 	-- top strip -----------------------------------------------------------------
 	local speed = raid and Raids.SPEED or State.p.settings.speed or 1
@@ -103,7 +105,7 @@ function Battle.build(ctx: any, params: any)
 	local left = UI.topLeft + 10
 	UI.text(hud, duel and "VS " .. duel.foe:upper() or infinity and "INFINITY DUNGEON" or raid and raid.name:upper() or dungeon.name:upper(), { left, 8, 260, 16 }, { font = "title", size = 10, color = Theme.gold, stroke = 2 })
 	UI.text(hud, duel and (duel.house and "House team" or "Player") or infinity and "" or raid and "Raid" or run.difficulty, { left, 26, 100, 16 }, { size = 15, font = "bold", color = hex(difficulty.color), stroke = 1.5 })
-	local floorText = infinity and UI.text(hud, "", { left, 26, 300, 18 }, { size = 17, font = "bold", stroke = 1.5 }) or nil
+	local floorText = infinity and UI.text(hud, "", { left, 26, 420, 18 }, { size = 17, font = "bold", stroke = 1.5 }) or nil
 	local pips = {}
 	for i, kind in run.rooms do
 		local pip = UI.panel(hud, { left + 84 + (i - 1) * 27, 25, 24, 22 }, { color = Theme.panel, notch = 2, flat = true })
@@ -146,7 +148,7 @@ function Battle.build(ctx: any, params: any)
 	local units: { [number]: any } = {}
 	local cards: { [string]: any } = {}
 	local boss: any = nil
-	local anim = 0 -- like clock, but never reset and running during cut-ins
+	local anim = 0 -- like clock, but never reset and running between rooms
 	local ARM = SpriteArt.ARM / SpriteArt.SIZE
 
 	local function addUnit(v: any)
@@ -189,6 +191,9 @@ function Battle.build(ctx: any, params: any)
 		f.Destroying:Connect(function()
 			for _, b in u.badges or {} do
 				b:Destroy()
+			end
+			if u.card then
+				u.card:Destroy()
 			end
 			u.white:Destroy()
 			if u.armWhite then
@@ -370,88 +375,81 @@ function Battle.build(ctx: any, params: any)
 		end
 	end
 
-	-- cut-ins: everything stops and the hero fills the screen ------------------------------
-	local cine = UI.frame(stage, { 0, 0, 0, 0 }, nil, { ZIndex = 15, Visible = false })
-	local barTop = UI.frame(cine, { 0, 0, W, 10 }, Theme.ink, { ZIndex = 3 })
-	local barLow = UI.frame(cine, { 0, 0, W, 10 }, Theme.ink, { ZIndex = 3 })
-	local bandH = math.min(H * 0.42, 190)
-	local band = UI.frame(cine, { 0, 0, W + 240, bandH }, Theme.gold, { Rotation = -4, AnchorPoint = Vector2.new(0.5, 0.5) })
-	local bandDark = UI.frame(band, { 0, 0, 0, 0 }, Theme.ink)
-	bandDark.Size, bandDark.Position = UDim2.new(1, 0, 1, -12), UDim2.fromOffset(0, 6)
+	-- ultimates: a card with the hero slides in behind the fighters. The fight never waits for it.
+	local cineW, cineH = math.floor(W * 0.46), math.floor(math.clamp(H * 0.14, 50, 84))
+	local cine = UI.frame(world, { 0, 0, cineW, cineH }, Theme.gold, { ZIndex = 4, Visible = false })
+	local cineDark = UI.frame(cine, { 0, 4, 0, cineH - 8 }, Theme.ink, { ClipsDescendants = true })
 	local streaks = {}
-	for i = 1, 14 do
-		streaks[i] = { f = UI.frame(bandDark, { 0, 0, 1, 1 }, Theme.gold, { BackgroundTransparency = 0.45 }), x = math.random(), y = (i - 0.5) / 14, w = math.random(60, 220), v = math.random(9, 20) / 10 }
+	for i = 1, 6 do
+		streaks[i] = { f = UI.frame(cineDark, { 0, 0, math.random(50, 130), 3 }, Theme.gold, { BackgroundTransparency = 0.45 }), x = math.random(), y = (i - 0.5) / 6, v = math.random(9, 20) / 10 }
 	end
-	local cutName = UI.text(cine, "", { 0, 0, 10, 40 }, { font = "title", size = 22, stroke = 3, z = 6 })
-	local cutWho = UI.text(cine, "", { 0, 0, 10, 20 }, { size = 18, font = "bold", stroke = 2, z = 6 })
+	local cutName = UI.text(cine, "", { 0, 0, 10, 20 }, { font = "title", size = 14, stroke = 2, z = 6 })
+	local cutWho = UI.text(cine, "", { 0, 0, 10, 18 }, { size = 15, font = "bold", stroke = 1.5, z = 6 })
 	local cut: any = nil
-	local cutSeen, cutRest = {}, 0
+	local function closeCut()
+		if cut then
+			cut.hero.Parent = nil
+			cut = nil
+		end
+		cine.Visible = false
+	end
 	local function cutIn(u: any, title: string, sub: string, color: Color3, mood: string)
-		if cut or clock < cutRest then
+		if cut and cut.t < 0.4 then
 			return
 		end
-		local time = (cutSeen[u] and 0.55 or 0.95) / (1 + (speed - 1) * 0.4)
-		cutSeen[u] = true
-		local old = cine:FindFirstChild("Hero")
-		if old then
-			old:Destroy()
-		end
-		local size = math.floor(math.clamp(H * 0.62, 168, 312) / 24) * 24
-		local hero = Sprite.label(cine, { Name = "Hero", Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 5 })
-		Sprite.character(hero, u.view.look, u.view.v, u.view.ev, nil, u.dir < 0)
-		if u.faces then
-			local face = Faces.attach(hero, u.view.look, u.view.v, u.view.ev, u.dir < 0, 4)
-			if face then
-				face.set(mood)
+		closeCut()
+		local dir = u.dir
+		local size = H >= 470 and 96 or 72
+		if not u.card then
+			-- drawn once per fighter, so a later ultimate costs nothing
+			u.card = Sprite.label(cine, { Name = "Hero", Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 1), ZIndex = 5 })
+			Sprite.character(u.card, u.view.look, u.view.v, u.view.ev, nil, dir < 0)
+			if u.faces then
+				u.cardFace = Faces.attach(u.card, u.view.look, u.view.v, u.view.ev, dir < 0, 4)
 			end
 		end
-		band.BackgroundColor3 = color
-		bandDark.BackgroundColor3 = color:Lerp(Theme.ink, 0.7)
+		if u.cardFace then
+			u.cardFace.set(mood)
+		end
+		u.card.Parent = cine
+		local edge = size * 0.5 + 8
+		u.card.Position = UDim2.fromOffset(dir > 0 and edge or cineW - edge, cineH - 4)
+		cine.BackgroundColor3 = color
+		cineDark.BackgroundColor3 = color:Lerp(Theme.ink, 0.7)
 		for _, s in streaks do
 			s.f.BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.3)
 		end
-		cutName.Text, cutName.TextColor3, cutWho.Text = title:upper(), Theme.text, sub
-		cutName.TextSize = math.clamp(W * 0.5 / math.max(#title, 1), 11, 24)
-		local align = u.dir > 0 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right
+		local room = cineW - size - 30
+		local align = dir > 0 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right
+		local x = dir > 0 and size + 18 or 12
+		cutName.Text, cutWho.Text = title:upper(), sub
+		cutName.TextSize = math.floor(math.clamp(room / math.max(#title, 1), 8, 16))
 		cutName.TextXAlignment, cutWho.TextXAlignment = align, align
-		cutName.Size, cutWho.Size = UDim2.fromOffset(W * 0.56, 40), UDim2.fromOffset(W * 0.56, 22)
-		cine.Visible = true
-		cut = { t = 0, time = time, dir = u.dir, hero = hero, size = size, u = u }
-		act(u, Moves.charge)
+		cutName.Size, cutWho.Size = UDim2.fromOffset(room, 20), UDim2.fromOffset(room, 18)
+		cutName.Position, cutWho.Position = UDim2.fromOffset(x, cineH / 2 - 21), UDim2.fromOffset(x, cineH / 2 + 1)
+		cut = { t = 0, time = 1.2 / (1 + (speed - 1) * 0.3), dir = dir, hero = u.card }
 		Sfx.play("ult")
-		Sfx.play("swing", 0.6)
 	end
 	local function stepCut(real: number)
 		cut.t += real
 		local t, time, dir = cut.t, cut.time, cut.dir
-		local enter = 1 - (1 - math.clamp(t / 0.13, 0, 1)) ^ 3
-		local leave = math.clamp((t - time + 0.12) / 0.12, 0, 1) ^ 2
+		if t >= time then
+			closeCut()
+			return
+		end
+		local enter = 1 - (1 - math.clamp(t / 0.14, 0, 1)) ^ 3
+		local leave = math.clamp((t - time + 0.14) / 0.14, 0, 1) ^ 2
 		if not UI.motion then
 			enter, leave = 1, 0
 		end
-		local edge = H * 0.1 * enter * (1 - leave)
-		barTop.Size, barLow.Size = UDim2.fromOffset(W, edge), UDim2.fromOffset(W, edge + 1)
-		barLow.Position = UDim2.fromOffset(0, H - edge)
-		local slide = (enter - 1 + leave * 1.2) * W * dir
-		band.Position = UDim2.fromOffset(W / 2 + slide * 1.1, H * 0.47)
-		local drift = (t / time - 0.5) * 34 * dir
-		cut.hero.Position = UDim2.fromOffset((dir > 0 and W * 0.22 or W * 0.78) + slide * 1.4 + drift, H * 0.47)
-		local x = dir > 0 and W * 0.39 or W * 0.05
-		cutName.Position = UDim2.fromOffset(x + slide * 0.8 - drift, H * 0.47 - 34)
-		cutWho.Position = UDim2.fromOffset(x + slide * 0.7 - drift * 1.3, H * 0.47 + 10)
+		local out = (1 - enter + leave) * (cineW + 20)
+		cine.Position = UDim2.fromOffset(math.floor(dir > 0 and -out or W - cineW + out), scene.floorY - cineH - 4)
+		cine.Visible = true
 		if UI.motion then
 			for _, s in streaks do
-				s.x = (s.x - real * s.v * dir) % 1.3
-				s.f.Position = UDim2.new(s.x - 0.15, 0, s.y, 0)
-				s.f.Size = UDim2.fromOffset(s.w, 4)
+				s.x = (s.x + real * s.v * dir) % 1.3
+				s.f.Position = UDim2.new(s.x - 0.25, 0, s.y, 0)
 			end
-		end
-		if t >= time then
-			cine.Visible = false
-			cut.u.act = nil
-			cut = nil
-			cutRest = clock + 1.6
-			fx.flash(Color3.new(1, 1, 1), 0.4)
 		end
 	end
 
@@ -629,8 +627,18 @@ function Battle.build(ctx: any, params: any)
 				end
 				i += 1
 			end
-			u.combo = u.combo % 2 + 1
-			e.class, e.move = Moves.classOf(style, melee, u.held), strong and 3 or u.combo
+			e.class = Moves.classOf(style, melee, u.held)
+			local versions = Moves.list[e.class]
+			u.combo = u.combo % (#versions - 1) + 1
+			e.move = strong and 3 or u.combo == 3 and 4 or u.combo
+			if melee then
+				-- kicks up dust when it sets off
+				cue(e[1] - 0.07, function()
+					if not u.dead then
+						fx.film("dust", strong and 12 or 9, u.x + u.px, u.y + u.py + 2, hex(0xB9AE9C), { z = 9 })
+					end
+				end)
+			end
 			local flight = melee and 0 or Effects.flight(style)
 			table.insert(u.queue, { keys = Moves.list[e.class][e.move], t0 = e[1] - flight, target = t })
 			if not melee then
@@ -755,8 +763,7 @@ function Battle.build(ctx: any, params: any)
 				Sfx.play(crit and "crit" or "hit")
 				if crit then
 					fx.shake = math.max(fx.shake, 5)
-					fx.impact(x, y, Theme.gold, 26, 8)
-					fx.stamp("boom", x, y, 70, Theme.gold, { life = 0.2, angle = math.random(-25, 25) })
+					fx.film("crit", 18, x, y, Theme.gold, { dir = away })
 					hitStop(0.055)
 				else
 					fx.spray(x, y, 4, { magic and hex(0x9FC4FF) or hex(0xFFE0B0), Color3.new(1, 1, 1) }, 170, 420, 0.3, 2, away > 0 and -0.4 or math.pi + 0.4, 1.4)
@@ -908,11 +915,10 @@ function Battle.build(ctx: any, params: any)
 		fx.text(x, y - u.size * 0.6, name, ult and Theme.gold or u.view.side == 1 and hex(0x9FF0FF) or hex(0xFFB38A), ult and 14 or 10)
 		if ult then
 			dim.BackgroundTransparency = 0.4
-			fx.ring(x, y, 130, Rarity.get(u.view.rarity).color, 0.45)
-			fx.stamp("swirl", x, y, 150, Rarity.get(u.view.rarity).color, { life = 0.45, spin = 420, z = 8 })
+			fx.film("circle", 27, u.x + u.px, u.y + u.py, Rarity.get(u.view.rarity).color, { life = 0.65 })
+			fx.film("aura", 15, u.x + u.px, u.y + u.py, Rarity.get(u.view.rarity).color, { life = 0.6 })
 			fx.flash(Rarity.get(u.view.rarity).color, 0.25)
 			fx.shake = math.max(fx.shake, 9)
-			hitStop(0.1)
 		else
 			Sfx.play("magic")
 		end
@@ -945,7 +951,7 @@ function Battle.build(ctx: any, params: any)
 	function handlers.phase(e)
 		local u = units[e[3]]
 		if u then
-			cutRest = 0
+			closeCut()
 			cutIn(u, e[4], u.view.name .. " is furious", Theme.bad, "rage")
 			say(e[4]:upper(), Theme.gold, 1.6)
 			fx.shake = 11
@@ -1154,8 +1160,6 @@ function Battle.build(ctx: any, params: any)
 		end
 		if cut then
 			stepCut(real)
-			dt = 0
-			anim += real
 		end
 		if shot then
 			stepShot(real)
@@ -1166,7 +1170,7 @@ function Battle.build(ctx: any, params: any)
 			pathClock = clock
 		end
 		anim += dt
-		if playing and not cut and not shot then
+		if playing and not shot then
 			while peekEvent <= #events and events[peekEvent][1] <= clock + LEAD do
 				local ok, err = pcall(foresee, events[peekEvent], peekEvent)
 				if not ok then
@@ -1183,7 +1187,7 @@ function Battle.build(ctx: any, params: any)
 			end
 		end
 		if playing then
-			while nextEvent <= #events and events[nextEvent][1] <= clock and not cut and not shot do
+			while nextEvent <= #events and events[nextEvent][1] <= clock and not shot do
 				local e = events[nextEvent]
 				nextEvent += 1
 				local ok, err = pcall(handlers[e[2]], e)
@@ -1270,10 +1274,75 @@ function Battle.build(ctx: any, params: any)
 		return rows
 	end
 
+	--[[ The infinity dungeon spins for its blessing: a light runs around all of them, slows
+		down and stops on the one the server drew. A tap ends the spin, another one goes on. ]]
+	local function spin(room: any): string
+		local w, h = math.min(W - 30, 620), math.min(H - 20, 340)
+		local box = UI.panel(popup, { "c", "c", w, h }, { soft = true, edge = Theme.gold })
+		UI.text(box, room.kind == "treasure" and "TREASURE!" or "FLOOR CLEARED", { 0, 14, 0, 16 }, { font = "title", size = 14, align = "c", color = Theme.gold })
+		lootRow(UI.frame(box, { 20, 38, -20, 116 }), 0, room.loot)
+		local all = Dungeons.boons
+		local per = math.ceil(#all / 2)
+		local cw = math.min(math.floor((w - 40) / per), 72)
+		local x0, y0 = math.floor((w - cw * per) / 2), h - 162
+		local cells, goal = {}, 1
+		for i, b in all do
+			-- along the top, then back along the bottom, so neighbours touch
+			local col, row = i <= per and i - 1 or 2 * per - i, i <= per and 0 or 1
+			cells[i] = { x = x0 + col * cw, y = y0 + row * 52 }
+			UI.icon(UI.panel(box, { cells[i].x + 3, cells[i].y + 3, cw - 6, 46 }, { color = Theme.slot, notch = 2, flat = true }), b.icon, b.color, { "c", "c", 32, 32 })
+			if b.id == room.boons[1] then
+				goal = i
+			end
+		end
+		local light = UI.frame(box, { 0, 0, cw - 4, 48 }, nil, { ZIndex = 8 })
+		UI.new("UIStroke", light, { Color = Theme.gold, Thickness = 4, LineJoinMode = Enum.LineJoinMode.Miter })
+		local title = UI.text(box, "BLESSING SPIN", { 0, h - 54, 0, 16 }, { font = "title", size = 12, align = "c", color = Theme.gold })
+		local info = UI.text(box, "", { 16, h - 36, -16, 32 }, { size = 15, align = "c", valign = "t", wrap = true })
+		local taps = 0
+		UI.hit(box, function()
+			taps += 1
+		end).Name = "Spin"
+		local function lightAt(i: number)
+			light.Position = UDim2.fromOffset(cells[i].x + 2, cells[i].y + 2)
+		end
+		local hops = #all * 2 + goal - 1
+		local t0, shown = os.clock(), -1
+		while ctx.alive() and UI.motion and taps == 0 do
+			local k = math.min((os.clock() - t0) / 2.4, 1)
+			local hop = math.floor(hops * (1 - (1 - k) ^ 2.6) + 0.02)
+			if hop ~= shown then
+				shown = hop
+				lightAt(hop % #all + 1)
+				Sfx.play("combo", 0.8 + 0.6 * k, 0.5)
+			end
+			if k >= 1 then
+				break
+			end
+			task.wait()
+		end
+		local boon = all[goal]
+		lightAt(goal)
+		if ctx.alive() then
+			title.Text = boon.name:upper()
+			info.Text = boon.text or Describe.hooks(Ability.parseHooks(boon.hooks))
+			Sfx.play("claim")
+			UI.burst(box, cells[goal].x + cw / 2, cells[goal].y + 26, Theme.gold, 14)
+			local seen, before = os.clock(), taps
+			while ctx.alive() and taps == before and os.clock() - seen < 2.6 do
+				task.wait()
+			end
+		end
+		box:Destroy()
+		return boon.id
+	end
+
 	-- Yields until a choice is made; returns the blessing id.
 	local function choose(room: any): string?
 		if not room.boons then
 			return nil
+		elseif infinity then
+			return spin(room)
 		end
 		local picked: string? = nil
 		local w, h = math.min(W - 30, 620), math.min(H - 20, 330)
@@ -1325,7 +1394,7 @@ function Battle.build(ctx: any, params: any)
 	local function playRoom(room: any)
 		here.Position = UDim2.fromOffset(left + 84 + (room.index - 1) * 27, 50)
 		if floorText then
-			floorText.Text = "Floor " .. room.index .. "   Best " .. math.max(run.best or 0, State.p.infinity.best)
+			floorText.Text = "Floor " .. room.index .. "   Best " .. math.max(run.best or 0, State.p.infinity.best) .. "   Loot +" .. math.floor(Endless.bonus(room.index) * 100 + 0.5) .. "%"
 		elseif room.index > 1 and pips[room.index - 1] then
 			UI.frame(pips[room.index - 1], { 0, 0, 0, 0 }, Theme.ink, { BackgroundTransparency = 0.5, ZIndex = 5 })
 		end
@@ -1336,7 +1405,8 @@ function Battle.build(ctx: any, params: any)
 			u.f:Destroy()
 		end
 		travel(room.place)
-		cues, cutRest, combo.till = {}, 0, 0
+		closeCut()
+		cues, combo.till = {}, 0
 		units, boss = {}, nil
 		bossBox.Visible, banner.Visible = false, false
 		clock, pathClock, march = 0, 0, false

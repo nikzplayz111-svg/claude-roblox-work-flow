@@ -14,7 +14,7 @@ local Screen = { title = "OPTIONS", song = "menu" }
 local GUIDE = {
 	{ "chest", 0xC9603A, "Open cases to meet heroes. Odds are listed beside every case, and an Epic or better is guaranteed within 30 openings." },
 	{ "banner", 0xE0803A, "Put up to five on a team. Tanks and fighters in front, healers and casters behind. Matching families and roles add bonuses." },
-	{ "door", 0x8E99B0, "Heroes fight on their own. After each room you choose a blessing. Beat the boss to open the next dungeon and new cases." },
+	{ "door", 0x8E99B0, "Heroes fight on their own. After each room you choose a blessing. Infinity spins for one every 3 floors. Beat the boss to open the next dungeon and new cases." },
 	{ "plate", 0xB4BDCC, "Each hero wears four items: a weapon, two different pieces of gear, and a charm. A green EQUIPPED ribbon marks what is in use." },
 	{ "anvil", 0x8E99B0, "Forge your own items on the Craft screen. The better you work the metal, the stronger the item." },
 	{ "trophy", 0xF2BE2E, "Fight other teams in the Arena. The game pays the prize, so you never lose your own things." },
