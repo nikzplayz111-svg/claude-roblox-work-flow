@@ -19,7 +19,7 @@ local WeekBoss = require(RS.DungeonData.WeekBoss)
 local Synergy = require(RS.Shared.Synergy)
 local Quests = require(RS.QuestData.Quests)
 
-local Home = { title = "PIXEL DUNGEON COLLECTOR", song = "menu" }
+local Home = { title = "PIXEL RAID", song = "menu" }
 
 local NAV = {
 	{ "Characters", "HEROES", "team", 0x4FA4F7 }, { "Team", "TEAM", "banner", 0xE0803A }, { "Book", "BOOK", "book", 0xB36BF2 }, { "Bag", "BAG", "bag", 0xC98F55 },

@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 27 December 2026. The last saved place version is 69. It has **not been published**.
+As of 27 December 2026. The last saved place version is 70. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -20,6 +20,8 @@ As of 27 December 2026. The last saved place version is 69. It has **not been pu
     hand-like frames, because the old ones looked generic.
 14. Low effects button, cleaner fights, bulk selling, hero pairs, boss of the week, prestige, collection bonuses, guilds, bases.
 15. A camera that zooms in and follows the fight.
+16. The name on every screen is Pixel Raid. Earlier names were Everything Pixel and Pixel Dungeon Collector. `Config.STORE_NAME` keeps
+    its old value on purpose, because saves depend on it.
 
 ## Ideas that were offered but not approved
 

@@ -1,4 +1,4 @@
-# Everything Pixel: notes for Claude
+# Pixel Raid: notes for Claude
 
 A Roblox game, a pixel-art dungeon collector: open cases, collect heroes, build a team of five, watch
 automatic battles, get loot, grow stronger. It was built in Roblox Studio by Claude for the owner of this
@@ -12,7 +12,7 @@ repository. This file is loaded at the start of every session. Read the others w
 
 ## The most important thing
 
-**The real game lives in Roblox** (the place "Everything Pixel", a Team Create place on the owner's account).
+**The real game lives in Roblox** (the place "Pixel Raid", a Team Create place on the owner's account).
 `src/` is an exact copy of its scripts, made after each update. So:
 
 1. Change scripts **in Studio** through the Roblox Studio tools, not in `src/`.
@@ -23,9 +23,9 @@ sure it matches Studio: other people or sessions may have worked on the place si
 
 ## Starting on a new computer
 
-1. Call `list_roblox_studios`. If none is listed, ask the owner to open Everything Pixel in Studio and to turn
+1. Call `list_roblox_studios`. If none is listed, ask the owner to open Pixel Raid in Studio and to turn
    on the MCP server in the Assistant settings. The `studio_id` is different every time; look it up.
-2. Several places may be open. Work only in "Everything Pixel". Never touch the owner's other games.
+2. Several places may be open. Work only in "Pixel Raid". Never touch the owner's other games.
 3. Call `get_studio_state`. If a playtest is running that you did not start, it is the owner playing: ask
    before you click or stop anything.
 4. Compare Studio with `src/` (checksums, `docs/WORKFLOW.md`). If Studio is newer, export first.
