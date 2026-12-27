@@ -2,7 +2,8 @@
 --[[
 	Quests and achievements both count "stat" events raised by the server:
 		kills, bosses, runs, clears, cases, discover, levels, crafts, upgrades, evolves, coins,
-		rarity:<Rarity>, clear:<dungeon>, variation, fullset, stars, masterworks, duels, duelwins
+		rarity:<Rarity>, clear:<dungeon>, variation, fullset, stars, masterworks, duels, duelwins,
+		chstars (dungeon stars), dares (harder fights won), floors, weekhits
 	Reward keys: coins, gems, tokens, essence, or any Materials id.
 ]]
 local Quests = {}
@@ -16,7 +17,10 @@ Quests.daily = {
 	{ id = "d_craft", name = "Handmade", desc = "Craft 2 things", stat = "crafts", goal = 2, reward = { coins = 150, boss_sigil = 1 } },
 	{ id = "d_upgrade", name = "Sharpen Up", desc = "Upgrade equipment 4 times", stat = "upgrades", goal = 4, reward = { coins = 160, tokens = 2 } },
 	{ id = "d_levels", name = "Study Group", desc = "Gain 8 character levels", stat = "levels", goal = 8, reward = { tome_large = 1, coins = 80 } },
+	{ id = "d_dare", name = "Ask for Trouble", desc = "Win 2 harder fights", stat = "dares", goal = 2, reward = { gems = 8, coins = 100 } },
 } :: { any }
+-- For claiming all three of a day.
+Quests.dailyAll = { id = "d_all", name = "All Three", desc = "Claim all of today's quests", goal = 3, reward = { gems = 10, coins = 200, tokens = 3 } } :: any
 
 -- A guided line that teaches the loop, claimed in order.
 Quests.journey = {
@@ -30,6 +34,22 @@ Quests.journey = {
 	{ id = "j8", name = "Regicide", desc = "Clear the Ancient Castle", stat = "clear:castle", goal = 1, reward = { gems = 20, tokens = 6 }, go = "Dungeons" },
 	{ id = "j9", name = "Becoming", desc = "Evolve a character", stat = "evolves", goal = 1, reward = { gems = 30, tome_large = 2 }, go = "Characters" },
 	{ id = "j10", name = "Night Shift", desc = "Clear the Haunted Crypt", stat = "clear:crypt", goal = 1, reward = { gems = 30, rift_key = 1 }, go = "Dungeons" },
+	{ id = "j11", name = "Not Hard Enough", desc = "Win a harder fight in a dungeon", stat = "dares", goal = 1, reward = { gems = 15, coins = 300 }, go = "Dungeons" },
+	{ id = "j12", name = "Sandals On", desc = "Clear the Desert Ruins", stat = "clear:desert", goal = 1, reward = { gems = 30, tokens = 6 }, go = "Dungeons" },
+	{ id = "j13", name = "Going Down", desc = "Beat 10 floors in the Infinity Dungeon", stat = "floors", goal = 10, reward = { gems = 20, tome_large = 2 }, go = "Infinity" },
+	{ id = "j14", name = "Many Hands", desc = "Hit the boss of the week", stat = "weekhits", goal = 1, reward = { gems = 15, coins = 400 }, go = "WeekBoss" },
+	{ id = "j15", name = "Gold Stars", desc = "Earn 12 dungeon stars", stat = "chstars", goal = 12, reward = { gems = 25, essence = 40 }, go = "Dungeons" },
+	{ id = "j16", name = "Sharp Edges", desc = "Upgrade equipment 20 times", stat = "upgrades", goal = 20, reward = { gems = 20, tokens = 8 }, go = "Bag" },
+	{ id = "j17", name = "Bring a Coat", desc = "Clear the Frozen Kingdom", stat = "clear:frozen", goal = 1, reward = { gems = 40, tome_large = 3 }, go = "Dungeons" },
+	{ id = "j18", name = "Gloves Off", desc = "Win 3 duels", stat = "duelwins", goal = 3, reward = { gems = 20, coins = 500 }, go = "Arena" },
+	{ id = "j19", name = "Bring Water", desc = "Clear the Lava Caverns", stat = "clear:lava", goal = 1, reward = { gems = 45, rift_key = 1 }, go = "Dungeons" },
+	{ id = "j20", name = "Know Everyone", desc = "Discover 80 characters", stat = "discover", goal = 80, reward = { gems = 50, coins = 800 }, go = "Cases" },
+	{ id = "j21", name = "City Lights", desc = "Clear Cyber City", stat = "clear:cyber", goal = 1, reward = { gems = 50, tome_grand = 1 }, go = "Dungeons" },
+	{ id = "j22", name = "Head for Heights", desc = "Clear the Sky Temple", stat = "clear:sky", goal = 1, reward = { gems = 55, essence = 80 }, go = "Dungeons" },
+	{ id = "j23", name = "Star Shelf", desc = "Earn 40 dungeon stars", stat = "chstars", goal = 40, reward = { gems = 70, rift_key = 2 }, go = "Dungeons" },
+	{ id = "j24", name = "Leave a Light On", desc = "Clear the Shadow Realm", stat = "clear:shadow", goal = 1, reward = { gems = 60, tome_grand = 2 }, go = "Dungeons" },
+	{ id = "j25", name = "The Last Place", desc = "Clear the Cosmic Dimension", stat = "clear:cosmic", goal = 1, reward = { gems = 100, tome_grand = 3 }, go = "Dungeons" },
+	{ id = "j26", name = "Start Over, Stronger", desc = "Prestige a character", stat = "prestiges", goal = 1, reward = { gems = 80, rift_key = 3 }, go = "Characters" },
 } :: { any }
 
 local function tiers(id: string, name: string, desc: string, stat: string, goals: { number }, gems: { number }): { any }
@@ -46,6 +66,8 @@ for _, group in {
 	tiers("a_boss", "Boss Breaker", "Defeat %d bosses", "bosses", { 10, 75, 400 }, { 10, 35, 110 }),
 	tiers("a_case", "Case Closed", "Open %d cases", "cases", { 25, 200, 1500 }, { 10, 40, 120 }),
 	tiers("a_disc", "Collector", "Discover %d characters", "discover", { 30, 120, 350, 1000, 3000, 10000, 25000 }, { 15, 50, 200, 400, 1000, 2500, 6000 }),
+	tiers("a_star", "Star Hunter", "Earn %d dungeon stars", "chstars", { 10, 30, 60, 120 }, { 15, 40, 90, 250 }),
+	tiers("a_dare", "Troublemaker", "Win %d harder fights", "dares", { 5, 50, 250 }, { 10, 40, 120 }),
 	tiers("a_craft", "Artisan", "Craft %d things", "crafts", { 10, 60, 300 }, { 8, 25, 80 }),
 	tiers("a_master", "Master Smith", "Forge %d Masterworks", "masterworks", { 1, 10, 50 }, { 15, 40, 120 }),
 	tiers("a_duel", "Duelist", "Win %d duels", "duelwins", { 3, 25, 150 }, { 10, 40, 120 }),
@@ -79,9 +101,9 @@ function Quests.categoryPay(people: number): { [string]: number }
 	return { gems = math.max(math.floor(Quests.categoryReward.gems * k + 0.5), 2), essence = math.max(math.floor(Quests.categoryReward.essence * k + 0.5), 4) }
 end
 
--- Login streak, repeats after day 7.
+-- Daily gifts, repeat after day 7. A missed day only waits; it never starts over.
 Quests.login = {
-	{ coins = 100 }, { tome_small = 3 }, { gems = 10 }, { coins = 250, tokens = 3 }, { tome_large = 1 }, { gems = 15 }, { gems = 30, rift_key = 1, coins = 400 },
+	{ coins = 200 }, { tome_small = 3 }, { gems = 10 }, { coins = 250, tokens = 3 }, { tome_large = 1 }, { gems = 15 }, { gems = 30, rift_key = 1, coins = 400 },
 } :: { any }
 
 -- Limited-time events: active between two unix times. The server multiplies the listed

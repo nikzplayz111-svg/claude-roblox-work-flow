@@ -297,7 +297,12 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 			bad("dungeon " .. d.id, "has no relic or gear origins")
 		end
 	end
+	local boonIds = {}
 	for _, b in Dungeons.boons do
+		if boonIds[b.id] or not Dungeons.boonTiers[b.tier] or not (b.hooks or b.heal) then
+			bad("boon " .. b.id, "doubled, or has no tier or effect")
+		end
+		boonIds[b.id] = true
 		if b.hooks then
 			local ok, e = pcall(Ability.parseHooks, b.hooks)
 			if not ok then
@@ -360,6 +365,7 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 			checkBundle("quest " .. q.id, q.reward)
 		end
 	end
+	checkBundle("quest d_all", Quests.dailyAll.reward)
 	for i, r in Quests.login do
 		checkBundle("login " .. i, r)
 	end

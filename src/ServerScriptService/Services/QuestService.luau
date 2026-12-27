@@ -39,10 +39,8 @@ function QuestService.refresh(player: Player)
 		Data.mark(player, "daily")
 	end
 	if p.login.day ~= day then
-		local streak = p.login.day == day - 1 and p.login.streak or 0
-		if not p.login.claimed and p.login.day == day - 1 then
-			streak -= 1 -- an unclaimed day does not advance the streak
-		end
+		-- only a claimed gift moves on to the next one; days away change nothing
+		local streak = p.login.claimed and p.login.streak or p.login.streak - 1
 		p.login = { day = day, streak = math.max(streak, 0) % #Quests.login + 1, claimed = false }
 		Data.mark(player, "login")
 	end
@@ -74,6 +72,20 @@ end
 QuestService.handlers["quest.claim"] = function(player: Player, a: any)
 	local p = Data.get(player)
 	QuestService.refresh(player)
+	if a.id == Quests.dailyAll.id then
+		if p.daily.claimed[a.id] then
+			return false, "Already claimed."
+		end
+		for _, id in p.daily.list do
+			if not p.daily.claimed[id] then
+				return false, "Claim all three quests first."
+			end
+		end
+		p.daily.claimed[a.id] = true
+		Data.mark(player, "daily")
+		Economy.grant(player, Quests.dailyAll.reward)
+		return true, { reward = Quests.dailyAll.reward }
+	end
 	local daily = find(Quests.daily, a.id)
 	if daily then
 		if not table.find(p.daily.list, daily.id) then

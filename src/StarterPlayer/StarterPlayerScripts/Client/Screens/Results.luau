@@ -89,6 +89,18 @@ function Screen.build(ctx: any, params: any)
 	local lw = math.floor((W - 28) * 0.42)
 	local loot = UI.panel(root, { 10, 60, lw, bodyH }, { soft = true })
 	UI.text(loot, "LOOT", { 14, 12, 100, 14 }, { font = "title", size = 11, color = Theme.gold })
+	local fresh = {}
+	if r.stars then
+		for i, s in Dungeons.stars do
+			local got = bit32.band(r.stars.now, s.bit) ~= 0
+			local art = UI.icon(loot, "star", got and 0xF2BE2E or 0x4A4168, { lw - 100 + (i - 1) * 29, 6, 26, 26 })
+			UI.tip(art, "<b>" .. s.name .. "</b>\n" .. s.text)
+			if got and bit32.band(r.stars.had, s.bit) == 0 then
+				table.insert(fresh, { art = art, star = s })
+			end
+		end
+		UI.text(loot, "STARS", { lw - 172, 12, 66, 14 }, { font = "title", size = 9, align = "r", color = Theme.muted })
+	end
 	local bundle = table.clone(r.loot.mats)
 	bundle.coins, bundle.tokens, bundle.gems, bundle.essence = r.loot.coins, r.loot.tokens, r.loot.gems, r.loot.essence
 	bundle.xp = r.loot.xp
@@ -215,6 +227,16 @@ function Screen.build(ctx: any, params: any)
 		if gold then
 			Sfx.fanfare(7)
 			UI.burst(root, W / 2, 20, Theme.gold, 40, 300)
+			for _, f in fresh do
+				if not ctx.alive() then
+					return
+				end
+				local pop = UI.new("UIScale", f.art, { Scale = 2 })
+				UI.tween(pop, 0.35, { Scale = 1 }, Enum.EasingStyle.Bounce)
+				Sfx.play("claim", 1.1)
+				UI.toast("New star: " .. f.star.name .. ". +" .. Dungeons.STAR_GEMS .. " gems", "gold", "star", 0xF2BE2E)
+				task.wait(0.3)
+			end
 			if not r.mode and r.firstClear and r.difficulty == "Normal" then
 				if canGoOn then
 					UI.toast("New dungeon: " .. canGoOn.name, "gold", "door", 0x8E99B0)

@@ -8,6 +8,8 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 - Cases with listed odds, opened one, ten, a hundred or as many as you can afford at a time
 - Over 27,000 heroes from real jobs and hobbies, with their own looks, skills and finishes
 - Automatic battles, dungeons, raids for up to four players, and an endless Infinity dungeon
+- A choice after every room: one of three blessings, and whether the next fight is a harder one for double loot
+- Three stars to earn on every difficulty of every dungeon
 - Loot, four item slots per hero, and a forge where your timing decides how good the item is
 - Duels, trading from player level 10, and leaderboards
 - Hero pairs with team-up attacks, prestige for maxed heroes, and set bonuses from the collection book

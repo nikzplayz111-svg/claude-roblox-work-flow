@@ -251,6 +251,17 @@ function State.quest(q: any, daily: boolean?): (number, boolean, boolean)
 	return math.min(n, q.goal), n >= q.goal and not p.claimed[q.id], p.claimed[q.id] == true
 end
 
+-- The extra reward for claiming all three daily quests: how many are claimed, ready, claimed.
+function State.dailyAll(): (number, boolean, boolean)
+	local daily = State.p.daily
+	local n = 0
+	for _, id in daily.list do
+		n += daily.claimed[id] and 1 or 0
+	end
+	local claimed = daily.claimed[Quests.dailyAll.id] == true
+	return n, n >= Quests.dailyAll.goal and not claimed, claimed
+end
+
 function State.journeyStep(): any
 	for _, q in Quests.journey do
 		if not State.p.claimed[q.id] then
@@ -270,6 +281,8 @@ function State.claimable(): (number, number)
 			quests += ready and 1 or 0
 		end
 	end
+	local _, allReady = State.dailyAll()
+	quests += allReady and 1 or 0
 	local step = State.journeyStep()
 	if step then
 		local _, ready = State.quest(step)

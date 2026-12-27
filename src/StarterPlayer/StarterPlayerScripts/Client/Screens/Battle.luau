@@ -131,6 +131,17 @@ function Battle.build(ctx: any, params: any)
 		pips[i] = pip
 	end
 	local here = UI.frame(hud, { left + 84, 50, 24, 3 }, Theme.gold, { Visible = not infinity and not weekly })
+	-- the blessings of this run, next to the rooms
+	local blessed = 0
+	local function showBlessing(boon: any)
+		if infinity or boon.heal then
+			return
+		end
+		local cell = UI.panel(hud, { left + 96 + #run.rooms * 27 + blessed * 25, 25, 23, 22 }, { color = Theme.slot, notch = 2, flat = true })
+		UI.icon(cell, boon.icon, boon.color, { "c", "c", 18, 18 })
+		UI.tip(cell, "<b>" .. boon.name .. "</b>\n" .. (boon.text or Describe.hooks(Ability.parseHooks(boon.hooks))))
+		blessed += 1
+	end
 	local right = UI.topRight + 10
 	local leaveBtn: any, speedBtn: any
 	speedBtn = UI.button(hud, { -(right + 48), 8, 56, 34 }, { text = speed .. "x", kind = "plain", size = 12, name = "Speed", tip = raid and "A raid runs at one speed for everyone" or "Playback speed", disabled = raid ~= nil, why = "A raid runs at one speed for everyone.", onClick = function()
@@ -1522,13 +1533,13 @@ function Battle.build(ctx: any, params: any)
 	local function lootRow(parent: Instance, y: number, loot: any)
 		local bundle = table.clone(loot.mats)
 		bundle.coins, bundle.xp, bundle.tokens, bundle.essence = loot.coins, loot.xp, loot.tokens, loot.essence
-		Cards.bundle(parent, 0, y, bundle, { width = 430 })
+		Cards.bundle(parent, 0, y, bundle, { width = 580 })
 		local rows = 0
 		for i, item in loot.items do
-			if i <= 7 then
+			if i <= 11 then
 				local slot = Cards.item(parent)
-				slot.gui.Position = UDim2.fromOffset((i - 1) * 58, y + 60)
-				slot.gui.Size = UDim2.fromOffset(54, 54)
+				slot.gui.Position = UDim2.fromOffset((i - 1) * 50, y + 52)
+				slot.gui.Size = UDim2.fromOffset(46, 46)
 				slot.set({ item = item })
 				rows = 1
 			end
@@ -1599,40 +1610,95 @@ function Battle.build(ctx: any, params: any)
 		return boon.id
 	end
 
-	-- Yields until a choice is made; returns the blessing id.
-	local function choose(room: any): string?
+	local TIER_COLOR = { Theme.muted, Theme.info, hex(0xD9A2FF) }
+	local rerolled = false
+	-- Yields until a choice is made; returns the blessing id and whether the next fight is a harder one.
+	local function choose(room: any): (string?, boolean?)
 		if not room.boons then
 			return nil
 		elseif infinity then
 			return spin(room)
 		end
 		local picked: string? = nil
-		local w, h = math.min(W - 30, 620), math.min(H - 20, 330)
+		local dare = false
+		-- the very first run stays simple: just the blessings
+		local more = not raid and (State.p.stats.runs or 0) > 0
+		local coming = run.rooms[room.index + 1]
+		local w, h = math.min(W - 30, 680), math.min(H - 20, (more and 376 or 326) - (#room.loot.items == 0 and 54 or 0))
+		local top = h - (more and 208 or 156) -- of the cards
 		local box = UI.panel(popup, { "c", "c", w, h }, { soft = true, edge = Theme.gold })
 		UI.text(box, room.kind == "treasure" and "TREASURE!" or "ROOM CLEARED", { 0, 14, 0, 16 }, { font = "title", size = 14, align = "c", color = Theme.gold })
-		local strip = UI.frame(box, { 20, 38, -20, 116 })
+		local strip = UI.frame(box, { 20, 36, -20, 100 })
 		lootRow(strip, 0, room.loot)
-		UI.text(box, "Choose a blessing for the rest of this run", { 0, h - 180, 0, 18 }, { align = "c", size = 16, font = "bold" })
+		UI.text(box, "Choose a blessing for the rest of this run", { 0, top - 22, 0, 18 }, { align = "c", size = 16, font = "bold" })
 		local cw = (w - 40) / 3
-		for i, id in room.boons do
-			local boon: any
-			for _, b in Dungeons.boons do
-				if b.id == id then
-					boon = b
+		local cards = UI.frame(box, { 16, top, -16, 140 })
+		local function deal(ids: { string })
+			UI.clear(cards)
+			for i, id in ids do
+				local boon: any
+				for _, b in Dungeons.boons do
+					if b.id == id then
+						boon = b
+					end
 				end
+				local b = UI.button(cards, { (i - 1) * (cw + 4), 0, cw, 140 }, { text = "", kind = "quiet", name = "Boon" .. i, sound = "claim", onClick = function()
+					if not picked then
+						picked = id
+						showBlessing(boon)
+					end
+				end })
+				if boon.tier > 1 then
+					UI.frame(b.body, { 3, 3, -3, 3 }, TIER_COLOR[boon.tier])
+				end
+				UI.icon(b.body, boon.icon, boon.color, { 9, 10, 34, 34 })
+				UI.text(b.body, boon.name, { 50, 11, -4, 16 }, { font = "title", size = 10, color = Theme.gold })
+				UI.text(b.body, Dungeons.boonTiers[boon.tier].name, { 50, 28, -4, 16 }, { size = 14, font = "bold", color = TIER_COLOR[boon.tier] })
+				UI.text(b.body, boon.text or Describe.hooks(Ability.parseHooks(boon.hooks)), { 10, 50, -8, -6 }, { size = 15, valign = "t", wrap = true })
 			end
-			local b = UI.button(box, { 16 + (i - 1) * (cw + 4), h - 156, cw, 140 }, { text = "", kind = "quiet", name = "Boon" .. i, sound = "claim", onClick = function()
-				picked = id
+		end
+		deal(room.boons)
+		if more then
+			-- under the cards: a harder next fight, and other blessings once per run
+			local bw = w - 32 - 164
+			if coming and coming ~= "treasure" then
+				local what = coming == "boss" and "HARDER BOSS" or "HARDER ENEMIES"
+				local b: any, title: any, line: any
+				local function look()
+					b.set({ kind = dare and "danger" or "quiet" })
+					title.Text = what .. (dare and ": ON" or "?")
+					title.TextColor3 = dare and Theme.text or Theme.gold
+					line.Text = Dungeons.DARE.text .. (coming == "boss" and "." or ", rare blessing.")
+				end
+				b = UI.button(box, { 16, top + 146, bw, 50 }, { text = "", name = "Dare", kind = "quiet", onClick = function()
+					dare = not dare
+					look()
+				end })
+				UI.icon(b.body, (ROOM_ICON :: any)[coming], 0xF2BE2E, { 8, "c", 30, 30 })
+				title = UI.text(b.body, "", { 48, 7, -4, 14 }, { font = "title", size = 10, color = Theme.gold })
+				line = UI.text(b.body, "", { 48, 24, -4, 18 }, { size = 15, trunc = true })
+				look()
+			else
+				UI.text(box, "Next room: treasure", { 16, top + 146, bw, 50 }, { size = 16, align = "c", color = Theme.muted })
+			end
+			local again: any
+			again = UI.button(box, { w - 16 - 158, top + 146, 158, 50 }, { text = "NEW CHOICES", name = "Reroll", size = 10, kind = "plain", disabled = rerolled, why = "You already did this once in this run.", tip = "Shows three other blessings. Once per run.", onClick = function()
+				if picked or rerolled then
+					return
+				end
+				local ok, r = State.request("run.reroll")
+				if ok and box.Parent then
+					rerolled = true
+					again.set({ disabled = true })
+					deal(r.boons)
+				end
 			end })
-			UI.icon(b.body, boon.icon, boon.color, { "c", 10, 40, 40 })
-			UI.text(b.body, boon.name, { 4, 54, -4, 16 }, { font = "title", size = 10, align = "c", color = Theme.gold })
-			UI.text(b.body, boon.text or Describe.hooks(Ability.parseHooks(boon.hooks)), { 8, 74, -8, -8 }, { size = 15, align = "c", valign = "t", wrap = true })
 		end
 		while not picked and ctx.alive() and not (raid and Social.hasRoom()) do
 			task.wait()
 		end
 		box:Destroy()
-		return picked
+		return picked, dare
 	end
 
 	local function curtain(text: string, sub: string, color: Color3)
@@ -1660,7 +1726,7 @@ function Battle.build(ctx: any, params: any)
 		elseif room.index > 1 and pips[room.index - 1] then
 			UI.frame(pips[room.index - 1], { 0, 0, 0, 0 }, Theme.ink, { BackgroundTransparency = 0.5, ZIndex = 5 })
 		end
-		curtain(weekly and duel.foe:upper() or duel and "YOU  VS  " .. duel.foe:upper() or infinity and "FLOOR " .. room.index or "ROOM " .. room.index .. " OF " .. #run.rooms, weekly and "One minute. Hit it as hard as you can!" or (ROOM_NAME :: any)[room.kind], room.kind == "boss" and Theme.bad or room.kind == "elite" and Theme.hex(0xB36BF2) or Theme.gold)
+		curtain(weekly and duel.foe:upper() or duel and "YOU  VS  " .. duel.foe:upper() or infinity and "FLOOR " .. room.index or "ROOM " .. room.index .. " OF " .. #run.rooms, weekly and "One minute. Hit it as hard as you can!" or (ROOM_NAME :: any)[room.kind] .. (room.dared and ", HARDER: DOUBLE LOOT" or ""), room.kind == "boss" and Theme.bad or room.kind == "elite" and Theme.hex(0xB36BF2) or Theme.gold)
 		Sfx.play("step")
 		Sfx.song(duel and not weekly and "duel" or room.kind == "boss" and "boss" or "battle")
 		for _, u in units do
@@ -1790,6 +1856,7 @@ function Battle.build(ctx: any, params: any)
 	end
 
 	local leaving = false
+	local room = run.room
 	leaveBtn = UI.button(hud, { -right, 8, 42, 34 }, { icon = "cross", iconSize = 20, kind = "danger", name = "Leave", tip = duel and "Skip to the result" or "Leave the dungeon", onClick = function()
 		if duel then
 			if not leaving then
@@ -1799,7 +1866,7 @@ function Battle.build(ctx: any, params: any)
 			return
 		end
 		paused = true
-		local yes = UI.confirm({ title = "LEAVE THE DUNGEON?", text = (infinity or raid) and "You keep everything from the rooms you cleared." .. (raid and " The others go on without you." or "") or "You keep the gear and materials from cleared rooms. Walking out of an unfinished fight costs 40% of the coins and XP.", yes = "LEAVE", no = "KEEP GOING", danger = true })
+		local yes = UI.confirm({ title = "LEAVE THE DUNGEON?", text = not infinity and not raid and not duel and room.index == #run.rooms and room.win and nextEvent > #room.events and "The boss is beaten. You keep everything." or (infinity or raid) and "You keep everything from the rooms you cleared." .. (raid and " The others go on without you." or "") or "You keep the gear and materials from cleared rooms. Walking out of an unfinished fight costs 40% of the coins and XP.", yes = "LEAVE", no = "KEEP GOING", danger = true })
 		paused = false
 		if yes and not leaving and ctx.alive() then
 			leaving = true
@@ -1843,7 +1910,7 @@ function Battle.build(ctx: any, params: any)
 			end
 			UI.toast("You start with: " .. table.concat(list, ", ") .. ".", "gold", "star", 0xF2BE2E)
 		end
-		local room = run.room
+		room = run.room
 		while ctx.alive() and not leaving do
 			playRoom(room)
 			if not ctx.alive() or leaving then
@@ -1854,14 +1921,14 @@ function Battle.build(ctx: any, params: any)
 				App.go(duel.back or "Arena", { result = duel })
 				return
 			end
-			local boon = choose(room)
+			local boon, dare = choose(room)
 			if not ctx.alive() or leaving then
 				return
 			end
 			curtain(raid and "WAITING FOR THE OTHERS" or "...", "", Theme.muted)
 			local ok, r
 			for _ = 1, 6 do
-				ok, r = State.request("run.next", { boon = boon }, true)
+				ok, r = State.request("run.next", { boon = boon, dare = dare }, true)
 				if ok or r ~= "The fight is not over yet." then
 					break
 				end

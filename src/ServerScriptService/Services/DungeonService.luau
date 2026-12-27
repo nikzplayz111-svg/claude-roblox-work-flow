@@ -130,22 +130,46 @@ local function absorb(run: any, units: { any })
 			s.kills += u.kills or 0
 			local fraction = u.dead and 0.25 or math.min(u.hp / u.maxhp + Config.ROOM_HEAL, 1)
 			run.carry[u.uid] = { hp = fraction, en = math.floor(u.en * 0.6) }
+			run.fell = run.fell or u.dead or nil
 		elseif u.side == 2 and u.dead and u.defId then
 			run.roomKills += 1
 		end
 	end
 end
 
+-- One blessing by luck; the rarer ones come up less often.
+local function draw(list: { any }): any
+	local weights = {}
+	for _, b in list do
+		table.insert(weights, { b, Dungeons.boonTiers[b.tier].weight })
+	end
+	return Rng.weighted(rng, weights)
+end
+
 -- Three blessings to choose from. In the infinity dungeon they may come up again and stack.
-local function offer(run: any): { string }
-	local pool = {}
+-- lucky: at least one is rare or better. skip: ids not to show again.
+local function offer(run: any, lucky: boolean?, skip: { string }?): { string }
+	local pool, out = {}, {}
 	for _, b in Dungeons.boons do
-		if not run.taken[b.id] or b.heal or run.mode == "infinity" then
-			table.insert(pool, b.id)
+		if (not run.taken[b.id] or b.heal or run.mode == "infinity") and not (skip and table.find(skip, b.id)) then
+			table.insert(pool, b)
 		end
 	end
-	Rng.shuffle(rng, pool)
-	return { pool[1], pool[2], pool[3] }
+	for i = 1, 3 do
+		local from = pool
+		if lucky and i == 1 then
+			from = {}
+			for _, b in pool do
+				if b.tier > 1 then
+					table.insert(from, b)
+				end
+			end
+		end
+		local b = draw(#from > 0 and from or pool)
+		table.remove(pool, table.find(pool, b))
+		table.insert(out, b.id)
+	end
+	return Rng.shuffle(rng, out)
 end
 
 local function bless(run: any, id: string)
@@ -175,29 +199,40 @@ local function playRoom(player: Player, run: any): any
 	local kind = run.rooms[run.index]
 	run.startedAt = os.clock()
 	run.boons = nil
+	local dare = run.dare
+	run.dare, run.dared = nil, dare
 	if kind == "treasure" then
 		run.minTime, run.won = 0.8, true
 		run.roomLoot = Loot.room(run.dungeon, run.difficulty, kind, economyMods(p, run))
-		return { index = run.index, kind = kind, loot = run.roomLoot, time = 0, place = run.dungeon.id }
+		if run.mode ~= "infinity" then
+			run.boons = offer(run)
+		end
+		return { index = run.index, kind = kind, loot = run.roomLoot, time = 0, boons = run.boons, place = run.dungeon.id }
 	end
 	local units = UnitBuilder.team(run.team, p.items, run.formation, run.extra, run.carry)
-	local foes = DungeonService.enemies(run.dungeon, run.difficulty, kind, run.index, rng)
+	local foes = DungeonService.enemies(run.dungeon, run.difficulty, kind, run.index, rng, dare and { tough = Dungeons.DARE.tough, more = 0 } or nil)
 	for _, foe in foes do
 		table.insert(units, foe)
 	end
 	local result = Simulator.run({ units = units, seed = rng:NextInteger(1, 2 ^ 31 - 1), budget = 0.006 })
 	run.minTime, run.won = result.time / Config.MAX_PLAYBACK_SPEED - 0.6, result.win
 	absorb(run, result.units)
+	if kind == "boss" then
+		run.bossTime = result.time
+	end
 	if run.won then
 		run.roomLoot = Loot.room(run.dungeon, run.difficulty, kind, economyMods(p, run))
+		if dare then
+			addLoot(run.roomLoot, Loot.room(run.dungeon, run.difficulty, kind, economyMods(p, run)))
+		end
 		if run.mode == "infinity" then
 			-- a spin: one blessing, and luck decides which
-			run.boons = run.index % Endless.BOON_EVERY == 0 and { Rng.pick(rng, Dungeons.boons).id } or nil
+			run.boons = run.index % Endless.BOON_EVERY == 0 and { draw(Dungeons.boons).id } or nil
 		elseif run.index < #run.rooms then
-			run.boons = offer(run)
+			run.boons = offer(run, dare)
 		end
 	end
-	return { index = run.index, kind = kind, views = result.views, events = result.events, time = result.time, win = result.win, loot = run.roomLoot, boons = run.boons, place = run.dungeon.id }
+	return { dared = dare, index = run.index, kind = kind, views = result.views, events = result.events, time = result.time, win = result.win, loot = run.roomLoot, boons = run.boons, place = run.dungeon.id }
 end
 
 -- Banks the room that just finished.
@@ -226,6 +261,9 @@ local function bank(player: Player, run: any)
 	end
 	if run.won and run.rooms[run.index] == "boss" then
 		QuestService.bump(player, "bosses")
+	end
+	if run.won and run.dared then
+		QuestService.bump(player, "dares")
 	end
 end
 
@@ -272,6 +310,17 @@ local function finish(player: Player, outcome: string, rate: number): any
 			firstClear = true
 			loot.gems = 8 + 4 * run.difficulty.i + 2 * run.dungeon.i
 		end
+		-- stars stay once earned, and each new one pays
+		local had = p.stars[run.grit] or 0
+		local now = bit32.bor(had, 1, run.fell and 0 or 2, (run.bossTime or math.huge) <= Dungeons.STAR_SECONDS and 4 or 0)
+		run.stars = { had = had, now = now }
+		if now ~= had then
+			local new = Dungeons.starCount(now) - Dungeons.starCount(had)
+			p.stars[run.grit] = now
+			Data.mark(player, "stars", run.grit)
+			QuestService.bump(player, "chstars", new)
+			loot.gems += new * Dungeons.STAR_GEMS
+		end
 	end
 	if run.grit and outcome == "lost" then
 		p.grit[run.grit] = math.min((p.grit[run.grit] or 0) + 1, Config.GRIT_MAX)
@@ -302,7 +351,7 @@ local function finish(player: Player, outcome: string, rate: number): any
 		end
 	end
 	return { outcome = outcome, dungeon = run.dungeon.id, difficulty = run.difficultyName, loot = loot, team = team, firstClear = firstClear, kills = run.kills, rooms = run.won and run.banked == run.index and run.index or run.index - 1, total = #run.rooms, time = math.floor(os.clock() - run.began), soldOverflow = sold > 0 and sold or nil,
-		mode = run.mode, best = run.mode == "infinity" and p.infinity.best or nil, newBest = run.newBest, raid = run.raidId, from = run.from }
+		mode = run.mode, best = run.mode == "infinity" and p.infinity.best or nil, newBest = run.newBest, raid = run.raidId, from = run.from, stars = run.stars }
 end
 
 -- A run with the active team in it, not started yet. count: only the strongest so many.
@@ -425,7 +474,7 @@ H["run.infinity"] = function(player: Player, a: any)
 	for _ = 1, math.floor((from - 1) / Endless.BOON_EVERY) do
 		local pick
 		repeat
-			pick = Rng.pick(rng, Dungeons.boons)
+			pick = draw(Dungeons.boons)
 		until not pick.heal
 		bless(run, pick.id)
 		gifts[pick.id] = (gifts[pick.id] or 0) + 1
@@ -458,12 +507,26 @@ H["run.next"] = function(player: Player, a: any)
 		bless(run, table.find(run.boons, a.boon) and a.boon or run.boons[1])
 	end
 	run.index += 1
+	run.dare = a.dare == true and not run.mode and run.rooms[run.index] ~= "treasure" or nil
 	run.won, run.roomLoot = false, nil
 	local room = playRoom(player, run)
 	if runs[player] ~= run then
 		return false, "The run has ended."
 	end
 	return true, { room = room }
+end
+
+-- Three other blessings, once per run.
+H["run.reroll"] = function(player: Player)
+	local run = runs[player]
+	if not run or run.mode or not run.boons then
+		return false, "There is nothing to choose right now."
+	elseif run.rerolled then
+		return false, "You can only do that once per run."
+	end
+	run.rerolled = true
+	run.boons = offer(run, run.dared, run.boons)
+	return true, { boons = run.boons }
 end
 
 H["run.leave"] = function(player: Player)
@@ -475,7 +538,9 @@ H["run.leave"] = function(player: Player)
 	if over then
 		bank(player, run)
 	end
-	return true, { results = finish(player, "left", (run.mode or over and run.won) and 1 or 0.6) }
+	-- walking away after the last fight was won still counts as a clear
+	local done = over and run.won and not run.mode and run.index >= #run.rooms
+	return true, { results = finish(player, done and "won" or "left", (run.mode or over and run.won) and 1 or 0.6) }
 end
 
 -- Called before the final save, so leaving mid-run keeps what was earned.

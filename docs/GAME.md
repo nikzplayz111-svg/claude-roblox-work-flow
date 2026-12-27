@@ -85,6 +85,15 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 
 ## The larger systems
 
+- **Blessings** (`Dungeons.boons`): 26, in three tiers (common, rare, epic; weights in `Dungeons.boonTiers`). Three to choose from after
+  every room, treasure included. Three other ones once per run (`run.reroll`).
+- **Harder fights** (`Dungeons.DARE`): the player may make the next room harder (+60% HP, +30% damage) for twice the loot and at least
+  one rare blessing. Only in normal dungeons, never on treasure, and not offered in the very first run. Bots win 72% (elites 87%, bosses 68%);
+  normal fights about 96%. At +40% HP there was no risk, bots that always took it did best.
+- **Stars** (`Dungeons.stars`, profile `stars`): win, no hero down after any fight, boss within 40 seconds of fight time. Saved as bits
+  per dungeon and difficulty, 3 gems each, 120 in all.
+- **Goals** (`Quests.journey`): 26 steps, from the free cases to the first prestige. The Home screen always shows the next one.
+- **Daily gifts** wait for a player who was away; nothing starts over. Claiming all three daily quests pays a bonus (`Quests.dailyAll`).
 - **Infinity dungeon** (`DungeonData.Endless`): deeper floors give more and rarer loot. A spin gives one blessing every three
   floors. Boss every tenth floor.
 - **Raids** (`DungeonData.Raids`): three fixed raids, plus the guild raid with three other places every week, as strong as the

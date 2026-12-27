@@ -86,6 +86,14 @@ function Screen.build(ctx: any, params: any)
 			for k = 1, 4 do
 				UI.frame(b.body, { 55 + (k - 1) * 15, 28, 10, 10 }, k <= cleared and Theme.hex(Dungeons.difficulties[Dungeons.difficultyOrder[k]].color) or Theme.ink)
 			end
+			local stars = 0
+			for _, name in Dungeons.difficultyOrder do
+				stars += Dungeons.starCount(p.stars[d.id .. ":" .. name])
+			end
+			if open then
+				UI.icon(b.body, "star", on and 0x120D22 or 0xF2BE2E, { 119, 26, 14, 14 })
+				UI.text(b.body, tostring(stars), { 135, 25, 24, 16 }, { size = 14, font = "bold", color = ink })
+			end
 			UI.text(b.body, "Lv " .. d.level, { 120, 25, -6, 16 }, { size = 14, align = "r", color = on and ink or Theme.muted })
 		end
 	end
@@ -102,7 +110,20 @@ function Screen.build(ctx: any, params: any)
 		local banner = UI.frame(frame, { 3, 3, -3, -3 }, nil, { ClipsDescendants = true, ZIndex = 2 })
 		Scene.build(banner, mw - 6, bannerH - 6, d, 0.62)
 		UI.text(banner, d.name:upper(), { 12, 10, -12, 18 }, { font = "title", size = 14, color = Theme.gold, stroke = 3, z = 10 })
-		UI.text(banner, d.desc, { 12, 32, -12, 18 }, { size = 16, stroke = 1.5, z = 10, font = "bold" })
+		UI.text(banner, d.desc, { 12, 32, open and (bannerH < 140 and -90 or -170) or -12, 18 }, { size = 16, stroke = 1.5, z = 10, font = "bold", trunc = true })
+		if open then
+			local mask = p.stars[d.id .. ":" .. difficulty] or 0
+			local small = bannerH < 140 -- phones: just the stars, held down for the text
+			local box = UI.frame(banner, small and { -6, 6, 74, 24 } or { -6, 6, 152, 62 }, Theme.ink, { BackgroundTransparency = 0.35, ZIndex = 9 })
+			for i, s in Dungeons.stars do
+				local got = bit32.band(mask, s.bit) ~= 0
+				local art: GuiObject = UI.icon(box, "star", got and 0xF2BE2E or 0x6E6A80, small and { 4 + (i - 1) * 23, 2, 20, 20 } or { 5, 3 + (i - 1) * 19, 18, 18 }, { ZIndex = 10 })
+				if not small then
+					art = UI.text(box, s.name, { 28, 3 + (i - 1) * 19, -4, 18 }, { size = 15, font = "bold", z = 10, color = got and Theme.gold or Theme.text })
+				end
+				UI.tip(art, "<b>" .. s.name .. "</b>\n" .. s.text .. "\n" .. (got and "Done." or "Pays " .. Dungeons.STAR_GEMS .. " gems."))
+			end
+		end
 		local grit = p.grit[d.id .. ":" .. difficulty] or 0
 		if grit > 0 then
 			UI.text(banner, "Second wind: +" .. grit * Config.GRIT_BONUS .. "% damage and HP here until you win", { 12, 52, -12, 18 }, { size = 15, stroke = 1.5, z = 10, font = "bold", color = Theme.good })

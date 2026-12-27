@@ -22,6 +22,9 @@ As of 27 December 2026. The last saved place version is 70. It has **not been pu
 15. A camera that zooms in and follows the fight.
 16. The name on every screen is Pixel Raid. Earlier names were Everything Pixel and Pixel Dungeon Collector. `Config.STORE_NAME` keeps
     its old value on purpose, because saves depend on it.
+17. "Make the game really good, keep players engaged": 12 new blessings in tiers, harder fights for double loot, dungeon stars, 16 more
+    goals, a bonus for all three daily quests, daily gifts that wait. Fixed: leaving right after beating a boss lost the clear, treasure
+    rooms never showed their loot, long blessing texts were cut off, day 7 on the Quests screen hid its key.
 
 ## Ideas that were offered but not approved
 

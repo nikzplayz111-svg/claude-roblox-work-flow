@@ -75,7 +75,7 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.guildRaid()` | 144, 60 and 5 checks, all passed |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()` | 144, 60, 20 and 5 checks, all passed |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
 | `tools/studio/client-check.luau` | 43 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |

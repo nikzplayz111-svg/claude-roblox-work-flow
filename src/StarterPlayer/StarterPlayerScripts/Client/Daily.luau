@@ -87,7 +87,7 @@ function Daily.show()
 					UI.tween(pop, 0.3, { Scale = 1 }, Enum.EasingStyle.Bounce)
 				end })
 			end
-			line.Text = login.claimed and "Claimed! Come back tomorrow to keep the streak going." or "Log in seven days in a row for the big one. Miss a day and it starts over."
+			line.Text = login.claimed and "Claimed! The next one is ready tomorrow." or "One gift a day, the big one on day 7. If you miss a day, it waits for you."
 		end
 		draw()
 		task.spawn(function()

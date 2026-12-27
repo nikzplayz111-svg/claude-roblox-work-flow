@@ -58,7 +58,7 @@ function Screen.build(ctx: any, params: any)
 		local scroll = UI.scroll(body, { 0, 0, 0, 0 }, { auto = false })
 		local w = bw - 12
 		UI.text(scroll, "DAILY GIFT", { 4, 4, 200, 14 }, { font = "title", size = 10, color = Theme.gold })
-		UI.text(scroll, "Come back tomorrow to keep the streak.", { 150, 2, -10, 18 }, { size = 15, color = Theme.muted })
+		UI.text(scroll, "One gift a day. If you miss a day, it waits for you.", { 150, 2, -10, 18 }, { size = 15, color = Theme.muted })
 		local cw = w / 7
 		for i, reward in Quests.login do
 			local today = i == p.login.streak
@@ -67,7 +67,7 @@ function Screen.build(ctx: any, params: any)
 			UI.text(box, "DAY " .. i, { 0, 7, 0, 12 }, { font = "title", size = 8, align = "c", color = today and Theme.gold or Theme.muted })
 			local y = 24
 			for _, key in Cards.sortedKeys(reward) do
-				if y < 66 then
+				if y < 70 then
 					local icon, color, name = Cards.info(key)
 					UI.icon(box, icon, color, { cw / 2 - 32, y, 20, 20 })
 					local t = UI.text(box, UI.short(reward[key]), { cw / 2 - 8, y, 50, 20 }, { size = 16, font = "bold" })
@@ -97,6 +97,10 @@ function Screen.build(ctx: any, params: any)
 				y += 68
 			end
 		end
+		local all = Quests.dailyAll
+		local done, ready, claimed = State.dailyAll()
+		row(scroll, y, w, all, done, claimed and "claimed" or ready and "ready" or "open")
+		y += 68
 		scroll.CanvasSize = UDim2.fromOffset(0, y)
 	end
 

@@ -26,6 +26,7 @@ First run `tools/studio/refresh.luau`, or the tests use old code. Then, side by 
 ```lua
 return require(game.ServerScriptService.Tools.Tests).run()        -- 144 checks, 12 s
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
+return require(game.ServerScriptService.Tools.Tests).extras()     -- 20 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance

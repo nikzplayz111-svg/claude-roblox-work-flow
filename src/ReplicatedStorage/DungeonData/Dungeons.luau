@@ -40,7 +40,30 @@ for i, d in Dungeons.list do
 	Dungeons.byId[d.id] = d
 end
 
+-- Stars: three things to do on every difficulty of every dungeon. Saved as bits (1, 2, 4).
+Dungeons.STAR_SECONDS = 40
+Dungeons.STAR_GEMS = 3
+Dungeons.stars = {
+	{ bit = 1, name = "Clear it", text = "Beat the boss." },
+	{ bit = 2, name = "No hero down", text = "Everyone still stands at the end of every fight." },
+	{ bit = 4, name = "Boss in " .. Dungeons.STAR_SECONDS .. "s", text = "Win the boss fight within " .. Dungeons.STAR_SECONDS .. " seconds of fight time." },
+}
+function Dungeons.starCount(mask: number?): number
+	local n = 0
+	for _, s in Dungeons.stars do
+		n += bit32.band(mask or 0, s.bit) ~= 0 and 1 or 0
+	end
+	return n
+end
+
+-- A harder fight, chosen by the player for the next room: tougher enemies, twice the loot, and
+-- at least one rare blessing afterwards. tough: 1.6 is 60% more HP and 30% more damage.
+-- Bots win about three of four (bosses two of three); normal fights 19 of 20.
+Dungeons.DARE = { tough = 1.6, text = "+60% HP, +30% damage. 2x loot" }
+
 -- Blessings offered between rooms. They last for the run.
+-- tier: 1 common, 2 rare, 3 epic. The weight is how often a tier comes up.
+Dungeons.boonTiers = { { name = "Common", weight = 60 }, { name = "Rare", weight = 30 }, { name = "Epic", weight = 12 } }
 Dungeons.boons = {
 	{ id = "fury", name = "Fury", icon = "sword", color = "red", hooks = "always: dmg 14" },
 	{ id = "stoneskin", name = "Stoneskin", icon = "shield", color = "slate", hooks = "always: taken -12" },
@@ -55,8 +78,23 @@ Dungeons.boons = {
 	{ id = "prospector", name = "Prospector", icon = "coin", color = "gold", hooks = "always: coins 35" },
 	{ id = "scavenger", name = "Scavenger", icon = "box", color = "lime", hooks = "always: loot 20" },
 	{ id = "giantbane", name = "Giantbane", icon = "axe", color = "amber", hooks = "vsboss: dmg 24" },
-	{ id = "mercy", name = "Mercy", icon = "potion", color = "mint", heal = 0.45, text = "Heals the whole team for 45% HP now, and stands the fallen back up at 30%." },
+	{ id = "toxin", name = "Toxin", icon = "flask", color = "green", tier = 2, hooks = "onhit 18% > enemy:poison 0.2/5" },
+	{ id = "frostbite", name = "Frostbite", icon = "shard", color = "sky", tier = 2, hooks = "onhit 14% > enemy:slow 30/4" },
+	{ id = "finisher", name = "Finisher", icon = "skull", color = "crimson", tier = 2, hooks = "vslow: dmg 32" },
+	{ id = "first_strike", name = "First Strike", icon = "bolt", color = "yellow", tier = 2, hooks = "early: dmg 28" },
+	{ id = "second_half", name = "Second Half", icon = "hourglass", color = "amber", tier = 2, hooks = "late: dmg 36" },
+	{ id = "iron_front", name = "Iron Front", icon = "helm", color = "silver", tier = 2, hooks = "shielded: dmg 22, crit 10" },
+	{ id = "opportunist", name = "Opportunist", icon = "dagger", color = "violet", tier = 2, hooks = "vsdebuff: dmg 24" },
+	{ id = "all_in", name = "All In", icon = "hammer", color = "red", tier = 3, hooks = "always: dmg 40, taken 18" },
+	{ id = "shockwave", name = "Shockwave", icon = "orb", color = "blue", tier = 3, hooks = "oncrit 35% cd1 > splash:mag 0.5" },
+	{ id = "momentum", name = "Momentum", icon = "trophy", color = "gold", tier = 3, hooks = "onkill > self:energy 25,heal 0.8" },
+	{ id = "encore", name = "Encore", icon = "bell", color = "pink", tier = 3, hooks = "onult > self:energy 25,spdup 20/5" },
+	{ id = "last_stand", name = "Last Stand", icon = "banner", color = "orange", tier = 3, hooks = "perdead: dmg 25, taken -10" },
+	{ id = "mercy", name = "Mercy", icon = "potion", color = "mint", heal = 0.45, text = "Heals everyone for 45% HP now. Fallen heroes get back up." },
 } :: { any }
+for _, b in Dungeons.boons do
+	b.tier = b.tier or 1
+end
 
 function Dungeons.get(id: string): any
 	return Dungeons.byId[id]

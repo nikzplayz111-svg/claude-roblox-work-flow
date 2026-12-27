@@ -957,6 +957,122 @@ function Tests.more()
 	return result()
 end
 
+-- Harder fights, stars, blessings, daily gifts.
+function Tests.extras()
+	local check, result = checker()
+	local call = Bot.call
+	local Dungeon = require(Services.DungeonService)
+	local Quest = require(Services.QuestService)
+	local Dungeons = require(RS.DungeonData.Dungeons)
+	local Quests = require(RS.QuestData.Quests)
+	local tier = {}
+	for _, b in Dungeons.boons do
+		tier[b.id] = b.tier
+	end
+	local pl, p = Bot.new(3101)
+	local slot = 0
+	for _, id in { "captain_ada", "theo", "sumi", "solace", "velvet" } do
+		local uid = Economy.addCharacter(pl, id, "Normal")
+		p.chars[uid].lv, p.chars[uid].ev = 60, 2
+		slot += 1
+		call(pl, "team.set", { preset = 1, slot = slot, uid = uid })
+	end
+	local function start(): any
+		local ok, r = call(pl, "run.start", { dungeon = "forest", difficulty = "Normal" })
+		assert(ok, r)
+		return r.room
+	end
+	local function go(args: any): any
+		Dungeon._runs[pl].minTime = -1
+		local ok, r = call(pl, "run.next", args)
+		assert(ok, r)
+		return r.room or r
+	end
+
+	-- a harder fight
+	local first = start()
+	check("three different blessings", #first.boons == 3 and first.boons[1] ~= first.boons[2] and first.boons[2] ~= first.boons[3] and first.boons[1] ~= first.boons[3])
+	local ok, r = call(pl, "run.reroll", {})
+	local new = ok
+	for _, id in ok and r.boons or {} do
+		new = new and not table.find(first.boons, id)
+	end
+	check("new choices are new", new)
+	check("new choices once per run", not call(pl, "run.reroll", {}))
+	local room = go({ boon = r.boons[2], dare = true })
+	check("the chosen blessing is taken", Dungeon._runs[pl].taken[r.boons[2]] == true)
+	local rare = false
+	for _, id in room.boons do
+		rare = rare or tier[id] > 1
+	end
+	check("a harder fight offers a rare blessing", room.dared == true and rare)
+	room = go({ dare = true })
+	check("a treasure room cannot be harder", room.kind == "treasure" and not room.dared and #room.boons == 3)
+	check("harder fights are counted", p.stats.dares == 1, p.stats.dares)
+	room = go({ dare = "yes" })
+	check("only a clear yes makes it harder", room.kind == "elite" and not room.dared)
+	room = go({})
+	check("the boss comes last", room.kind == "boss" and room.win and not room.boons)
+	-- walking away after the boss fell
+	Dungeon._runs[pl].minTime = -1
+	local gems = p.gems
+	ok, r = call(pl, "run.leave", {})
+	check("leaving after the boss is a clear", ok and r.results.outcome == "won" and r.results.firstClear and p.cleared.forest == 1 and p.stats["clear:forest"] == 1, r.results and r.results.outcome)
+	local mask = p.stars["forest:Normal"]
+	check("stars are earned and paid once", mask == 7 and p.stats.chstars == 3 and r.results.loot.gems == 14 + 9 and p.gems >= gems + 23, tostring(mask) .. " " .. r.results.loot.gems)
+	start()
+	for _ = 1, 4 do
+		go({})
+	end
+	Dungeon._runs[pl].fell = true
+	r = go({})
+	check("stars stay and pay nothing twice", r.results.outcome == "won" and p.stars["forest:Normal"] == 7 and p.stats.chstars == 3 and r.results.loot.gems == 0, r.results.loot.gems)
+	-- leaving while the boss still fights
+	start()
+	for _ = 1, 4 do
+		go({})
+	end
+	Dungeon._runs[pl].minTime = 999
+	ok, r = call(pl, "run.leave", {})
+	check("leaving during the boss is no clear", r.results.outcome == "left" and p.stats["clear:forest"] == 2)
+
+	-- twice the loot: the same room many times
+	do
+		local sum = { 0, 0 }
+		for i = 1, 60 do
+			start()
+			local hard = i % 2 == 0
+			local loot = go({ dare = hard }).loot
+			sum[hard and 2 or 1] += loot and loot.coins or 0
+			call(pl, "run.leave", {})
+		end
+		check("a harder fight pays about double", sum[2] > sum[1] * 1.6 and sum[2] < sum[1] * 2.4, sum[2] / sum[1])
+	end
+
+	-- all three daily quests
+	Quest.refresh(pl)
+	check("no bonus before all three", not call(pl, "quest.claim", { id = "d_all" }))
+	for _, id in p.daily.list do
+		p.daily.claimed[id] = true
+	end
+	gems = p.gems
+	check("a bonus for all three, once", call(pl, "quest.claim", { id = "d_all" }) and p.gems == gems + Quests.dailyAll.reward.gems and not call(pl, "quest.claim", { id = "d_all" }))
+
+	-- daily gifts wait for a player who was away
+	local day = os.time() // 86400
+	local function back(before: any): number
+		p.login = before
+		Quest.refresh(pl)
+		return p.login.streak
+	end
+	check("the first gift is day 1", back({ day = 0, streak = 0, claimed = true }) == 1)
+	check("a day away changes nothing", back({ day = day - 5, streak = 3, claimed = true }) == 4 and not p.login.claimed)
+	check("an unclaimed gift waits", back({ day = day - 1, streak = 3, claimed = false }) == 3 and back({ day = day - 9, streak = 1, claimed = false }) == 1)
+	check("after day 7 comes day 1", back({ day = day - 1, streak = 7, claimed = true }) == 1)
+	Data._profiles[pl], Data._marks[pl] = nil, nil
+	return result()
+end
+
 -- Two members of one guild win a guild raid (up to 50 s).
 function Tests.guildRaid()
 	local check, result = checker()
