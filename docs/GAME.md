@@ -1,0 +1,119 @@
+# How the game is put together
+
+The whole game is 2D: there is no character walking around (`Players.CharacterAutoLoads` is off). Everything is drawn
+with interface objects. Most files start with a comment that explains them; this page is the map.
+
+## The big picture
+
+```
+Client (screens)  --Request:InvokeServer(action, args)-->  Main.server  -->  a Service handler
+Client (State)    <-- success, result, patch ------------  (rate limit, one action at a time per player)
+```
+
+- `ReplicatedStorage.Remotes` holds `Request` (RemoteFunction) and `Push` (RemoteEvent, server to client).
+- A service lists its actions in `handlers`, for example `H["item.bulk"] = function(player, args)`, and returns
+  `true, result` or `false, "Message for the player."`.
+- To change a profile: `Data.get(player)`, change it, then `Data.mark(player, "items", uid)`. Everything marked is sent
+  back as a patch, and `Client.State` applies it. The client never changes its own copy.
+- Money, items and heroes only move through `EconomyService` (`grant`, `spend`, `addItem`, `addCharacter`).
+- `Main` allows bursts of 15 requests, then 7 a second. During a run it blocks changes to heroes, gear and teams.
+- A new service must be added to the lists in `Main` **and** in `Tools.Bot`.
+
+## Server: `ServerScriptService`
+
+| Script | Job |
+| --- | --- |
+| `Services.DataService` | Loading and saving. One key per player, `UpdateAsync` only, session lock, migrations. If loading fails the player is kicked rather than started from zero |
+| `Services.EconomyService` | The only place that gives or takes anything |
+| `Services.CaseService` | Case openings, on the same odds the client shows |
+| `Services.CharacterService` | Levels, skills, evolution, prestige, awakening, release, teams |
+| `Services.InventoryService` | Wearing, upgrading, selling, bulk clean-up, crafting and the forge |
+| `Services.DungeonService` | Runs: builds rooms, simulates, holds the loot, pays out. Also Infinity |
+| `Services.LootService` | Drop tables |
+| `Services.RaidService` | Raid groups, fifteen rooms for up to four players, hired help for one player |
+| `Services.DuelService` | Duels against house teams or players on the same server |
+| `Services.TradeService` | Trading: any change removes both ready marks; then a pause and a second yes |
+| `Services.WeeklyService` | Boss of the week, damage shared by all servers |
+| `Services.GuildService` | Guilds, points, weekly chests |
+| `Services.BaseService` | Bases, visits, likes |
+| `Services.BoardService` | Leaderboards (OrderedDataStores) |
+| `Services.QuestService` | Counts events (`bump`), pays quests, achievements, book and login rewards. Guild points listen here through `onBump` |
+| `Services.LevelService` | The player's own level |
+| `Services.ShopService` | Shop, settings, optional game passes |
+| `Combat.UnitBuilder` | Turns heroes and enemies into fighters |
+| `Combat.Simulator` | Runs a whole fight in a few milliseconds and returns a list of events |
+| `Tools.*` | `Tests`, `Validate`, `Bot` (plays the real game rules), `JobCheck` |
+
+## Shared: `ReplicatedStorage`
+
+- `Shared.Config`: every tunable number that is not content. Start here for balance.
+- `Shared.Stats`: the one formula for a hero's final numbers, used for fighting and for display.
+- `Shared.*`: rules that server and client both need (`Bulk`, `Duos`, `Collection`, `Guilds`, `Base`, `Arena`, `Smithing`,
+  `PlayerLevel`, `Progress`, `Synergy`, `Rarity`, `Variation`, `Rarest`, `SaveCodec`, `Rng`).
+- `CharacterData`: `Roster` (180 hand-written heroes), `Professions` + `Jobs` (real jobs), `People` (names), `Forge` (builds
+  heroes from jobs, always the same for the same input), `Factory` (compiles a row), `Characters` (the database).
+- `AbilityData.Ability`: the ability language. Skills, traits, item powers, blessings and boss moves are short strings that
+  compile to data; `Describe` turns the same data into text, so descriptions cannot be wrong. Read its header first.
+- `ItemData`, `DungeonData`, `CaseData`, `QuestData`: the content.
+- `UIAssets`: all pixel art, as text. `LookSpec` describes how a look is written.
+
+## Client: `StarterPlayerScripts.Client`
+
+- `App`: goes between screens. A screen in `Screens/` returns `{ title, song, bare, solid, build(ctx, params) }`.
+- `UI`: the kit all screens are built from. Places are `{ x, y, w, h }`: negative x or y counts from the right or bottom
+  edge, `"c"` is centred, and w or h of 0 or less stretches to the far edge minus that margin.
+- `State`: the profile copy. `State.request(action, args)` asks the server.
+- `Cards`: hero cards, item slots, reward chips, guild signs. `Sprite` draws the pixel art.
+- `Effects` + `Films`: everything that flies and flashes. Films are frame-by-frame pixel animations. `Effects` lowers its own
+  amount when the frame rate drops, and `UI.low` (the FX button) lowers it further.
+- `Moves`: how fighters move when they attack. `Faces`: boss faces that react.
+- `Board`: the battlefield is a flat board in the 3D world, filmed by the real camera. See "The camera" below.
+- `Screens.Battle`: plays the events back. The biggest client file.
+- `Guide` (tutorial), `Daily` (daily gift), `Duels` and `Social` (messages from other players), `Reveal` (big moments).
+- `Songs`: the music. To change it, swap the ids there and nothing else. All songs come from Roblox's own free library.
+
+## Content and numbers
+
+- 27,289 heroes: 180 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
+- 8,650 items, 66 enemies, 83 recipes.
+- Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
+  starts stronger (`Rarity` budget).
+- Ten finishes: Normal, Gold, Shadow, Neon, Ancient, Corrupted, Diamond, Rainbow, Galaxy, Cosmic.
+- Ten dungeons in order: forest, castle, crypt, desert, frozen, lava, cyber, sky, shadow, cosmic. Four difficulties each.
+- Hero growth: level caps 20, 40, 60 by evolution; five awakening stars; five prestiges at +25% each.
+- Player level 10 opens trading, after roughly half an hour of play.
+
+## The larger systems
+
+- **Infinity dungeon** (`DungeonData.Endless`): deeper floors give more and rarer loot. A spin gives one blessing every three
+  floors. Boss every tenth floor.
+- **Raids** (`DungeonData.Raids`): three fixed raids, plus the guild raid with three other places every week, as strong as the
+  heroes who enter.
+- **Boss of the week** (`DungeonData.WeekBoss`): changes Monday 00:00 UTC. Three attacks a day, sixty seconds each. Ten levels
+  that all players beat together; each beaten level pays everyone who hit the boss. The total is spread over ten keys and
+  written once a minute, to stay inside the DataStore limits. Last week's rewards can still be claimed.
+- **Guilds** (`Shared.Guilds`): 5,000 coins to found, 30 members, points from normal play, five weekly chests, levels that give
+  +1% coins and XP each. One record per guild plus one that reserves its name.
+- **Hero pairs** (`Shared.Duos`): 41 pairs of jobs. Two such heroes on a team strike together now and then.
+- **Collection** (`Shared.Collection`): a finished set in the Book gives a bonus for good. Not in duels.
+- **Prestige**: a hero at the last cap goes back to level 1 with a star, a new colour and +25% main stats, and keeps gear, skill
+  levels and awakening.
+- **Base** (`Shared.Base`): 8 rooms, 9 pieces of furniture, 7 heroes, 8 shelf places, 34 trophies that must be won.
+- **Forge** (`Shared.Smithing`): heat, hammer, quench. The server works the score out again from the raw taps.
+
+## The camera
+
+- Zooming the interface itself (a UIScale on the battlefield) halved the frame rate. So the field is a `SurfaceGui` on a part far
+  above the map, and only the camera moves. This costs about 2 ms a frame.
+- Do not set `AlwaysOnTop` on that `SurfaceGui`: it hides the whole board.
+- `Board` turns off post effects and uses the Retro tone mapper, or the colours look dull.
+- In `Battle`, `cam.look`, `cam.punch` and `cam.cut` steer it. It frames the living fighters, looks at whoever uses an
+  ultimate, kicks on critical hits, creeps in when a boss charges and slows down on the last kill. With reduced motion it stays still.
+- Ultimates must never pause the fight. The owner asked for that.
+
+## Known limits
+
+- Sprites are built from many small frames, because `EditableImage` needs "Allow Mesh / Image APIs" in the game's security settings.
+  Only the owner may turn that on. It would make the game faster. The code already uses it when available.
+- In Studio nothing is saved unless "Enable Studio Access to API Services" is on: every playtest starts from zero.
+- Game pass ids in `Config.PASSES` are 0, which hides them in the shop.

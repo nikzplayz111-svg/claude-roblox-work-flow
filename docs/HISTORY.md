@@ -1,0 +1,55 @@
+# What was asked for, decided and left open
+
+As of 27 December 2026. The last saved place version is 69. It has **not been published**.
+
+## What the owner asked for, in order
+
+1. The whole game: cases, heroes, teams, dungeons, loot, growth, collection, pixel-art screens for computer, tablet and phone.
+2. Better names. The first ones were silly, so they were all rewritten as plain names.
+3. Faster loading, more than 10,000 heroes from any real job, more than 5,000 items.
+4. Cooler attacks, reacting boss faces, clear signs of who is on the team, a tutorial, daily gifts, no cap on heroes, four items per hero.
+5. Betting items in fights. Not allowed on Roblox, so it became duels where the game pays the prize.
+6. A forge where your timing decides how good the item is.
+7. Far more unusual jobs, from real occupation lists instead of the obvious ones.
+8. Real music, from Roblox's free library until the owner has their own.
+9. Safer and bigger case openings (100, max), a short wait before Done, the job shown on each hero, big moments for rare finds.
+10. Smooth enemy movement, more varied effects, an impact frame when a boss falls, less lag.
+11. Rarer heroes are always stronger. Trading only after about half an hour of play. The game can always be ground forward.
+12. Raids with others, an Infinity dungeon, leaderboards (floor, rarest hero), music off.
+13. Ultimates no longer stop the fight. Better loot deeper in Infinity, a blessing spin every three floors. Attack animations redrawn by
+    hand-like frames, because the old ones looked generic.
+14. Low effects button, cleaner fights, bulk selling, hero pairs, boss of the week, prestige, collection bonuses, guilds, bases.
+15. A camera that zooms in and follows the fight.
+
+## Ideas that were offered but not approved
+
+Do not build these unless the owner asks:
+
+- Tips after a loss
+- Expeditions (sending heroes away for a while)
+- Events in the Infinity dungeon
+- Made-up streamer heroes (Rage Quit Ricky, Lag Spike Lena, One More Game Gabe). The owner said "not now". It came up after the question
+  whether real streamers could be used as heroes. Answer: not without their permission.
+
+## Never tested, because it needs the published game or real people
+
+- Saving and loading with real DataStores
+- Leaderboards, the boss of the week and guilds across several servers
+- Duels, trades, raids, guilds and base visits between two real players
+- How the music sounds, and how smooth it is on a real phone
+
+The rules behind all of these are covered by checks with pretend players and a pretend store. After publishing, the owner should try
+them with a friend first. If something is wrong with saving, that comes before everything else.
+
+## Things only the owner can do
+
+- Publish the place
+- Turn on "Allow Mesh / Image APIs" (faster drawing) and "Enable Studio Access to API Services" (saving in Studio)
+- Create game passes and put their ids into `Config.PASSES`
+- Swap the music in `Client.Songs`
+
+## Where the jobs come from
+
+Occupation lists such as O*NET, the US Dictionary of Occupational Titles, India's NCO 2015, Brazil's CBO, ESCO, ISCO-88, the 1930 US census,
+NHS Health Careers, the Heritage Crafts Red List and UNESCO's intangible heritage. Many of the one-line facts were written from memory and
+not checked one by one.

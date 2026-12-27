@@ -1,0 +1,84 @@
+# Everything Pixel: notes for Claude
+
+A Roblox game, a pixel-art dungeon collector: open cases, collect heroes, build a team of five, watch
+automatic battles, get loot, grow stronger. It was built in Roblox Studio by Claude for the owner of this
+repository. This file is loaded at the start of every session. Read the others when you need them:
+
+- `docs/GAME.md`: how the game is put together, system by system, with the numbers that matter
+- `docs/WORKFLOW.md`: how to change, test, save and upload it, step by step
+- `docs/HISTORY.md`: what was asked for and decided, what was turned down, what is still untested
+- `docs/ADDING-JOBS.md`: how to add more real-world jobs as heroes
+- `tools/`: the scripts used in the workflow
+
+## The most important thing
+
+**The real game lives in Roblox** (the place "Everything Pixel", a Team Create place on the owner's account).
+`src/` is an exact copy of its scripts, made after each update. So:
+
+1. Change scripts **in Studio** through the Roblox Studio tools, not in `src/`.
+2. Then save the place, export to `src/`, commit and push (see `docs/WORKFLOW.md`).
+
+Changing `src/` alone changes nothing in the game. `src/` is handy for reading and searching, after you made
+sure it matches Studio: other people or sessions may have worked on the place since the last commit.
+
+## Starting on a new computer
+
+1. Call `list_roblox_studios`. If none is listed, ask the owner to open Everything Pixel in Studio and to turn
+   on the MCP server in the Assistant settings. The `studio_id` is different every time; look it up.
+2. Several places may be open. Work only in "Everything Pixel". Never touch the owner's other games.
+3. Call `get_studio_state`. If a playtest is running that you did not start, it is the owner playing: ask
+   before you click or stop anything.
+4. Compare Studio with `src/` (checksums, `docs/WORKFLOW.md`). If Studio is newer, export first.
+5. Game code that uses engine features changes fast: the Roblox tools ask you to look at `list_roblox_skills` and
+   `get_best_practices` before planning something new. Do that.
+
+## The owner
+
+- Not a programmer. Explain in short, plain words, no code or jargon, and say what they will see in the game.
+- Wants things done for them, not instructions, and wants it to be really good, not just present.
+- Often sends several wishes in one message, or a new one while you work. Do all of them.
+- When they ask for ideas, list them and wait for a yes before building.
+- Likes to know what was tested and what was not. Say it honestly.
+
+## Lines not to cross without a clear yes in the chat
+
+- **Publishing the place.** Saving is fine (`save_place` never publishes); players only see what is published.
+- Changing game or account settings (HTTP requests, Studio access to API services, "Allow Mesh / Image APIs"), buying
+  anything, downloading files.
+- Never ask for, accept or type a password or token. The owner signs in themselves.
+- This repository is **public**. Never commit real names, email addresses, keys, chat logs or paths from
+  someone's computer.
+- Never force-push.
+
+## Rules of the game itself
+
+- **The server decides everything.** The client only asks and shows. Every request is checked on the server.
+- **No wagering.** Roblox does not allow gambling with things of value, so nobody can stake items, heroes or coins
+  in duels. The game pays the prizes. Plain trading is fine, from player level 10.
+- Cases can only be bought with coins earned in the game, and their odds are shown. If something random is ever
+  sold for Robux, the rules on paid random items (odds, `PolicyService`) apply first.
+- No heroes based on real famous people or brands without their permission, not even with a letter changed.
+- Player-written text (guild names) goes through Roblox's text filter before anyone sees it.
+- No cap on heroes. Four items per hero: a weapon, two pieces of gear, one charm.
+- The player must never get stuck: after a loss there is always something that makes them stronger.
+- Text in the game is short, plain and concrete. No filler, no made-up-sounding names. The owner disliked those.
+
+## Things that break saves
+
+Players' saves store ids. Once the game is published, never rename or remove hero, item, dungeon, case, quest or guild
+fields and ids, nor `Config.STORE_NAME`. New profile fields go into `newProfile()` in `DataService` with a default; a
+changed meaning needs a step in `migrations` and a higher `Config.DATA_VERSION`.
+
+## Checks before every save
+
+All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
+
+| Check | Expect |
+| --- | --- |
+| `Tools.Tests` `.run()`, `.more()`, `.guildRaid()` | 144, 60 and 5 checks, all passed |
+| `Tools.Validate.report()` | "Content OK" (about a minute) |
+| `tools/studio/client-check.luau` | 43 modules, none bad |
+| `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |
+| Play it, on desktop and on a simulated phone | looks right, console clean |
+
+New server rules get a new check in `Tools.Tests`. Run slow checks side by side, and never skip them to save time.

@@ -15,6 +15,17 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 - A battle camera that follows the action, and a low effects mode for weak devices
 - Quests, daily gifts, a tutorial, and screens that fit computers, tablets and phones
 
+## Working on it with Claude on another computer
+
+1. Install the Claude app, Roblox Studio and [Git](https://git-scm.com/downloads), and sign in to each.
+2. Open **Everything Pixel** in Studio. In Studio's Assistant settings, turn on the MCP server, so Claude can reach the game.
+3. In the Claude app, start a new Code session and send this:
+
+   > Clone https://github.com/nikzplayz111-svg/claude-roblox-work-flow into a new folder, read CLAUDE.md and the docs folder, then
+   > check that you can reach Everything Pixel in Roblox Studio.
+
+[CLAUDE.md](CLAUDE.md) and the [docs](docs) folder explain the game, how updates are made, and what was decided so far.
+
 ## Where things are
 
 | Folder | What it holds |
@@ -25,6 +36,8 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 | `src/ServerScriptService/Tools` | Tests, content checks and a bot that plays the game |
 | `src/ReplicatedStorage` | Heroes, abilities, items, dungeons, cases, quests and pixel art |
 | `src/StarterPlayer/StarterPlayerScripts/Client` | Everything the player sees: screens, effects, sound |
+| `docs`, `CLAUDE.md` | How the game works, how updates are made, and what was decided |
+| `tools` | Scripts for checking the game and copying it from Studio into this folder |
 
 ## Opening it with Rojo
 

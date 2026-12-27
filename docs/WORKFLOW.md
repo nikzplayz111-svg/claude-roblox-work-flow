@@ -1,0 +1,114 @@
+# How an update is made
+
+Look, change, check, play, save, export, upload. The files in `tools/studio` are meant to be sent through `execute_luau`; always
+pass `studio_id`, `datamodel_type` and a `timeout` (a call without a timeout once hung).
+
+## 1. Is `src` the same as the game?
+
+```
+powershell -File tools/checksums.ps1
+```
+
+prints the number of scripts, their total and a list. `tools/studio/export.luau` prints the same count and total for Studio. Equal
+means equal. If they differ, someone changed the game since the last commit: export first (step 6).
+
+## 2. Change
+
+- Copy `tools/studio/edit.luau` and fill in the replacements. It checks that every search text exists exactly once and that the result
+  compiles, before it changes anything. If it reports an error, nothing was changed: fix it and send the whole thing again.
+- New module: `Instance.new("ModuleScript")`, set name and parent, then `UpdateSourceAsync`.
+- Edits made while a playtest runs only show up in the next playtest.
+
+## 3. Check (Edit mode)
+
+First run `tools/studio/refresh.luau`, or the tests use old code. Then, side by side in one message:
+
+```lua
+return require(game.ServerScriptService.Tools.Tests).run()        -- 144 checks, 12 s
+return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
+return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
+return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
+return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
+```
+
+plus `tools/studio/client-check.luau`, and `tools/studio/effects-check.luau` after touching effects. A healthy bot loses now and
+then from the fourth dungeon on, keeps getting stronger, and never gets stuck.
+
+New server rules get checks in `Tests.more()`: `Bot.new(id)` gives a pretend player and profile, `call(player, "action", args)` goes
+through the real handler, `fakeStore()` stands in for a DataStore (`s.fail = 1` makes the next write fail).
+
+## 4. Play
+
+`get_studio_state` first. Start with `start_stop_play`, wait about nine seconds, then skip ahead on the **Server**:
+
+```lua
+local player = game.Players:GetPlayers()[1]
+local Dev = game:FindFirstChild("Dev", true)
+Dev:Invoke(player, { coins = 900000, gems = 100, essence = 2000, unlock = 9, noGuide = true, gear = 40,
+	heroes = { "captain_ada", "theo", "sumi", "solace", "velvet" } })
+Dev:Invoke(player, { level = 60, floor = 65, playerXp = 60000, team = true })
+return "ok"
+```
+
+`Dev` only exists in Studio. More options are listed above it in `Main.server.luau`. Theo + Sumi and Solace + Velvet are hero pairs. Other
+good heroes: `nyx_carter`, `lucien_valor`, `jett:Gold`, `orion_pike`, `miles_rowe`.
+
+Clicking: run `tools/studio/buttons.luau` on the Client to get the points. On desktop the y of a click is the y in the screenshot minus 58.
+If the mouse tool reports an error, take a screenshot before trying again: the click may have worked.
+
+Phone: in Edit mode, before starting play:
+
+```lua
+game:GetService("StudioDeviceSimulatorService"):SetDeviceAsync("samsung_galaxy_a16") -- tablet: "ipad_9th_generation"
+```
+
+On that phone add 47 to every x (the notch). Afterwards always `:StopSimulationAsync()`.
+
+Movement: record with `video_capture`, then `tools/contact-sheet.ps1` makes one picture out of many frames. A fight ends within seconds, so
+the boss of the week (it lasts up to a minute) is the best place to look at effects and the camera.
+
+At the end read the console. These lines are normal in Studio: the DataStore ones ("Saving is off in this Studio session") and
+"EditableImage is not accessible". Anything else is a bug. Then stop the playtest you started.
+
+Measuring speed only means something when the computer is not busy with other things. Compare two versions in the same session, not
+against numbers from another day.
+
+## 5. Save
+
+`save_place` in Edit mode. It makes a new version on Roblox and never publishes.
+
+## 6. Export to `src`
+
+1. `powershell -File tools/checksums.ps1`, copy the list.
+2. Paste it into `HAVE` in `tools/studio/export.luau` and run that in Edit mode. It says how many bins there are.
+3. Run `return _G.X(1)`, `return _G.X(2)` and so on, each in its own call, all in the same message. Each answer is so long that Claude
+   Code saves it to a file in this session's `tool-results` folder and shows the path.
+4. `powershell -File tools/unpack.ps1 -In "<that tool-results folder>"` within six minutes. It writes the files and checks each one.
+5. `powershell -File tools/checksums.ps1` again. Count and total must match what Studio printed.
+
+The scripts never pass through the chat, so nothing can be mistyped. A script that was renamed or deleted in Studio leaves its old file in
+`src`: then the count is too high. Delete that file.
+
+File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.luau`.
+
+## 7. Upload
+
+- If something big was added, update `README.md` and the files in `docs`.
+- Check for private things before committing: names, email addresses, paths with a user name, keys.
+- Commit with a no-reply GitHub address, not a real one: this repository is public.
+- `git push origin main`. If it asks for a login, the owner signs in themselves in the browser window that Git opens.
+- Confirm that `git rev-parse HEAD` equals `git ls-remote origin refs/heads/main`, then tell the owner in plain words what is new, what was
+  tested, what was not, and that players only see it after publishing.
+
+## Mistakes already made, so you do not have to
+
+- `]]` inside `[[ ]]` ends the text early. Use `[==[ ]==]`.
+- `require` on the running Server from `execute_luau` gives a separate copy of a module, without the live data. Use `Dev`.
+- A compile check does not find errors inside functions. The effects check exists because of that.
+- The first look at big effect animations froze the game for half a second. They are now drawn ahead of time (`Effects.prepare`) and frame
+  by frame. Do not compute a whole big film during a fight.
+- Throwing away and rebuilding pooled pieces caused stutter. Pools are large, and give back one piece at a time.
+- Damage numbers on top of each other are unreadable. `fx.text` joins repeated hits that share a key.
+- Tiny title letters turn to mush on phones. `UI.text` switches to the body font below a certain size.
+- Text must fit on the phone too. Check every new screen there.
+- After opening many cases the Done button waits a second, and rapid clicking must never buy another case.
