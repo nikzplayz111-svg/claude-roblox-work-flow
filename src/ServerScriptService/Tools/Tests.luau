@@ -206,12 +206,7 @@ function Tests.run()
 	check("negative material sale refused", not call(pl, "mat.sell", { id = "mossbark", n = -5 }))
 	check("NaN material sale refused", not call(pl, "mat.sell", { id = "mossbark", n = 0 / 0 }))
 	check("locked recipe refused", (function()
-		for _, rec in require(RS.ItemData.Recipes).list do
-			if rec.unlock then
-				return not call(pl, "craft", { id = rec.id })
-			end
-		end
-		return false
+		return not call(pl, "craft", { id = "sword.frostiron.thirst" }) and not call(pl, "craft", { id = "ingot_frozen" })
 	end)())
 
 	-- four items: a weapon, two different pieces of gear and a charm
@@ -292,12 +287,16 @@ function Tests.run()
 	p.cleared.forest = 1
 	p.coins = 1e6
 	local bag = count(p.items)
-	local okF, begun = call(pl, "forge.begin", { id = "gear_forest_weapon" })
+	local plain: string? = nil
+	for _, e in require(RS.ItemData.Recipes).book("Weapon") do
+		plain = plain or e.place == 1 and e.rarity == "Uncommon" and e.id or nil
+	end
+	local okF, begun = call(pl, "forge.begin", { id = plain })
 	check("the forge starts and takes materials", okF and begun.seed and p.coins < 1e6 and count(p.items) == bag, begun)
 	okF, begun = call(pl, "forge.finish", play(true))
 	check("rushed work still gives a plain item", okF and begun.item.q == Smithing.QUICK and count(p.items) == bag + 1)
 	check("one session, one item", not call(pl, "forge.finish", play(true)) and count(p.items) == bag + 1)
-	call(pl, "forge.begin", { id = "gear_forest_weapon" })
+	call(pl, "forge.begin", { id = plain })
 	require(Services.InventoryService).cleanup(pl)
 	check("walking away loses nothing", count(p.items) == bag + 2)
 	local base2, good = { id = helm, r = "Rare", lv = 0, q = 0 }, { id = helm, r = "Rare", lv = 0, q = 100 }
@@ -989,6 +988,31 @@ function Tests.extras()
 		return r.room or r
 	end
 
+	-- letting the game choose
+	local best = Dungeons.bestBoon
+	local rest = { "treasure", "elite", "boss" }
+	check("a hurt team gets healing", best({ "fury", "mercy", "last_stand" }, 0.3, rest) == "mercy" and best({ "mercy", "fury" }, 0.98, rest) == "fury")
+	check("an easy run takes loot", best({ "fury", "scavenger", "stoneskin" }, 0.99, rest) == "scavenger" and best({ "fury", "scavenger", "stoneskin" }, 0.6, rest) == "stoneskin")
+	check("never what makes it worse", best({ "all_in", "momentum", "keen_eye" }, 0.7, { "boss" }) == "keen_eye")
+	check("every blessing has a place", (function()
+		for _, a in Dungeons.boons do
+			for _, h in { 0, 0.5, 1 } do
+				if best({ a.id }, h, rest) ~= a.id or best({ a.id }, h, {}) ~= a.id then
+					return false
+				end
+			end
+		end
+		return true
+	end)())
+	check("auto blessings can be set", call(pl, "settings.set", { key = "autoBoon", value = true }) and p.settings.autoBoon == true and not call(pl, "settings.set", { key = "autoBoon", value = 1 }))
+	-- a potion and a meal for the road
+	p.mats.potion_might_stone, p.mats.meal_forest_soup, p.mats.tome_small = 1, 1, 1
+	local function run(potion, meal)
+		return (call(pl, "run.start", { dungeon = "forest", difficulty = "Normal", potion = potion, meal = meal }))
+	end
+	check("only potions are drunk, only meals are eaten", not run("meal_forest_soup") and not run(nil, "potion_might_stone") and not run("tome_small") and not run({}) and not run("potion_might") and p.mats.potion_might_stone == 1)
+	check("one potion and one meal per run", run("potion_might_stone", "meal_forest_soup") and (p.mats.potion_might_stone or 0) == 0 and (p.mats.meal_forest_soup or 0) == 0 and p.mats.tome_small == 1)
+	call(pl, "run.leave", {})
 	-- a harder fight
 	local first = start()
 	check("three different blessings", #first.boons == 3 and first.boons[1] ~= first.boons[2] and first.boons[2] ~= first.boons[3] and first.boons[1] ~= first.boons[3])
@@ -1291,7 +1315,7 @@ function Tests.guildRaid()
 	return result() .. " (reached room " .. last .. ", wins " .. wins .. ")"
 end
 
--- Crafting: smith levels, wishes, odds, the workbench. No waiting, about a second.
+-- Crafting: smith levels, fixed recipes, prices, potions, the workbench. No waiting, about a second.
 function Tests.crafting()
 	local check, result = checker()
 	local Crafting = require(RS.Shared.Crafting)
@@ -1336,91 +1360,190 @@ function Tests.crafting()
 	end)())
 	check("levels stop at the top", Crafting.level(1e9) == Crafting.MAX_LEVEL)
 
-	-- wishes are refused until the smith is good enough
-	atLevel(1)
-	local id = "gear_forest_weapon"
+	-- one recipe, one fixed thing
+	check("the book has 10,000 recipes", Recipes.count() >= 10000, Recipes.count())
+	local id = "sword.mossbound.thirst"
 	local coins = p.coins
-	for name, wish in { kind = { kind = "bow" }, bath = { bath = "oil" }, power = { power = "thirst" }, sigils = { sigils = 1 } } do
-		wish.id = id
-		check("level 1 may not choose " .. name, not call(pl, "craft", wish) and not call(pl, "forge.begin", wish) and p.coins == coins)
+	-- a gear recipe of every rarity, from the first place
+	local of: { [string]: string } = {}
+	for _, tab in Items.slots do
+		for _, e in Recipes.book(tab) do
+			if e.place == 1 then
+				of[e.rarity] = of[e.rarity] or e.id
+			end
+		end
 	end
-	atLevel(20)
-	for name, wish in { ["a helmet kind"] = { kind = "helm" }, ["a made-up kind"] = { kind = "gun" }, ["a table"] = { kind = {} }, ["a boot effect"] = { power = "haste" }, ["a made-up bath"] = { bath = "lava" }, ["4 sigils"] = { sigils = 4 }, ["half a sigil"] = { sigils = 0.5 }, ["minus sigils"] = { sigils = -1 }, ["NaN sigils"] = { sigils = 0 / 0 } } do
-		wish.id = id
-		check("weapon refuses " .. name, not call(pl, "craft", wish) and p.coins == coins)
-	end
-	local wish = { id = id, kind = "bow", power = "thirst", bath = "oil", sigils = 3 }
-	local price = Crafting.cost(Recipes.byId[id], wish, 20)
-	local before = { bark = p.mats.mossbark, wood = p.mats.heartwood, sigil = p.mats.boss_sigil }
-	local ok, r = call(pl, "craft", wish)
-	local item = ok and p.items[r.item.uid]
-	check("wishes come true", item and item.id:match("^bow%.[%a_]+%.thirst$") and item.b == "oil" and item.q == 70, item)
-	check("the shown price is what goes", p.coins == coins - price.coins and p.mats.mossbark == before.bark - price.mossbark and p.mats.heartwood == before.wood - price.heartwood and p.mats.boss_sigil == before.sigil - 3 and price.mossbark == 12 and price.heartwood == 5, price)
-	check("a master makes Epic or better", (function()
-		for _ = 1, 60 do
-			local _, x = call(pl, "craft", { id = id })
-			if Rarity.index(p.items[x.item.uid].r) < 4 then
+	check("every rarity can be made", (function()
+		for _, rarity in Rarity.order do
+			if not of[rarity] then
+				return false
+			end
+		end
+		return true
+	end)(), of)
+	check("a rarity opens at its smith level", (function()
+		for _, rarity in Rarity.order do
+			local need = Recipes.SMITH[rarity]
+			if need > 1 then
+				atLevel(need - 1)
+				if call(pl, "craft", { id = of[rarity] }) or call(pl, "forge.begin", { id = of[rarity] }) then
+					return false
+				end
+			end
+			rich()
+			atLevel(need)
+			local ok, r = call(pl, "craft", { id = of[rarity] })
+			local item = ok and p.items[r.item.uid]
+			if not item or item.id ~= of[rarity] or item.r ~= rarity or item.b then
 				return false
 			end
 		end
 		return true
 	end)())
-	rich()
-	p.items = {}
-
-	-- the shown odds are the real ones
-	atLevel(1)
-	local sum, chance = 0, {}
-	for _, e in Crafting.odds(40, 0, "Rare") do
-		sum += e[2]
-		chance[e[1] ] = e[2]
-	end
-	check("odds add up to 100", math.abs(sum - 100) < 1e-6 and not chance.Common and not chance.Uncommon, sum)
-	local n, seen = 6000, {}
-	local Loot = require(Services.LootService)
-	for _ = 1, n do
-		local x = Loot.gear("forest", Crafting.shift(40, 0), "Weapon", "Rare")
-		seen[x.r] = (seen[x.r] or 0) + 1
-	end
-	check("rolls match the odds", math.abs((seen.Rare or 0) / n * 100 - chance.Rare) < 3.5 and math.abs((seen.Epic or 0) / n * 100 - chance.Epic) < 3.5 and math.abs((seen.Legendary or 0) / n * 100 - chance.Legendary) < 2.5, seen)
-	local function epicUp(quality, sigils)
-		local total = 0
-		for _, e in Crafting.odds(quality, sigils, "Rare") do
-			total += e[1] ~= "Rare" and e[2] or 0
+	check("the same thing every time, at any quality", (function()
+		for _, level in { 12, 16, 20 } do
+			for _ = 1, 25 do
+				rich()
+				atLevel(level)
+				local ok, r = call(pl, "craft", { id = of.Legendary, sigils = 3, kind = "bow", r = "Secret" })
+				local item = ok and p.items[r.item.uid]
+				if not item or item.id ~= of.Legendary or item.r ~= "Legendary" or item.q ~= Crafting.quick(level) then
+					return false
+				end
+			end
 		end
-		return total
+		return true
+	end)())
+	p.items = {}
+	rich()
+	atLevel(20)
+	local low, high = Items.stats({ id = of.Rare, r = "Rare", q = 0 }), Items.stats({ id = of.Rare, r = "Rare", q = 100 })
+	check("quality moves the stats", (function()
+		for stat, v in low do
+			if high[stat] == v and math.abs(v) > 1 then
+				return false
+			end
+		end
+		return next(low) ~= nil
+	end)(), { low, high })
+	local r = Recipes.get(of.Epic)
+	local price = Crafting.cost(r, 20)
+	local before = table.clone(p.mats)
+	coins = p.coins
+	check("the shown price is what goes", call(pl, "craft", { id = of.Epic }) and coins - p.coins == price.coins and (function()
+		for key, n in r.mats do
+			if before[key] - p.mats[key] ~= n or price[key] ~= n then
+				return false
+			end
+		end
+		return true
+	end)(), price)
+	coins = p.coins
+	local odd = {}
+	for name, bad in { ["nothing"] = false, ["a number"] = 7, ["a table"] = {}, ["a made-up id"] = "gun.mossbound.thirst", ["a wrong effect"] = "sword.mossbound.haste", ["a relic id"] = "last_star", ["a relic below Legendary"] = "relic.last_star.Epic", ["a found material"] = "mossbark", ["a mark"] = "mark_forest" } do
+		if call(pl, "craft", { id = bad or nil }) or call(pl, "forge.begin", { id = bad or nil }) then
+			table.insert(odd, name)
+		end
 	end
-	check("work and sigils help", epicUp(90, 0) > epicUp(40, 0) and epicUp(90, 2) > epicUp(90, 1) and epicUp(100, 3) < 85, epicUp(100, 3))
+	check("nonsense makes nothing", #odd == 0 and p.coins == coins, odd)
+	p.cleared.lava = nil
+	check("a place must be cleared", not call(pl, "craft", { id = "sword.obsidian.thirst" }) and not call(pl, "craft", { id = "ingot_lava" }) and p.coins == coins)
+	p.cleared.lava = 1
+
+	-- how hard: the plain finds everything comes down to
+	local worth: { [string]: number } = {}
+	local function finds(recipe): number
+		if worth[recipe.id] then
+			return worth[recipe.id]
+		end
+		local n = 0
+		for key, amount in recipe.mats do
+			local maker = Recipes.maker(key)
+			-- a rare find is worth four common ones
+			n += amount * (if key:match("^ingot_") or key:match("^potion_") or key:match("^tome_") then finds(maker) / maker.out.n elseif maker then 4 else 1)
+		end
+		worth[recipe.id] = n
+		return n
+	end
+	check("each rarity is much harder than the one before", (function()
+		local last = 0
+		for i, rarity in Rarity.order do
+			local n = finds(Recipes.get(of[rarity]))
+			if n < last * (i > 7 and 1.3 or 1.7) then
+				return false
+			end
+			last = n
+		end
+		return finds(Recipes.get(of.Legendary)) > 250 and last > 5000
+	end)(), worth)
+	check("the top needs what only Nightmare bosses drop", (function()
+		for _, tab in Items.slots do
+			for _, e in Recipes.book(tab) do
+				local top = Rarity.index(e.rarity) >= 7
+				local mats = Recipes.get(e.id).mats
+				if top ~= (mats.nightmare_shard ~= nil) or (Rarity.index(e.rarity) >= 5) ~= (mats["mark_" .. e.unlock] ~= nil) then
+					return false
+				end
+			end
+		end
+		return true
+	end)())
+
+	-- potions, food, books
+	rich()
+	p.mats.potion_might_stone_2 = nil
+	local might = p.mats.potion_might_2
+	local ok
+	ok, r = call(pl, "craft", { id = "potion_might_stone_2", n = 3 })
+	check("two potions become one mix", ok and p.mats.potion_might_stone_2 == 3 and might - p.mats.potion_might_2 == 3 and r.reward.potion_might_stone_2 == 3, r)
+	check("the first time is noted and teaches more", r.first == true and p.made.potion_might_stone_2 == 3 and r.smith.gain == 8 * 4, r)
+	ok, r = call(pl, "craft", { id = "potion_might_stone_2" })
+	check("the second time is not a first", ok and not r.first and p.made.potion_might_stone_2 == 4 and r.smith.gain == 8)
+	check("different recipes are counted", p.stats.recipes == Economy.count(p.made), p.stats.recipes)
+
+	-- pins
+	check("pinning", call(pl, "craft.pin", { id = of.Secret }) and p.pins[of.Secret] and call(pl, "craft.pin", { id = of.Secret }) and not p.pins[of.Secret] and not call(pl, "craft.pin", { id = "nope" }) and not call(pl, "craft.pin", {}))
+	local pinned = 0
+	for i = 1, Crafting.MAX_PINS + 3 do
+		pinned += call(pl, "craft.pin", { id = Recipes.book("Boots")[i].id }) and 1 or 0
+	end
+	check("a board has room for 12", pinned == Crafting.MAX_PINS and Economy.count(p.pins) == Crafting.MAX_PINS)
+	p.items = {}
 
 	-- supplies in batches
 	p.mats.tome_small, coins = nil, p.coins
+	p.made.tome_small = 1
 	ok, r = call(pl, "craft", { id = "tome_small", n = 10 })
-	check("ten at once", ok and p.mats.tome_small == 10 and coins - p.coins == 600 and r.reward.tome_small == 10 and r.smith.gain == 20, r)
+	check("ten at once", ok and p.mats.tome_small == 10 and coins - p.coins == 380 and r.reward.tome_small == 10 and r.smith.gain == 20, r)
 	coins = p.coins
 	check("silly amounts refused", not call(pl, "craft", { id = "tome_small", n = 0 }) and not call(pl, "craft", { id = "tome_small", n = 1.5 }) and not call(pl, "craft", { id = "tome_small", n = 101 }) and not call(pl, "craft", { id = "tome_small", n = -3 }) and not call(pl, "craft", { id = "tome_small", n = 0 / 0 }) and not call(pl, "craft", { id = "tome_small", n = "9" }) and p.coins == coins)
-	p.coins = 599
-	check("no batch on credit", not call(pl, "craft", { id = "tome_small", n = 10 }) and p.coins == 599 and p.mats.tome_small == 10)
+	p.coins = 379
+	check("no batch on credit", not call(pl, "craft", { id = "tome_small", n = 10 }) and p.coins == 379 and p.mats.tome_small == 10)
 	rich()
-	check("gear ignores the amount", call(pl, "craft", { id = id, n = 50 }) and bag() == 1)
+	check("gear ignores the amount", call(pl, "craft", { id = of.Common, n = 50 }) and bag() == 1)
 	check("nothing can be crafted and sold for a profit", (function()
-		for _, rec in Recipes.list do
-			local cost, worth = 0, rec.out.mat and Materials.get(rec.out.mat).sell * rec.out.n or 0
-			for key, amount in Crafting.cost(rec, {}, 20) do
-				cost += key == "coins" and amount or key ~= "essence" and Materials.get(key).sell * amount or 0
-			end
-			if worth >= cost and worth > 0 then
-				return false
+		for _, tab in Recipes.tabs do
+			for _, e in Recipes.book(tab) do
+				local rec = Recipes.get(e.id)
+				local cost, worth = 0, rec.out.mat and Materials.get(rec.out.mat).sell * rec.out.n or Items.sellValue({ id = rec.out.item, r = rec.out.r, lv = 0 })
+				for key, amount in Crafting.cost(rec, 20) do
+					cost += key == "coins" and amount or key ~= "essence" and Materials.get(key).sell * amount or 0
+				end
+				if worth >= cost then
+					warn("profit", rec.id, worth, cost)
+					return false
+				end
 			end
 		end
 		return true
 	end)())
 
 	-- smithing XP and the goal that counts it
-	p.smith, p.stats.smithlevel = 0, nil
-	call(pl, "craft", { id = id })
-	call(pl, "craft", { id = id })
-	call(pl, "craft", { id = id })
-	check("quick work teaches a little", p.smith == 30 and Crafting.level(p.smith) == 2 and p.stats.smithlevel == 2, p.smith)
+	p.smith, p.stats.smithlevel, p.made = 0, nil, {}
+	for _ = 1, 5 do
+		call(pl, "craft", { id = of.Common })
+	end
+	check("quick work teaches a little, the first time more", p.smith == 10 + 4 * 5 and Crafting.level(p.smith) == 2 and p.stats.smithlevel == 2, p.smith)
 
 	-- the workbench
 	p.items = {}
@@ -1474,7 +1597,7 @@ function Tests.crafting()
 		rich()
 		return call(pl, "craft.merge", { uid = uid, feed = Crafting.feed(p, uid) }) and p.items[uid].r
 	end
-	check("Mythic needs level 16, and is the end", mergeAt(15, "Epic") == "Legendary" and not mergeAt(15, "Legendary") and mergeAt(16, "Legendary") == "Mythic" and not mergeAt(20, "Mythic"))
+	check("merging to Legendary needs level 14, and is the end", mergeAt(13, "Rare") == "Epic" and not mergeAt(13, "Epic") and mergeAt(14, "Epic") == "Legendary" and not mergeAt(20, "Legendary"))
 
 	-- reforging
 	atLevel(4)
@@ -1482,6 +1605,8 @@ function Tests.crafting()
 	ok, r = call(pl, "forge.again", { uid = blade })
 	check("reforging starts", ok and r.seed and p.items[blade] ~= nil)
 	Inventory.cleanup(pl)
+	local id = of.Common
+	atLevel(4)
 	local novice = { heat = {}, hits = table.create(7, 0), quench = 0 }
 	call(pl, "forge.begin", { id = id })
 	Inventory._age(pl, 100)

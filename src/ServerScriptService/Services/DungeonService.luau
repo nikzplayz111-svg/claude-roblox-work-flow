@@ -429,14 +429,17 @@ H["run.start"] = function(player: Player, a: any)
 		return false, none
 	end
 	local extra, cost = run.extra, {}
-	if a.potion ~= nil then
-		local m = type(a.potion) == "string" and Materials.get(a.potion)
-		if not m or not m.use or not m.use.run then
-			return false, "That is not a potion."
-		end
-		cost[m.id] = 1
-		for _, h in Ability.parseHooks(m.use.run) do
-			table.insert(extra, h)
+	for _, slot in { "potion", "meal" } do
+		local id = a[slot]
+		if id ~= nil then
+			local m = type(id) == "string" and Materials.get(id)
+			if not m or not m.use or m.use.slot ~= slot then
+				return false, "That is not a " .. slot .. "."
+			end
+			cost[m.id] = 1
+			for _, h in Ability.parseHooks(m.use.run) do
+				table.insert(extra, h)
+			end
 		end
 	end
 	if difficulty.key then

@@ -1,10 +1,12 @@
 --!strict
 --[[
-	Crafting. GEAR: pick a place and a type, then as many wishes as your smith level allows, and see
-	the exact odds and numbers before you pay. WORKBENCH: improve gear you already have. The other
-	tabs make relics, evolution materials and supplies. The rules and prices are in Shared.Crafting.
+	Crafting. Left: what kind of thing. Middle: the recipe book, about 10,000 recipes, to search and
+	filter. Right: the recipe itself, what it needs and what comes out. IMPROVE is the workbench for
+	gear you already have. The rules and prices are in Shared.Crafting, the recipes in ItemData.Recipes.
+	A recipe always makes the same item; good work at the forge only makes its stats higher.
 ]]
 local RS = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Client = script.Parent.Parent
 local App = require(Client.App)
 local UI = require(Client.UI)
@@ -12,34 +14,47 @@ local Theme = require(Client.Theme)
 local State = require(Client.State)
 local Sfx = require(Client.Sfx)
 local Cards = require(Client.Cards)
+local Sprite = require(Client.Sprite)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
 local Recipes = require(RS.ItemData.Recipes)
+local Brews = require(RS.ItemData.Brews)
 local Crafting = require(RS.Shared.Crafting)
 local Rarity = require(RS.Shared.Rarity)
 local Stats = require(RS.Shared.Stats)
+local Ability = require(RS.AbilityData.Ability)
+local Describe = require(RS.AbilityData.Describe)
 
 local Screen = { title = "CRAFT", song = "menu" }
-local TABS = { "GEAR", "WORKBENCH", "RELICS", "EVOLUTION", "SUPPLIES" }
-local TAB_OF = { RELICS = "Relics", EVOLUTION = "Evolution", SUPPLIES = "Supplies" } :: { [string]: string }
-local order: { any }? = nil -- the list on screen, sorted when its tab was opened
-local view = { tab = "GEAR", place = nil :: string?, slot = "Weapon", kind = nil :: string?, power = nil :: string?, bath = nil :: string?, sigils = 0, id = nil :: string?, item = nil :: string?, filter = "All", n = 1 }
 
--- which recipe makes a material
-local makes: { [string]: any } = {}
-for _, r in Recipes.list do
-	if r.out.mat then
-		makes[r.out.mat] = r
-	end
-end
+-- { tab, words on the button, icon, colour }
+local TABS = {
+	{ "Pins", "Pinned", "star", 0xF2BE2E }, { "Weapon", "Weapons", "sword", 0xCBD7E6 }, { "Helmet", "Helmets", "helm", 0x8FB4E0 }, { "Armor", "Armor", "plate", 0x9AA7C8 },
+	{ "Boots", "Boots", "boots", 0xC98F55 }, { "Charm", "Charms", "ring", 0xF2BE2E }, { "Relic", "Relics", "heart", 0xE0506A }, { "Potion", "Potions", "potion", 0xE86AD0 },
+	{ "Food", "Food", "meat", 0xE08A3A }, { "Part", "Parts", "ingot", 0xCBD7E6 }, { "Book", "Books", "book", 0x4FA4F7 },
+} :: { { any } }
+local SORTS = { "Ready first", "Easiest first", "Rarest first" }
+local view = { tab = "Weapon", place = nil :: any, rarity = nil :: string?, effect = nil :: string?, text = "", ready = false, sort = 1, id = nil :: string?, n = 1, item = nil :: string?, filter = "All", trail = {} :: { string } }
 
 local function smith(): number
 	return (Crafting.level(State.p.smith))
 end
 
-local function isOpen(r: any): boolean
-	return not r.unlock or (State.p.cleared[r.unlock] or 0) >= 1
+-- Short enough for a tile: 950, 1.2K, 54K, 1.3M
+local function tiny(n: number): string
+	if n >= 1e6 then
+		return (string.format("%.1fM", math.floor(n / 1e5) / 10):gsub("%.0M", "M"))
+	elseif n >= 1e4 then
+		return math.floor(n / 1000) .. "K"
+	elseif n >= 1000 then
+		return (string.format("%.1fK", math.floor(n / 100) / 10):gsub("%.0K", "K"))
+	end
+	return tostring(math.floor(n))
+end
+
+local function capital(text: string): string
+	return text:sub(1, 1):upper() .. text:sub(2)
 end
 
 -- "Attack, Health, less Speed"
@@ -86,6 +101,9 @@ function Screen.showItem(got: any, title: string, before: any?)
 		if got.smith then
 			UI.text(body, "+" .. got.smith.gain .. " XP", { 0, 90, 84, 18 }, { size = 15, font = "bold", align = "c", color = Theme.good })
 			UI.text(body, "for your smith", { 0, 106, 90, 16 }, { size = 13, align = "c", color = Theme.muted })
+			if got.first then
+				UI.text(body, "First time: double XP", { 0, 126, 88, 34 }, { size = 14, font = "bold", align = "c", wrap = true, valign = "t", color = Theme.gold })
+			end
 		end
 		local scroll = UI.scroll(body, { 98, 0, 0, -46 }, { auto = false })
 		scroll.CanvasSize = UDim2.fromOffset(0, Cards.itemText(scroll, 0, 0, 276, item, before))
@@ -104,7 +122,7 @@ local function showSmith()
 	UI.modal({ title = "SMITH LEVEL " .. level, w = 580, h = 440, edge = Theme.gold }, function(body)
 		local top = level >= Crafting.MAX_LEVEL
 		UI.bar(body, { 0, 0, 0, 22 }, Theme.gold, top and 1 or into / need, { text = top and "Master smith" or into .. " / " .. need .. " XP to level " .. level + 1, size = 15 })
-		UI.text(body, "Everything you make gives XP. Forging by hand gives twice as much as quick craft, good work even more. Each level also makes it 2% cheaper in coins" .. (level > 1 and " (now " .. (level - 1) * 2 .. "%)." or "."), { 0, 28, 0, 52 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+		UI.text(body, "Rarer things give more XP. Forging by hand gives twice as much as quick craft, and the first time you make something counts double. Each level also makes everything 2% cheaper in coins" .. (level > 1 and " (now " .. (level - 1) * 2 .. "%)." or "."), { 0, 28, 0, 52 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
 		local scroll = UI.scroll(body, { 0, 86, 0, 0 }, { auto = false })
 		for i, perk in Crafting.perks do
 			local has = level >= perk[1]
@@ -118,27 +136,86 @@ local function showSmith()
 	end)
 end
 
---[[ A list to pick one thing from. rows: { key, icon, color, name, text, note }.
+--[[ A list to pick one thing from. rows: { key, icon, color, name, nameColor, text, note }.
 	Yields nothing; onPick gets the key. ]]
 local function choose(title: string, hint: string, rows: { any }, current: any, onPick: (any) -> ())
 	UI.modal({ title = title, w = 560, h = 460 }, function(body, close)
 		UI.text(body, hint, { 0, 0, -30, 34 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
-		local scroll = UI.scroll(body, { 0, 38, 0, 0 }, { auto = false })
-		for i, row in rows do
+		local scroll = UI.scroll(body, { 0, hint == "" and 0 or 38, 0, 0 }, { auto = false })
+		local y = 0
+		for _, row in rows do
 			local on = row.key == current
-			local b = UI.button(scroll, { 0, (i - 1) * 60, -14, 55 }, { text = "", name = "Pick" .. tostring(row.key or "Any"), kind = on and "primary" or "quiet", onClick = function()
+			local h = row.text and 55 or 40
+			local b = UI.button(scroll, { 0, y, -14, h }, { text = "", name = "Pick" .. tostring(row.key or "Any"), kind = on and "primary" or "quiet", onClick = function()
 				close()
 				onPick(row.key)
 			end })
-			UI.icon(b.body, row.icon, row.color, { 9, "c", 36, 36 })
-			UI.text(b.body, row.name, { 56, 5, -110, 18 }, { size = 17, font = "bold", color = on and Theme.ink or Theme.text, trunc = true })
-			UI.text(b.body, row.text, { 56, 23, -10, 28 }, { size = 14, wrap = true, valign = "t", color = on and Theme.ink or Theme.muted }).LineHeight = 0.95
+			local s = row.text and 36 or 28
+			UI.icon(b.body, row.icon, row.color, { 9, "c", s, s })
+			UI.text(b.body, row.name, row.text and { 56, 5, -110, 18 } or { 48, 0, -150, 0 }, { size = 17, font = "bold", color = on and Theme.ink or row.nameColor or Theme.text, trunc = true })
+			if row.text then
+				UI.text(b.body, row.text, { 56, 23, -10, 28 }, { size = 14, wrap = true, valign = "t", color = on and Theme.ink or Theme.muted }).LineHeight = 0.95
+			end
 			if row.note then
-				UI.text(b.body, row.note, { -10, 5, 150, 18 }, { size = 14, align = "r", color = on and Theme.ink or Theme.info })
+				UI.text(b.body, row.note, { -10, row.text and 5 or 0, 150, row.text and 18 or 0 }, { size = 14, align = "r", color = on and Theme.ink or Theme.info })
+			end
+			y += h + 5
+		end
+		scroll.CanvasSize = UDim2.fromOffset(0, y)
+	end)
+end
+
+--[[ What has to be made first for a recipe, as steps { recipe, n } in the right order, when
+	everything can come from what is in the bag right now. Nil when something has to be found. ]]
+local function plan(r: any, n: number, level: number): { any }?
+	local stock: { [string]: number } = {}
+	local steps: { any } = {}
+	local function take(key: string, amount: number, depth: number): boolean
+		local have = stock[key] or State.has(key)
+		if have >= amount then
+			stock[key] = have - amount
+			return true
+		end
+		local maker = Recipes.maker(key)
+		if not maker or depth > 6 or Crafting.why(State.p, maker, level) then
+			return false
+		end
+		local times = math.ceil((amount - have) / maker.out.n)
+		stock[key] = have + times * maker.out.n - amount
+		for other, cost in Crafting.cost(maker, level, times) do
+			if not take(other, cost, depth + 1) then
+				return false
 			end
 		end
-		scroll.CanvasSize = UDim2.fromOffset(0, #rows * 60)
-	end)
+		table.insert(steps, { r = maker, n = times })
+		return true
+	end
+	for key, amount in Crafting.cost(r, level, n) do
+		if not take(key, amount, 1) then
+			return nil
+		end
+	end
+	return steps
+end
+
+-- How much of the price is there, 0 to 1.
+local function progress(r: any, level: number): number
+	local sum, count = 0, 0
+	for key, amount in Crafting.cost(r, level) do
+		if amount > 0 then
+			sum += math.min(State.has(key) / amount, 1)
+			count += 1
+		end
+	end
+	return count > 0 and sum / count or 1
+end
+
+-- What a potion or meal does, and what a hero gets from a book.
+local function useText(m: any): string?
+	if m.use and m.use.run then
+		return Describe.hooks(Ability.parseHooks(m.use.run))
+	end
+	return nil
 end
 
 -- the screen ---------------------------------------------------------------------------
@@ -154,17 +231,27 @@ function Screen.build(ctx: any, params: any)
 		end)
 	end
 	if params.uid and State.p.items[params.uid] then
-		view.tab, view.item, view.filter = "WORKBENCH", params.uid, "All"
+		view.tab, view.item, view.filter = "Improve", params.uid, "All"
 		params.uid = nil
+	elseif params.id and Recipes.get(params.id) then
+		view.id, view.tab, view.text, view.trail = params.id, Recipes.get(params.id).tab, "", {}
+		view.place, view.rarity, view.effect, view.ready = "all", nil, nil, false
+		params.id = nil
 	end
-	order = nil
 	local root, W, H = ctx.root, ctx.W, ctx.H
 	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
-	local page = UI.frame(root, { 10, 50, -10, -8 })
-	local pw, ph = W - 20, H - 58
-	local small = ph < 330 -- a phone
-	local draw: () -> ()
-	local pickTab: (string) -> ()
+	local small = H < 390 -- a phone
+	local RAIL = 104
+	local left = RAIL + 18 -- where the rest starts
+	local pw = W - left - 10
+	local head = UI.frame(root, { left, 8, pw - 166, 34 })
+	local page = UI.frame(root, { left, 48, -10, -8 })
+	local ph = H - 56
+	local drawTab: () -> ()
+	local drawBook: (keep: boolean?) -> ()
+	local drawDetail: () -> ()
+	local refreshCards: () -> () = function() end
+	local benchAt = Vector2.zero
 
 	-- the smith, top right
 	local badge = UI.button(root, { -10, 8, 158, 34 }, { text = "", name = "Smith", kind = "quiet", tip = "What your smith can do, and what comes next.", onClick = showSmith })
@@ -177,17 +264,52 @@ function Screen.build(ctx: any, params: any)
 		badgeBar(level >= Crafting.MAX_LEVEL and 1 or into / need)
 	end
 
+	-- the rail ----------------------------------------------------------------------------
+	local rail = UI.scroll(root, { 10, 8, RAIL, -60 }, { auto = false })
+	rail.ScrollBarThickness = 4
+	local railButtons: { [string]: any } = {}
+	local rh = math.max(math.floor((H - 68) / #TABS), 36)
+	local function paintRail()
+		for key, b in railButtons do
+			local on = key == view.tab
+			b.button.set({ kind = on and "primary" or "quiet" })
+			b.label.TextColor3 = on and Theme.ink or Theme.text
+		end
+	end
+	local function pickTab(tab: string)
+		if view.tab ~= tab then
+			view.tab, view.effect, view.id, view.n, view.trail, view.text = tab, nil, nil, 1, {}, ""
+		end
+		paintRail()
+		drawTab()
+	end
+	local function railButton(parent: Instance, at: { any }, tab: string, words: string, icon: string, color: any)
+		local b = UI.button(parent, at, { text = "", name = "Tab" .. tab, kind = "quiet", onClick = function()
+			pickTab(tab)
+		end })
+		UI.icon(b.body, icon, color, { 6, "c", 26, 26 })
+		railButtons[tab] = { button = b, label = UI.text(b.body, words, { 37, 0, -2, 0 }, { size = 15, font = "bold" }) }
+	end
+	for i, t in TABS do
+		railButton(rail, { 0, (i - 1) * rh, RAIL - 5, rh - 4 }, t[1], t[2], t[3], t[4])
+	end
+	rail.CanvasSize = UDim2.fromOffset(0, #TABS * rh - 4)
+	railButton(root, { 10, -8, RAIL - 5, 44 }, "Improve", "Improve", "hammer", 0xF2BE2E)
+
 	-- where a material comes from, with a way to get there
 	local function where(key: string)
 		local icon, color, name, tip = Cards.info(key)
 		local places = {}
 		for _, d in Dungeons.list do
-			if table.find(d.mats, key) or table.find(d.evo, key) then
+			if table.find(d.mats, key) or table.find(d.evo, key) or key == "mark_" .. d.id or key == "nightmare_shard" and (State.p.cleared[d.id] or 0) >= 3 or key == "boss_sigil" and (State.p.cleared[d.id] or 0) >= 1 then
 				table.insert(places, d)
 			end
 		end
-		local maker = makes[key]
-		UI.modal({ title = name:upper(), w = 460, h = 170 + (#places + (maker and 1 or 0)) * 46 }, function(body, close)
+		-- the hardest one that is open pays best
+		if #places > 3 then
+			places = { places[#places], places[#places - 1] }
+		end
+		UI.modal({ title = name:upper(), w = 460, h = 170 + #places * 46 }, function(body, close)
 			UI.icon(body, icon, color, { 0, 0, 52, 52 })
 			UI.text(body, "You have " .. UI.short(State.has(key)), { 64, 0, 0, 18 }, { size = 17, font = "bold" })
 			UI.text(body, tip, { 64, 20, 0, 66 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
@@ -200,77 +322,19 @@ function Screen.build(ctx: any, params: any)
 				end })
 				y += 46
 			end
-			if maker then
-				UI.button(body, { 0, y, 0, 40 }, { text = "MAKE IT HERE", size = 9, kind = "primary", disabled = not isOpen(maker), why = "Clear the dungeon it comes from first.", onClick = function()
-					close()
-					view.id, view.n = maker.id, 1
-					pickTab(maker.tab:upper())
-				end })
-			end
 		end)
 	end
 
-	-- The price, one line each: what it is, what you have, what it takes. Tap a line to see where
-	-- to find it. On a phone two share a line, without their names. Returns the height.
-	local function needs(parent: Instance, y: number, cost: { [string]: number }, width: number): number
-		local keys = Cards.sortedKeys(cost)
-		local half = (width - 14) / 2
-		for i, key in keys do
-			local right = small and i % 2 == 0
-			local icon, color, name = Cards.info(key)
-			local have, need = State.has(key), cost[key]
-			local row = UI.button(parent, small and { right and half + 4 or 0, y, half, 27 } or { 0, y, -10, 27 }, { text = "", name = "Need_" .. key, kind = "quiet", onClick = function()
-				where(key)
-			end })
-			UI.icon(row.body, icon, color, { 6, "c", 22, 22 })
-			if not small then
-				UI.text(row.body, name, { 34, 0, -120, 0 }, { size = 15, trunc = true })
-			end
-			UI.text(row.body, UI.short(have) .. " / " .. UI.short(need), { -8, 0, 130, 0 }, { size = 16, font = "bold", align = "r", color = have >= need and Theme.good or Theme.bad })
-			if not small or right or i == #keys then
-				y += 31
-			end
-		end
-		return y
-	end
+	-- the book ----------------------------------------------------------------------------
+	local setGrid: any = nil
+	local list: { any } = {}
+	local countText: TextLabel
+	local empty: TextLabel
+	local detailBox: Frame
 
-	local function heading(parent: Instance, y: number, text: string, note: string?)
-		UI.text(parent, text, { 0, y, 200, 14 }, { font = "title", size = 9, color = Theme.gold })
-		if note then
-			UI.text(parent, note, { -12, y - 1, 260, 16 }, { size = 14, align = "r", color = Theme.muted })
-		end
-	end
-
-	local function gated(key: string): string?
-		return not Crafting.can(smith(), key) and "Opens at smith level " .. Crafting.at[key] or nil
-	end
-
-	local function powerRows(slot: string, any: boolean): { any }
-		local rows: { any } = any and { { icon = "question", color = 0x8E99B0, name = "Any effect", text = "Every effect is equally likely." } } or {}
-		local base = Items.basesBySlot[slot][1]
-		local r = slot == "Charm" and "Legendary" or "Epic"
-		for _, key in Items.powersBySlot[slot] do
-			local name = Items.powers[key][1]
-			table.insert(rows, { key = key, icon = "spark", color = 0xC08CFF, name = name:sub(1, 1):upper() .. name:sub(2), text = Items.describe({ id = base .. ".mossbound." .. key, r = r }) })
-		end
-		return rows
-	end
-	local function powerHint(slot: string): string
-		return slot == "Charm" and "A charm's effect wakes up at Legendary. The numbers are for a Legendary charm." or "The numbers are for an Epic piece. They grow with the rarity."
-	end
-	local function bathRows(any: boolean): { any }
-		local rows: { any } = any and { { icon = "flask", color = 0x3E8FD8, name = "Plain water", text = "Costs nothing and adds nothing." } } or {}
-		for _, bath in Items.baths do
-			table.insert(rows, { key = bath.key, icon = bath.icon, color = bath.color, name = bath.name, text = bath.desc, note = "+ " .. statWords(bath.stats) })
-		end
-		return rows
-	end
-
-	-- gear --------------------------------------------------------------------------------
-	local function gearTab()
-		local level = smith()
-		-- the furthest open place first
-		if not view.place then
+	local function placeKey(): any
+		if view.place == nil then
+			-- the furthest place that is cleared
 			view.place = "forest"
 			for _, d in Dungeons.list do
 				if (State.p.cleared[d.id] or 0) >= 1 then
@@ -278,233 +342,594 @@ function Screen.build(ctx: any, params: any)
 				end
 			end
 		end
-		local place = Dungeons.get(view.place)
-		local r = Recipes.byId["gear_" .. place.id .. "_" .. view.slot:lower()]
-		local open = isOpen(r)
-		-- wishes from before (another profile, say) only count if this smith can do them
-		local function may(key: string, value: any): any
-			return Crafting.can(level, key) and value or nil
-		end
-		local opts = { kind = may("kind", view.kind), power = may("power", view.power), bath = may("bath", view.bath), sigils = math.min(view.sigils, Crafting.maxSigils(level)) }
-		local cost = Crafting.cost(r, opts, level)
-		local ready = open and State.canPay(cost)
+		return view.place
+	end
+	-- Potions, books, relics and pins are few enough to show from everywhere at once.
+	local function hasPlaces(): boolean
+		return view.tab ~= "Pins" and view.tab ~= "Book" and view.tab ~= "Relic" and view.tab ~= "Potion"
+	end
+	local function hasEffects(): boolean
+		return Items.powersBySlot[view.tab] ~= nil or view.tab == "Potion"
+	end
 
-		-- 1: where the metal comes from
-		local aw = 190
-		local places = UI.scroll(page, { 0, 0, aw, 0 }, { auto = false })
-		for i, d in Dungeons.list do
-			local clear = (State.p.cleared[d.id] or 0) >= 1
-			local on = d == place
-			local b = UI.button(places, { 0, (i - 1) * 42, aw - 12, 38 }, { text = "", name = "Place" .. d.id, kind = on and "primary" or "quiet", onClick = function()
-				view.place = d.id
-				draw()
-			end })
-			local mat = Materials.get(d.mats[1])
-			UI.icon(b.body, clear and mat.icon or "lock", clear and mat.color or 0x6E6A80, { 7, "c", 26, 26 })
-			UI.text(b.body, d.name, { 40, 0, -4, 0 }, { size = 15, font = "bold", trunc = true, color = on and Theme.ink or clear and Theme.text or Theme.muted })
-		end
-		places.CanvasSize = UDim2.fromOffset(0, #Dungeons.list * 42)
-
-		-- 2: what it should be
-		local bx = aw + 6
-		local bw = math.floor((pw - bx - 8) * 0.44)
-		local mid = UI.frame(page, { bx, 0, bw, 0 })
-		local sw = (bw - 16) / 5
-		for i, slot in Items.slots do
-			UI.button(mid, { (i - 1) * (sw + 4), 0, sw, 38 }, { icon = Cards.slotIcon[slot], iconSize = 26, name = "Type" .. slot, kind = view.slot == slot and "primary" or "quiet", tip = slot, onClick = function()
-				if view.slot ~= slot then
-					view.slot, view.kind, view.power = slot, nil, nil
-					draw()
-				end
-			end })
-		end
-		local rowH = 46
-		local function option(i: number, key: string, icon: string, color: any, label: string, value: string, onClick: () -> ())
-			local why = gated(key)
-			local b = UI.button(mid, { 0, 46 + (i - 1) * (rowH + 4), 0, rowH }, { text = "", name = "Wish" .. key, kind = "quiet", disabled = why ~= nil, why = why, onClick = onClick })
-			UI.icon(b.body, why and "lock" or icon, why and 0x6E6A80 or color, { 9, "c", 28, 28 })
-			UI.text(b.body, label, { 48, 4, 120, 16 }, { size = 14, color = Theme.muted })
-			UI.text(b.body, why or value, { 48, 20, -10, 20 }, { size = 16, font = "bold", trunc = true, color = why and Theme.muted or Theme.text })
-			return b
-		end
-		local base = opts.kind and Items.bases[opts.kind]
-		option(1, "kind", base and base[3] or "question", 0xCBD7E6, "Kind", base and base[1] or "Any " .. view.slot:lower(), function()
-			local rows: { any } = { { icon = "question", color = 0x8E99B0, name = "Any " .. view.slot:lower(), text = "Every kind is equally likely." } }
-			for _, key in Items.basesBySlot[view.slot] do
-				local b = Items.bases[key]
-				table.insert(rows, { key = key, icon = b[3], color = 0xCBD7E6, name = b[1], text = statWords(b[4]) .. "." .. (b[5] and " For " .. table.concat(b[5], ", ") .. "." or " For everyone.") })
+	local function gather()
+		local source: { any } = {}
+		local text = view.text:lower()
+		if #text >= 2 then
+			for _, tab in Recipes.tabs do
+				table.move(Recipes.book(tab), 1, #Recipes.book(tab), #source + 1, source)
 			end
-			choose("WHICH KIND?", "Asking for one kind takes 4 more " .. Materials.get(place.mats[1]).name .. " and some coins.", rows, view.kind, function(key)
-				view.kind = key
-				draw()
-			end)
-		end)
-		local power = opts.power and Items.powers[opts.power]
-		option(3, "power", "spark", power and 0xC08CFF or 0x8E99B0, "Effect", power and power[1]:sub(1, 1):upper() .. power[1]:sub(2) or "Any effect", function()
-			choose("WHICH EFFECT?", powerHint(view.slot) .. " Costs 2 more " .. Materials.get(place.mats[2]).name .. " and some coins.", powerRows(view.slot, true), view.power, function(key)
-				view.power = key
-				draw()
-			end)
-		end)
-		local bath = opts.bath and Items.bath[opts.bath]
-		option(2, "bath", bath and bath.icon or "flask", bath and bath.color or 0x3E8FD8, "Quench in", bath and bath.name .. ": + " .. statWords(bath.stats) or "Plain water", function()
-			choose("QUENCH IN WHAT?", "The bath adds a stat that grows with the item. Costs 1 more " .. Materials.get(place.mats[2]).name .. " and some coins.", bathRows(true), view.bath, function(key)
-				view.bath = key
-				draw()
-			end)
-		end)
-		-- sigils: a counter
-		local most = Crafting.maxSigils(level)
-		local sigilWhy = gated("sigil1")
-		if sigilWhy then
-			option(4, "sigil1", "sigil", 0xE0506A, "Boss Sigils", "", function() end)
+		elseif view.tab == "Pins" then
+			for id in State.p.pins do
+				table.insert(source, Recipes.get(id))
+			end
 		else
-			local box = UI.panel(mid, { 0, 46 + 3 * (rowH + 4), 0, rowH }, { color = Theme.raised })
-			UI.icon(box, "sigil", 0xE0506A, { 9, "c", 28, 28 })
-			UI.text(box, "Boss Sigils", { 48, 4, 120, 16 }, { size = 14, color = Theme.muted })
-			UI.text(box, opts.sigils .. " of " .. most, { 48, 20, 100, 20 }, { size = 16, font = "bold" })
-			UI.tip(box, "<b>Boss Sigils</b>\nEach one tilts the rarity in your favour. Look at the odds.")
-			UI.button(box, { -52, 5, 40, 34 }, { text = "-", name = "SigilLess", font = "bold", size = 22, kind = "plain", disabled = opts.sigils <= 0, onClick = function()
-				view.sigils = opts.sigils - 1
-				draw()
-			end })
-			UI.button(box, { -8, 5, 40, 34 }, { text = "+", name = "SigilMore", font = "bold", size = 22, kind = "plain", disabled = opts.sigils >= most, why = most < 3 and "More sigils open at smith level " .. (most == 1 and Crafting.at.sigil2 or Crafting.at.sigil3) .. "." or "Three is the most.", onClick = function()
-				view.sigils = opts.sigils + 1
-				draw()
-			end })
+			source = Recipes.book(view.tab)
 		end
-		if not small then
-			-- room to spare: what else is up to chance
-			local names = {}
-			for _, key in Items.originsByDungeon[place.id] do
-				table.insert(names, Items.origins[key][1])
+		local words = text:split(" ")
+		local place = hasPlaces() and #text < 2 and placeKey() or "all"
+		local level = smith()
+		local out, rank = {}, {}
+		for _, e in source do
+			local ok = (place == "all" or e.unlock == place) and (not view.rarity or e.rarity == view.rarity)
+			if ok and view.effect and #text < 2 then
+				local brew = Materials.brew[e.id]
+				ok = e.power == view.effect or brew ~= nil and (brew.a and brew.a.key == view.effect or brew.b and brew.b.key == view.effect)
 			end
-			UI.text(mid, "Metal from " .. place.name .. " comes out " .. table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names] .. ". Each adds its own small stat.", { 4, 46 + 4 * (rowH + 4) + 4, -4, 54 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+			if ok and #text >= 2 then
+				local name = (e.low or e.name:lower()) .. " " .. e.rarity:lower()
+				for _, word in words do
+					if not name:find(word, 1, true) then
+						ok = false
+						break
+					end
+				end
+			end
+			if ok then
+				local open = Crafting.why(State.p, e, level) == nil
+				local ready = open and State.canPay(Crafting.cost(Recipes.get(e.id), level))
+				if ready or not view.ready then
+					table.insert(out, e)
+					local i = Rarity.index(e.rarity)
+					rank[e] = view.sort == 3 and -i * 100 + e.place or (view.sort == 1 and (ready and 0 or open and 1e5 or 2e5) or 0) + (ready and view.sort == 1 and 1000 - i * 100 or i * 100) + (e.place or 0)
+				end
+			end
+		end
+		table.sort(out, function(a, b)
+			if rank[a] ~= rank[b] then
+				return rank[a] < rank[b]
+			end
+			return a.name < b.name
+		end)
+		list = out
+	end
+
+	local function openRecipe(id: string, from: string?, n: number?)
+		if from then
+			table.insert(view.trail, from)
+		else
+			table.clear(view.trail)
+		end
+		view.id, view.n = id, n or 1
+		refreshCards()
+		drawDetail()
+	end
+
+	local CARD_H = 60
+	local function card(parent: Instance): any
+		local gui, paint = UI.panel(parent, { 0, 0, 180, CARD_H }, { notch = 3 })
+		local tile = UI.frame(gui, { 6, 6, 44, 44 }, Theme.slot)
+		local art = UI.icon(tile, "sword", 0xFFFFFF, { "c", "c", 38, 38 })
+		local name = UI.text(gui, "", { 56, 5, -8, 32 }, { size = 14, font = "bold", wrap = true, valign = "c" })
+		name.LineHeight = 0.92
+		local note = UI.text(gui, "", { 56, 37, -8, 13 }, { size = 12.5, color = Theme.muted, trunc = true })
+		local lock = UI.icon(tile, "lock", 0xF2BE2E, { -1, -1, 18, 18 }, { ZIndex = 3 })
+		local made = UI.icon(tile, "check", 0x74DB74, { 1, 1, 16, 16 }, { ZIndex = 3 })
+		local track = UI.frame(gui, { 6, -5, -6, 4 }, Theme.ink)
+		local fill = UI.frame(track, { 0, 0, 1, 4 }, Theme.gold)
+		local self: any = { gui = gui }
+		local base, edge = Theme.panel, Theme.ink
+		function self.set(e: any)
+			self.e = e
+			local r, level = Rarity.get(e.rarity), smith()
+			local why = Crafting.why(State.p, e, level)
+			local part = progress(Recipes.get(e.id), level)
+			local on = view.id == e.id
+			base, edge = r.dark:Lerp(Theme.panel, why and 0.8 or 0.55), on and Theme.text or r.color:Lerp(Theme.ink, why and 0.6 or 0.15)
+			paint(base, edge)
+			Sprite.icon(art, e.icon, e.color)
+			art.ImageTransparency = why and 0.45 or 0
+			tile.BackgroundColor3 = r.dark:Lerp(Theme.ink, 0.55)
+			-- the piece on the first line, its effect on the second
+			local first, second = e.name:match("^(.-) (of .+)$")
+			if not second then
+				first, second = e.name:match("^(.- and) (.+)$")
+			end
+			name.Text = first and first .. "\n" .. second or e.name
+			name.TextSize = 12.5
+			name.TextColor3 = why and r.color:Lerp(Theme.muted, 0.5) or r.color
+			lock.Visible, made.Visible = why ~= nil, State.p.made[e.id] ~= nil
+			local mat = not why and e.out and e.out.mat
+			local ready = not why and part >= 1
+			note.Text = why and why:gsub("%.$", ""):gsub(" first$", "") or ready and "READY" .. (mat and ", have " .. UI.short(State.has(mat)) or "") or e.rarity .. (mat and ", have " .. UI.short(State.has(mat)) or "")
+			note.TextColor3 = ready and Theme.good or Theme.muted
+			fill.Size = UDim2.fromScale(math.clamp(part, 0, 1), 1)
+			fill.BackgroundColor3 = part >= 1 and Theme.good or Theme.gold:Lerp(Theme.ink, why and 0.4 or 0)
+		end
+		UI.hit(gui, function()
+			if self.e then
+				openRecipe(self.e.id)
+			end
+		end, function(on)
+			paint(on and Theme.lighter(base, 0.12) or base, on and Theme.text or edge)
+		end)
+		return self
+	end
+
+	function drawBook(keep: boolean?)
+		gather()
+		if not view.id or not keep and not table.find(list, view.id) then
+			local found = false
+			for _, e in list do
+				found = found or e.id == view.id
+			end
+			if not found and #view.trail == 0 then
+				view.id, view.n = list[1] and list[1].id, 1
+			end
+		end
+		local done = 0
+		for _, e in list do
+			done += State.p.made[e.id] and 1 or 0
+		end
+		countText.Text = UI.short(#list) .. (#list == 1 and " recipe" or " recipes") .. (done > 0 and ", " .. UI.short(done) .. " made" or "")
+		empty.Visible = #list == 0
+		empty.Text = view.tab == "Pins" and #view.text < 2 and "Tap the star on a recipe to keep it here." or view.ready and "Nothing you can make right now. Turn off CAN MAKE to see the rest." or "No recipe like that."
+		setGrid(list, keep)
+		drawDetail()
+	end
+
+	-- the recipe --------------------------------------------------------------------------
+	local halo: { any }? = nil
+	ctx.track(RunService.RenderStepped:Connect(function()
+		local h = halo
+		if not h or not h.art.Parent or not UI.motion then
+			return
+		end
+		local now = os.clock()
+		h.art.Position = UDim2.new(0.5, -h.size / 2, 0.5, math.floor(-h.size / 2 + math.sin(now * 2) * 2.5 + 0.5))
+		for i, m in h.motes do
+			local t = (now * (0.22 + i * 0.03) + i * 0.37) % 1
+			m.Position = UDim2.new((i * 0.29) % 1, 0, 1 - t, 0)
+			m.BackgroundTransparency = 0.25 + t * 0.75
+		end
+	end))
+
+	local making = false
+	local shownAt: { any } = {} -- the recipe on screen and how far it was scrolled
+	function drawDetail()
+		local before = detailBox:FindFirstChild("Info", true)
+		if before and shownAt[1] == view.id then
+			shownAt[2] = (before :: ScrollingFrame).CanvasPosition
+		else
+			shownAt = { view.id, Vector2.zero }
+		end
+		UI.clear(detailBox)
+		halo = nil
+		local r = view.id and Recipes.get(view.id)
+		if not r then
+			return
+		end
+		local level = smith()
+		local rar = Rarity.get(r.rarity)
+		local why = Crafting.why(State.p, r, level)
+		local gear = r.out.item ~= nil
+		local dw = pw - math.floor(pw * 0.56) - 8
+		local panel = UI.panel(detailBox, { 0, 0, 0, 0 }, { soft = true, edge = rar.color:Lerp(Theme.ink, 0.25) })
+		local inner = UI.frame(panel, { 12, 10, -12, -12 })
+		local iw = dw - 24
+		local y = 0
+
+		-- the way back when you came from another recipe
+		local from = view.trail[#view.trail]
+		if from then
+			UI.button(inner, { 0, 0, 0, 26 }, { text = "Back to " .. Recipes.get(from).name, name = "Trail", font = "bold", size = 14, icon = "back", iconSize = 16, kind = "plain", sound = "back", onClick = function()
+				view.id, view.n = table.remove(view.trail) :: string, 1
+				refreshCards()
+				drawDetail()
+			end })
+			y = 31
 		end
 
-		-- 3: price, odds and numbers
-		local panel = UI.panel(page, { bx + bw + 8, 0, 0, 0 }, { soft = true })
-		local detail = UI.frame(panel, { 14, 10, -12, -12 })
-		local tile = UI.panel(detail, { 0, 0, 50, 50 }, { color = Theme.slot, notch = 3 })
-		UI.icon(tile, base and base[3] or r.icon, r.color, { "c", "c", 38, 38 })
-		UI.text(detail, place.name .. " " .. (base and base[1] or view.slot), { 60, 2, 0, 22 }, { size = 17, font = "bold", color = Theme.gold, trunc = true })
-		UI.text(detail, power and power[1] or "with any effect", { 60, 25, 0, 18 }, { size = 15, color = power and Theme.info or Theme.muted, trunc = true })
-		local info = UI.scroll(detail, { 0, 58, 0, -50 }, { auto = false })
+		-- the piece itself, in the light of its rarity
+		local sh = small and 70 or 92
+		local stage = UI.frame(inner, { 0, y, 0, sh }, rar.dark:Lerp(Theme.ink, 0.45), { ClipsDescendants = true })
+		UI.frame(stage, { 0, 0, 0, 2 }, rar.color)
+		UI.frame(stage, { 0, -0.01, 0, 2 }, rar.color)
+		local spot = UI.frame(stage, { 0, 0, sh + 6, sh }, nil, { ClipsDescendants = true })
+		for i = 3, 1, -1 do
+			local s = sh * (0.34 + i * 0.2)
+			UI.frame(spot, { "c", "c", s, s * 0.8 }, rar.color, { BackgroundTransparency = 0.95 - (3 - i) * 0.07 })
+		end
+		local size = small and 54 or 70
+		local art = UI.icon(spot, r.icon, r.color, { "c", "c", size, size }, { ZIndex = 4, ImageTransparency = why and 0.35 or 0 })
+		local motes = {}
+		for i = 1, 3 + rar.i do
+			motes[i] = UI.frame(spot, { 0, sh, 3, 3 }, rar.color, { ZIndex = 3 })
+		end
+		halo = { art = art, size = size, motes = motes }
+		local nx = sh + 10
+		UI.text(stage, r.name, { nx, 5, -36, small and 32 or 38 }, { size = (small or #r.name > 28) and 14.5 or 17, font = "bold", wrap = true, valign = "c", color = rar.color })
+		local kind = gear and Items.get(r.out.item).slot or r.tab == "Part" and "Part" or r.tab == "Book" and (r.id == "rift_key" and "Key" or "Book") or r.tab
+		UI.text(stage, r.rarity .. " " .. (r.tab == "Relic" and "relic" or kind:lower()), { nx, small and 37 or 45, -8, 16 }, { size = 14.5, font = "bold" })
+		local made = State.p.made[r.id]
+		UI.text(stage, made and "Made " .. UI.short(made) .. (made == 1 and " time" or " times") or "First time: double XP", { nx, small and 52 or 63, -8, 15 }, { size = 13.5, color = made and Theme.muted or Theme.gold })
+		local pinned = State.p.pins[r.id] == true
+		UI.button(stage, { -4, 6, 30, 30 }, { icon = "star", iconColor = pinned and 0xF2BE2E or 0x6E6A80, iconSize = 20, name = "Pin", z = 6, kind = "quiet", tip = pinned and "Pinned. Tap to take it off your list." or "Pin this recipe to find it again under Pinned.", onClick = function()
+			if State.request("craft.pin", { id = r.id }) then
+				UI.toast(State.p.pins[r.id] and "Pinned." or "Pin removed.", "good", "star", 0xF2BE2E)
+				if view.tab == "Pins" then
+					drawBook(true)
+				else
+					drawDetail()
+				end
+			end
+		end })
+		y += sh + 6
+
+		-- how many
+		local bottom = 44
+		local cost1 = Crafting.cost(r, level)
+		local most = 1
+		if not gear then
+			most = Crafting.MAX_BATCH
+			for key, n in cost1 do
+				if n > 0 then
+					most = math.min(most, math.floor(State.has(key) / n))
+				end
+			end
+			view.n = math.clamp(view.n, 1, Crafting.MAX_BATCH)
+			bottom = 86
+		else
+			view.n = 1
+		end
+		local cost = Crafting.cost(r, level, view.n)
+		local ready = why == nil and State.canPay(cost)
+
+		-- what goes in: a tile for each thing. Tap one to make it or to see where it drops.
+		local info = UI.scroll(inner, { 0, y, 0, -bottom - 4 }, { auto = false })
 		info.Name = "Info"
-		local dw = pw - (bx + bw + 8) - 26
-		local y = needs(info, 0, cost, dw) + (small and 1 or 6)
+		local iy = 0
+		local keys = Cards.sortedKeys(cost)
+		local per = #keys <= 4 and 4 or 5
+		local tw = math.floor((iw - 10 - (per - 1) * 5) / per)
+		local th = small and 50 or 58
+		local tiles: { any } = {}
+		for i, key in keys do
+			local icon, color, name = Cards.info(key)
+			local have, need = State.has(key), cost[key]
+			local enough = have >= need
+			local maker = Recipes.maker(key)
+			local tile = UI.panel(info, { (i - 1) % per * (tw + 5), iy + math.floor((i - 1) / per) * (th + 5), tw, th }, { color = Theme.slot, edge = enough and Theme.good:Lerp(Theme.ink, 0.25) or Theme.bad, notch = 2, flat = true, name = "Need_" .. key })
+			local pic = UI.icon(tile, icon, color, { "c", 4, th - 24, th - 24 }, { ZIndex = 2 })
+			UI.text(tile, key == "coins" and tiny(need) or tiny(have) .. "/" .. tiny(need), { 1, -3, -1, 15 }, { size = key ~= "coins" and #tiny(have) + #tiny(need) > 6 and 11.5 or 13.5, font = "bold", align = "c", stroke = 1.5, z = 3, color = enough and Theme.good or Theme.bad })
+			if maker and not enough then
+				UI.icon(tile, "anvil", 0xF2BE2E, { -3, 3, 15, 15 }, { ZIndex = 3 })
+			end
+			UI.tip(tile, "<b>" .. name .. "</b>\nYou have " .. UI.short(have) .. ", this takes " .. UI.short(need) .. "." .. (maker and "\nTap to make it." or "\nTap to see where to get it."))
+			UI.hit(tile, function()
+				if maker then
+					openRecipe(maker.id, r.id, math.clamp(math.ceil((need - have) / maker.out.n), 1, Crafting.MAX_BATCH))
+				else
+					where(key)
+				end
+			end)
+			tiles[i] = pic
+		end
+		iy += math.ceil(#keys / per) * (th + 5) + 3
 
+		-- what comes out
 		local quick = Crafting.quick(level)
-		local floor = Crafting.floor(level, r.out.floor)
-		heading(info, y, "ODDS")
-		UI.text(info, "Quick", { -76, y - 1, 60, 16 }, { size = 14, align = "r", color = Theme.muted })
-		UI.text(info, "Perfect", { -12, y - 1, 60, 16 }, { size = 14, align = "r", color = Theme.muted })
-		y += 18
-		local best = Crafting.odds(100, opts.sigils, floor)
-		local function percent(n: number): string
-			return n >= 10 and string.format("%.0f%%", n) or n >= 0.1 and string.format("%.1f%%", n) or string.format("%.3f%%", n)
-		end
-		for i, e in Crafting.odds(quick, opts.sigils, floor) do
-			local c = Rarity.get(e[1]).color
-			local row = UI.frame(info, { 0, y, -10, 19 }, i % 2 == 1 and Theme.slot or nil)
-			UI.frame(row, { 4, 5, 9, 9 }, c)
-			UI.text(row, e[1], { 20, 0, 120, 0 }, { size = 15, font = "bold", color = c })
-			UI.text(row, percent(e[2]), { -66, 0, 60, 0 }, { size = 15, align = "r" })
-			UI.text(row, percent(best[i][2]), { -2, 0, 60, 0 }, { size = 15, align = "r", color = Theme.good })
-			y += 19
-		end
-		UI.text(info, "Perfect is quality 100 at the forge. Worse work gets odds between the two, never below quick.", { 0, y + 2, -12, 32 }, { size = 13, wrap = true, valign = "t", color = Theme.muted })
-		y += 40
-
-		heading(info, y, "NUMBERS", "quality 0 to 100")
-		y += 18
-		if base then
-			local charm = view.slot == "Charm"
-			local shown = charm and { "Legendary", "Mythic" } or { "Rare", "Legendary" }
-			local x1, x2 = -98, -12
-			UI.text(info, shown[1], { x1, y, 80, 16 }, { size = 14, align = "r", color = Rarity.get(shown[1]).color })
-			UI.text(info, shown[2], { x2, y, 80, 16 }, { size = 14, align = "r", color = Rarity.get(shown[2]).color })
-			y += 18
-			-- every origin this place has, from the worst work to the best
-			local ranges: { any } = {}
-			local known = table.clone(base[4])
-			for stat, v in bath and bath.stats or {} do
-				known[stat] = (known[stat] or 0) + v
-			end
-			for i, rarity in shown do
-				local lo, hi = {}, {}
-				for _, origin in Items.originsByDungeon[place.id] do
-					local id = opts.kind .. "." .. origin .. "." .. (opts.power or Items.powersBySlot[view.slot][1])
-					for stat, v in Items.stats({ id = id, r = rarity, q = 0, b = opts.bath }) do
-						lo[stat] = math.min(lo[stat] or v, v)
-					end
-					for stat, v in Items.stats({ id = id, r = rarity, q = 100, b = opts.bath }) do
-						hi[stat] = math.max(hi[stat] or v, v)
-					end
-				end
-				ranges[i] = { lo, hi }
-			end
+		if gear then
+			local id, rarity = r.out.item, r.out.r
+			local lo, hi = Items.stats({ id = id, r = rarity, q = quick }), Items.stats({ id = id, r = rarity, q = 100 })
+			UI.text(info, "ALWAYS THIS ITEM", { 0, iy + 2, 160, 14 }, { font = "title", size = 8, color = Theme.gold })
+			UI.text(info, "Quick", { -72, iy, 60, 16 }, { size = 13.5, align = "r", color = Theme.muted })
+			UI.text(info, "Perfect", { -12, iy, 60, 16 }, { size = 13.5, align = "r", color = Theme.muted })
+			iy += 18
+			local odd = false
 			for _, stat in Stats.order do
-				if known[stat] then
-					local row = UI.frame(info, { 0, y, -10, 19 })
-					UI.text(row, Stats.info[stat].name, { 4, 0, 130, 0 }, { size = 15 })
-					for i, x in { x1 + 10, x2 + 10 } do
-						local a, b = ranges[i][1][stat], ranges[i][2][stat]
-						if a > b then
-							a, b = b, a
-						end
-						UI.text(row, Stats.format(stat, a) .. " - " .. Stats.format(stat, b), { x, 0, 90, 0 }, { size = 15, font = "bold", align = "r" })
-					end
-					y += 19
+				if lo[stat] then
+					odd = not odd
+					local row = UI.frame(info, { 0, iy, -10, 19 }, odd and Theme.slot or nil)
+					UI.text(row, Stats.info[stat].name, { 5, 0, 120, 0 }, { size = 15 })
+					UI.text(row, Stats.format(stat, lo[stat]), { -62, 0, 60, 0 }, { size = 15, align = "r" })
+					UI.text(row, Stats.format(stat, hi[stat]), { -2, 0, 60, 0 }, { size = 15, font = "bold", align = "r", color = Theme.good })
+					iy += 19
 				end
 			end
-			if charm then
-				UI.text(info, "Below Legendary a charm buffs only one stat.", { 0, y + 2, -12, 18 }, { size = 13, color = Theme.muted })
-				y += 20
-			end
-			if opts.power then
-				local text = "As a Legendary: " .. Items.describe({ id = opts.kind .. "." .. Items.originsByDungeon[place.id][1] .. "." .. opts.power, r = "Legendary" })
-				local lines = math.ceil(#text * 7.4 / (pw - (bx + bw + 8) - 50)) + 1
-				UI.text(info, text, { 0, y + 4, -12, lines * 16 }, { size = 14, wrap = true, valign = "t", color = Theme.info })
-				y += lines * 16 + 4
+			local text = Items.describe({ id = id, r = rarity, lv = 0 })
+			local lines = math.ceil(#text * 7.1 / (iw - 14))
+			UI.text(info, text, { 0, iy + 4, -12, lines * 16 }, { size = 14.5, wrap = true, valign = "t", color = Theme.info })
+			iy += lines * 16 + 8
+			local def = Items.get(id)
+			if def.roles then
+				local who = "For: " .. table.concat(def.roles, ", ")
+				local rows = math.ceil(#who * 6.9 / (iw - 14))
+				UI.text(info, who, { 0, iy, -12, rows * 15 + 2 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
+				iy += rows * 15 + 4
 			end
 		else
-			UI.text(info, Crafting.can(level, "kind") and "Choose a kind to see its numbers." or "At smith level 2 you can choose the kind and see its numbers here.", { 0, y, -12, 34 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
-			y += 36
+			local m = Materials.get(r.out.mat)
+			local use = useText(m)
+			local text = (use and use .. " " or "") .. m.desc
+			if use then
+				local lines = math.ceil(#use * 7.1 / (iw - 14))
+				UI.text(info, use, { 0, iy + 2, -12, lines * 16 }, { size = 14.5, font = "bold", wrap = true, valign = "t", color = Theme.info })
+				iy += lines * 16 + 6
+				text = m.desc
+			end
+			local lines = math.ceil(#text * 7.1 / (iw - 14))
+			UI.text(info, text, { 0, iy, -12, lines * 16 }, { size = 14.5, wrap = true, valign = "t", color = Theme.muted })
+			iy += lines * 16 + 6
 		end
-		info.CanvasSize = UDim2.fromOffset(0, y)
+		info.CanvasSize = UDim2.fromOffset(0, iy)
+		info.CanvasPosition = shownAt[2]
 
-		if not open then
-			UI.button(detail, { 0, -0.01, 0, 42 }, { text = "CLEAR " .. place.name:upper(), name = "ClearFirst", size = 9, kind = "good", onClick = function()
-				App.go("Dungeons", { id = place.id })
+		-- the buttons ---------------------------------------------------------------------
+		if why then
+			local closed = r.unlock and (State.p.cleared[r.unlock] or 0) < 1
+			UI.button(inner, { 0, -0.01, 0, 42 }, { text = closed and "CLEAR " .. Dungeons.get(r.unlock).name:upper() or "NEEDS SMITH LEVEL " .. r.smith, name = "ClearFirst", size = 9, kind = closed and "good" or "quiet", icon = "lock", onClick = function()
+				if closed then
+					App.go("Dungeons", { id = r.unlock })
+				else
+					showSmith()
+				end
 			end })
 			return
 		end
-		local request = { id = r.id, kind = opts.kind, power = opts.power, bath = opts.bath, sigils = opts.sigils }
-		UI.button(detail, { 0, -0.01, dw * 0.56, 42 }, { text = "FORGE IT", name = "CraftIt", size = 12, kind = "primary", sound = "upgrade", disabled = not ready, why = "You are missing something. Tap a red line to see where to find it.", onClick = function()
-			App.screen("Forge").start(request)
-		end })
-		UI.button(detail, { dw * 0.56 + 6, -0.01, dw * 0.44 - 6, 42 }, { text = "QUICK CRAFT", name = "QuickCraft", size = 8, kind = "quiet", disabled = not ready, why = "You are missing something.", tip = "Skips the forge. Always quality " .. quick .. ", and half the smithing XP.", onClick = function()
-			local ok, res = State.request("craft", request)
+		-- everything flies into the piece, then it flashes
+		local function combine(after: () -> ())
+			making = true
+			local target = (art.AbsolutePosition - panel.AbsolutePosition) / UI.scale + Vector2.new(size / 2, size / 2)
+			Sfx.play("open")
+			for i, pic in tiles do
+				if pic.Parent and pic.AbsolutePosition.Y > info.AbsolutePosition.Y - 10 and UI.motion then
+					local at = (pic.AbsolutePosition - panel.AbsolutePosition) / UI.scale
+					local _, color = Cards.info(keys[i])
+					local fly = UI.icon(panel, (Cards.info(keys[i])), color, { at.X, at.Y, 30, 30 }, { ZIndex = 40 })
+					task.delay((i - 1) * 0.04, function()
+						if fly.Parent then
+							UI.tween(fly, 0.28, { Position = UDim2.fromOffset(target.X - 8, target.Y - 8), Size = UDim2.fromOffset(16, 16) }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+						end
+						task.wait(0.28)
+						Sfx.play("combo", 1 + i * 0.08, 0.8)
+						fly:Destroy()
+					end)
+				end
+			end
+			task.wait(UI.motion and 0.3 + #tiles * 0.04 or 0)
+			making = false
+			if ctx.alive() then
+				local flash = UI.frame(stage, { 0, 0, 0, 0 }, Theme.text, { ZIndex = 8, BackgroundTransparency = 0.2 })
+				UI.tween(flash, 0.3, { BackgroundTransparency = 1 })
+				UI.burst(panel, target.X, target.Y, rar.color, 10 + rar.i * 3, 160 + rar.i * 14)
+				after()
+			end
+		end
+		local missing = "You are missing something. Tap a red tile to make it or see where it drops."
+		local steps = not ready and plan(r, view.n, level) or nil
+		local function makeParts()
+			local lines = {}
+			for i, s in steps :: any do
+				lines[i] = s.n * s.r.out.n .. " x " .. s.r.name
+			end
+			if UI.confirm({ title = "MAKE THE PARTS?", text = "You have everything for: " .. table.concat(lines, ", ") .. ". They are used up when you make the " .. r.name .. ".", yes = "MAKE THEM", no = "NOT NOW" }) then
+				for _, s in steps :: any do
+					local left = s.n
+					while left > 0 do
+						local n = math.min(left, Crafting.MAX_BATCH)
+						local ok, res = State.request("craft", { id = s.r.id, n = n })
+						if not ok then
+							return
+						end
+						Screen.learned(res.smith)
+						left -= n
+					end
+				end
+				Sfx.fanfare(3)
+				UI.toast("The parts are ready.", "good", "ingot", 0xCBD7E6)
+			end
+		end
+		if gear then
+			if steps then
+				UI.button(inner, { 0, -0.01, 0, 42 }, { text = "MAKE THE PARTS FIRST", name = "MakeParts", size = 10, kind = "good", onClick = makeParts })
+				return
+			end
+			UI.button(inner, { 0, -0.01, iw * 0.56, 42 }, { text = "FORGE IT", name = "CraftIt", size = 12, kind = "primary", sound = "upgrade", disabled = not ready, why = missing, tip = "Heat, hammer and quench it yourself. The better you work, the higher its stats.", onClick = function()
+				App.screen("Forge").start({ id = r.id })
+			end })
+			UI.button(inner, { iw * 0.56 + 6, -0.01, iw * 0.44 - 6, 42 }, { text = "QUICK CRAFT", name = "QuickCraft", size = 8, kind = "quiet", disabled = not ready, why = missing, tip = "Skips the forge. Always quality " .. quick .. ", and half the smithing XP.", onClick = function()
+				if making then
+					return
+				end
+				local ok, res = State.request("craft", { id = r.id })
+				if ok then
+					combine(function()
+						Screen.showItem(res.item, "CRAFTED!")
+					end)
+				end
+			end })
+			return
+		end
+		local function step(x: number, w: number, text: string, name: string, to: number)
+			UI.button(inner, { x, -48, w, 36 }, { text = text, name = name, font = "bold", size = 17, kind = "quiet", disabled = to == view.n, onClick = function()
+				view.n = to
+				drawDetail()
+			end })
+		end
+		local top = math.max(most, 1)
+		step(0, 42, "-", "Less", math.max(view.n - 1, 1))
+		UI.text(inner, view.n .. " x", { 46, -48, 56, 36 }, { size = 18, font = "bold", align = "c" })
+		step(106, 42, "+", "More", math.min(view.n + 1, Crafting.MAX_BATCH))
+		step(154, 52, "+10", "MoreTen", math.min(view.n + 10, Crafting.MAX_BATCH))
+		step(212, math.min(iw - 212, 64), "MAX", "Most", top)
+		if steps then
+			UI.button(inner, { 0, -0.01, 0, 42 }, { text = "MAKE THE PARTS FIRST", name = "MakeParts", size = 10, kind = "good", onClick = makeParts })
+			return
+		end
+		UI.button(inner, { 0, -0.01, 0, 42 }, { text = "MAKE " .. r.out.n * view.n, name = "CraftIt", size = 12, kind = "primary", sound = "upgrade", disabled = not ready, why = missing, onClick = function()
+			if making then
+				return
+			end
+			local ok, res = State.request("craft", { id = r.id, n = view.n })
 			if ok then
-				Screen.showItem(res.item, "CRAFTED!")
+				combine(function()
+					Sfx.fanfare(math.min(rar.i, 5))
+					Cards.toastReward(res.reward)
+					Screen.learned(res.smith)
+				end)
 			end
 		end })
 	end
 
+	-- filters across the top --------------------------------------------------------------
+	local function bookTab()
+		local gw = math.floor(pw * 0.56)
+		-- find by name, in the whole book
+		local fx = 0
+		local hw = pw - 166
+		local parts = 2 + (hasPlaces() and 1 or 0) + (hasEffects() and 1 or 0)
+		local sw = math.floor(hw * (parts == 2 and 0.5 or parts == 3 and 0.38 or 0.31))
+		local searchBox = UI.panel(head, { 0, 0, sw, 34 }, { color = Theme.slot, notch = 2, flat = true })
+		UI.icon(searchBox, "search", 0x8E99B0, { 7, "c", 18, 18 })
+		local input = UI.new("TextBox", searchBox, { Name = "Find", At = { 30, 0, -6, 0 }, BackgroundTransparency = 1, Text = view.text, PlaceholderText = "Find a recipe", PlaceholderColor3 = Theme.muted, TextColor3 = Theme.text, FontFace = Theme.body, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 3 })
+		local token = 0
+		input:GetPropertyChangedSignal("Text"):Connect(function()
+			if #input.Text > 40 then
+				input.Text = input.Text:sub(1, 40)
+			end
+			view.text = input.Text
+			token += 1
+			local mine = token
+			task.delay(0.25, function()
+				if token == mine and input.Parent then
+					table.clear(view.trail)
+					drawBook()
+				end
+			end)
+		end)
+		fx = sw + 6
+		local fw = math.floor((hw - fx - (parts - 2) * 6) / (parts - 1))
+		local function filter(name: string, icon: string, color: any, text: string, on: boolean, onClick: () -> ())
+			local b = UI.button(head, { fx, 0, fw, 34 }, { text = "", name = "Filter" .. name, kind = on and "plain" or "quiet", onClick = onClick })
+			UI.icon(b.body, icon, color, { 6, "c", 20, 20 })
+			UI.text(b.body, text, { 31, 0, -4, 0 }, { size = 14.5, font = "bold", trunc = true })
+			fx += fw + 6
+		end
+		if hasPlaces() then
+			local key = placeKey()
+			local d = Dungeons.get(key)
+			local mat = d and Materials.get(d.mats[1])
+			filter("Place", mat and mat.icon or "compass", mat and mat.color or 0xF2BE2E, d and d.name or "All places", d ~= nil, function()
+				local rows: { any } = { { key = "all", icon = "compass", color = 0xF2BE2E, name = "All places" } }
+				for _, other in Dungeons.list do
+					local m = Materials.get(other.mats[1])
+					local open = (State.p.cleared[other.id] or 0) >= 1
+					table.insert(rows, { key = other.id, icon = m.icon, color = m.color, name = other.name, note = open and "" or "Not cleared yet" })
+				end
+				choose("WHICH PLACE?", "Gear from later places is much stronger.", rows, key, function(pick)
+					view.place = pick
+					drawTab()
+				end)
+			end)
+		end
+		filter("Rarity", "gem", view.rarity and Rarity.get(view.rarity).color or 0x8E99B0, view.rarity or "All rarities", view.rarity ~= nil, function()
+			local rows: { any } = { { icon = "gem", color = 0x8E99B0, name = "All rarities" } }
+			for _, rarity in Rarity.order do
+				table.insert(rows, { key = rarity, icon = "gem", color = Rarity.get(rarity).color, name = rarity, nameColor = Rarity.get(rarity).color, note = "Smith level " .. Recipes.SMITH[rarity] })
+			end
+			choose("WHICH RARITY?", "Rarer things have better stats and stronger effects, and take far more to make.", rows, view.rarity, function(pick)
+				view.rarity = pick
+				drawTab()
+			end)
+		end)
+		if hasEffects() then
+			local potion = view.tab == "Potion"
+			local name = view.effect and (potion and Brews.byKey[view.effect].name or capital(Items.powers[view.effect][1]))
+			filter("Effect", "spark", view.effect and 0xC08CFF or 0x8E99B0, name or "All effects", view.effect ~= nil, function()
+				local rows: { any } = { { icon = "spark", color = 0x8E99B0, name = "All effects", text = "Show everything." } }
+				if potion then
+					for _, kind in Brews.kinds do
+						table.insert(rows, { key = kind.key, icon = "potion", color = kind.color, name = kind.name, text = Describe.hooks(Ability.parseHooks(Brews.effect(kind, 1))) })
+					end
+				else
+					local r = view.tab == "Charm" and "Legendary" or "Epic"
+					for _, key in Items.powersBySlot[view.tab] do
+						table.insert(rows, { key = key, icon = "spark", color = 0xC08CFF, name = capital(Items.powers[key][1]), text = Items.describe({ id = Items.basesBySlot[view.tab][1] .. ".mossbound." .. key, r = r }) })
+					end
+				end
+				choose("WHICH EFFECT?", potion and "A mix has two of these at once." or view.tab == "Charm" and "A charm's effect wakes up at Legendary. The numbers are for a Legendary charm." or "The numbers are for an Epic piece. They grow with the rarity.", rows, view.effect, function(pick)
+					view.effect = pick
+					drawTab()
+				end)
+			end)
+		end
+
+		-- the line above the cards
+		countText = UI.text(page, "", { 2, 0, gw - 220, 26 }, { size = 14.5, color = Theme.muted, trunc = true })
+		UI.button(page, { gw - 214, 0, 112, 26 }, { text = SORTS[view.sort], name = "Sort", font = "bold", size = 14, kind = "quiet", onClick = function()
+			view.sort = view.sort % #SORTS + 1
+			drawTab()
+		end })
+		UI.button(page, { gw - 98, 0, 98, 26 }, { text = "Can make", name = "OnlyReady", font = "bold", size = 14, icon = view.ready and "check" or nil, iconSize = 14, iconColor = Theme.ink, kind = view.ready and "good" or "quiet", tip = "Show only what you can make right now.", onClick = function()
+			view.ready = not view.ready
+			drawTab()
+		end })
+		local scroll = UI.scroll(page, { 0, 32, gw, 0 }, { auto = false })
+		scroll.Name = "Recipes"
+		empty = UI.text(page, "", { 20, 110, gw - 40, 60 }, { size = 16, wrap = true, align = "c", color = Theme.muted })
+		empty.Visible = false
+		local cw = math.floor((gw - 16) / 2)
+		setGrid = UI.vgrid(scroll, { w = cw, h = CARD_H, gap = 5, make = card })
+		detailBox = UI.frame(page, { gw + 8, 0, 0, 0 }, nil, { Name = "Detail" })
+		refreshCards = function()
+			setGrid(list, true)
+		end
+		drawBook()
+	end
+
 	-- the workbench ------------------------------------------------------------------------
+	local function powerRows(slot: string): { any }
+		local rows: { any } = {}
+		local base = Items.basesBySlot[slot][1]
+		local r = slot == "Charm" and "Legendary" or "Epic"
+		for _, key in Items.powersBySlot[slot] do
+			table.insert(rows, { key = key, icon = "spark", color = 0xC08CFF, name = capital(Items.powers[key][1]), text = Items.describe({ id = base .. ".mossbound." .. key, r = r }) })
+		end
+		return rows
+	end
+	local function powerHint(slot: string): string
+		return slot == "Charm" and "A charm's effect wakes up at Legendary. The numbers are for a Legendary charm." or "The numbers are for an Epic piece. They grow with the rarity."
+	end
+	local function bathRows(): { any }
+		local rows: { any } = {}
+		for _, bath in Items.baths do
+			table.insert(rows, { key = bath.key, icon = bath.icon, color = bath.color, name = bath.name, text = bath.desc, note = "+ " .. statWords(bath.stats) })
+		end
+		return rows
+	end
 	local function benchTab()
 		local level = smith()
-		local lw = math.floor(pw * 0.4)
-		local left = UI.frame(page, { 0, 0, lw, 0 })
+		local lw = math.floor(pw * 0.36)
+		local side = UI.frame(page, { 0, 0, lw, 0 })
 		local filters = { "All" }
 		for _, s in Items.slots do
 			table.insert(filters, s)
 		end
 		for i, s in filters do
-			UI.button(left, { (i - 1) * 46, 0, 42, 34 }, { icon = s == "All" and "bag" or Cards.slotIcon[s], iconSize = 24, name = "Only" .. s, kind = view.filter == s and "primary" or "quiet", tip = s == "All" and "All gear" or s, onClick = function()
+			UI.button(head, { (i - 1) * 52, 0, 48, 34 }, { icon = s == "All" and "bag" or Cards.slotIcon[s], iconSize = 24, name = "Only" .. s, kind = view.filter == s and "primary" or "quiet", tip = s == "All" and "All gear" or s, onClick = function()
 				view.filter = s
-				draw()
+				drawTab()
 			end })
 		end
 		local list = {}
@@ -526,10 +951,20 @@ function Screen.build(ctx: any, params: any)
 			uid = list[1] and list[1].uid
 			view.item = uid
 		end
-		local grid = UI.scroll(left, { 0, 42, 0, 0 })
+		local grid = UI.scroll(side, { 0, 0, 0, 0 })
 		grid.Name = "Grid"
+		if benchAt.Y > 0 then
+			task.defer(function()
+				grid.CanvasPosition = benchAt
+			end)
+		end
+		grid:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+			if grid.Parent then
+				benchAt = grid.CanvasPosition
+			end
+		end)
 		if #list == 0 then
-			UI.text(left, "No gear here yet. Dungeons drop it, and the GEAR tab makes it.", { 20, 90, -20, 60 }, { size = 16, wrap = true, align = "c", color = Theme.muted })
+			UI.text(side, "No gear here yet. Dungeons drop it, and you can make it here.", { 14, 60, -14, 80 }, { size = 16, wrap = true, align = "c", color = Theme.muted })
 		end
 		local set
 		local function show(keep: boolean?)
@@ -542,7 +977,7 @@ function Screen.build(ctx: any, params: any)
 		set = UI.vgrid(grid, { w = 62, h = 62, gap = 6, make = function(parent)
 			return Cards.item(parent, function(d)
 				view.item = d.uid
-				draw()
+				drawTab()
 			end)
 		end })
 		show()
@@ -594,11 +1029,11 @@ function Screen.build(ctx: any, params: any)
 				Screen.showItem(res.item, title, before)
 			end
 		end
-		work("reforge", "hammer", 0xCBD7E6, "Reforge", "Hammer it again. The better work stays.", "REFORGE", function()
+		work("reforge", "hammer", 0xCBD7E6, "Reforge", "Hammer again. Never gets worse.", "REFORGE", function()
 			App.screen("Forge").start({ uid = uid })
 		end)
 		work("bath", "flask", 0x9FD8FF, "Quench", item.b and "Replaces the " .. Items.bath[item.b].name:lower() .. " bath." or "Adds a stat that grows with the item.", "QUENCH", function()
-			choose("QUENCH IN WHAT?", "A new bath replaces the old one.", bathRows(false), item.b, function(key)
+			choose("QUENCH IN WHAT?", "A new bath replaces the old one.", bathRows(), item.b, function(key)
 				if key ~= item.b then
 					local before = table.clone(item)
 					local ok, res = State.request("craft.bath", { uid = uid, bath = key })
@@ -607,7 +1042,7 @@ function Screen.build(ctx: any, params: any)
 			end)
 		end)
 		work("effect", "scroll", 0xF3E2B8, "New effect", def.power and "Now " .. Items.powers[def.power][1] .. ". Pick another." or "", "CHANGE", function()
-			choose("WHICH EFFECT?", powerHint(def.slot), powerRows(def.slot, false), def.power, function(key)
+			choose("WHICH EFFECT?", powerHint(def.slot), powerRows(def.slot), def.power, function(key)
 				if key ~= def.power then
 					local before = table.clone(item)
 					local ok, res = State.request("craft.effect", { uid = uid, power = key })
@@ -617,7 +1052,7 @@ function Screen.build(ctx: any, params: any)
 		end)
 		local nextRarity = Rarity.order[math.min(rar.i + 1, #Rarity.order)]
 		local spares = #Crafting.feed(State.p, uid)
-		work("merge", "plus", 0x74DB74, small and "Merge: " .. spares .. " of 3 spares" or "Merge", "3 spare " .. item.r .. " make it " .. nextRarity .. ". You have " .. spares .. ".", "MERGE", function()
+		work("merge", "plus", 0x74DB74, small and "Merge: " .. spares .. " of 3 spares" or "Merge to " .. nextRarity, "Takes 3 spare " .. item.r .. ". You have " .. spares .. ".", "MERGE", function()
 			local feed = Crafting.feed(State.p, uid)
 			if #feed < Crafting.FEED then
 				UI.toast("You have " .. #feed .. " of 3 spare " .. item.r .. " pieces of this type. Worn, locked, upgraded and masterwork ones do not count.", "bad")
@@ -658,206 +1093,44 @@ function Screen.build(ctx: any, params: any)
 		detail.CanvasSize = UDim2.fromOffset(0, y)
 	end
 
-	-- relics, evolution materials and supplies -----------------------------------------------
-	local function listTab()
-		local level = smith()
-		local rows = order or {}
-		for _, r in Recipes.list do
-			if not order and r.tab == TAB_OF[view.tab] then
-				table.insert(rows, r)
-			end
-		end
-		-- craftable first, then unlocked, then the rest
-		local rank = {}
-		for i, r in rows do
-			rank[r] = (isOpen(r) and (State.canPay(Crafting.cost(r, {}, level)) and 0 or 1) or 2) * 1000 + i
-		end
-		if not order then
-			table.sort(rows, function(a, b)
-				return rank[a] < rank[b]
-			end)
-			order = rows
-		end
-		local current = view.id and Recipes.byId[view.id]
-		if not current or current.tab ~= TAB_OF[view.tab] then
-			view.id, view.n = rows[1].id, 1
-		end
-		local lw = math.floor(pw * 0.44)
-		local list = UI.scroll(page, { 0, 0, lw, 0 }, { auto = false })
-		list.Name = "List"
-		for i, r in rows do
-			local open = isOpen(r)
-			local on = view.id == r.id
-			local ready = rank[r] < 1000
-			local b = UI.button(list, { 0, (i - 1) * 48, lw - 14, 43 }, { text = "", name = r.id, kind = on and "primary" or "quiet", onClick = function()
-				view.id, view.n = r.id, 1
-				draw()
-			end })
-			UI.icon(b.body, open and r.icon or "lock", open and r.color or 0x6E6A80, { 7, "c", 30, 30 })
-			UI.text(b.body, r.name, { 44, 0, -110, 0 }, { size = 15, font = "bold", wrap = true, color = on and Theme.ink or open and Theme.text or Theme.muted })
-			if r.out.mat then
-				UI.text(b.body, "have " .. UI.short(State.has(r.out.mat)), { -10, ready and 4 or 0, 90, ready and 16 or 0 }, { size = 13, align = "r", color = on and Theme.ink or Theme.muted })
-			end
-			if ready then
-				UI.text(b.body, "READY", { -10, r.out.mat and 22 or 0, 64, r.out.mat and 14 or 0 }, { font = "title", size = 8, align = "r", color = on and Theme.ink or Theme.good })
-			end
-		end
-		list.CanvasSize = UDim2.fromOffset(0, #rows * 48)
-
-		local r = Recipes.byId[view.id :: string]
-		local open = isOpen(r)
-		local relic = r.out.relic
-		local opts = { bath = relic and Crafting.can(level, "bath") and view.bath or nil }
-		local one = Crafting.cost(r, opts, level)
-		-- how many batches the bag allows
-		local most = relic and 1 or Crafting.MAX_BATCH
-		if not relic then
-			for key, n in one do
-				if n > 0 then
-					most = math.min(most, math.floor(State.has(key) / n))
-				end
-			end
-		end
-		view.n = relic and 1 or math.clamp(view.n, 1, math.max(most, 1))
-		local cost = Crafting.cost(r, opts, level, view.n)
-		local ready = open and State.canPay(cost)
-
-		local panel = UI.panel(page, { lw + 8, 0, 0, 0 }, { soft = true })
-		local detail = UI.frame(panel, { 14, 12, -12, -12 })
-		local dw = pw - lw - 8 - 26
-		local tile = UI.panel(detail, { 0, 0, 60, 60 }, { color = Theme.slot, notch = 3 })
-		UI.icon(tile, r.icon, r.color, { "c", "c", 46, 46 })
-		UI.text(detail, r.name, { 72, 0, 0, 22 }, { size = 18, font = "bold", color = Theme.gold, trunc = true })
-		UI.text(detail, r.desc, { 72, 23, 0, 36 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
-		local info = UI.scroll(detail, { 0, 68, 0, relic and -50 or -96 }, { auto = false })
-		local y = 0
-		if relic then
-			local text = Items.describe({ id = relic, r = "Legendary", lv = 0 })
-			local lines = math.ceil(#text * 7.4 / (dw - 14))
-			UI.text(info, text, { 0, 0, -12, lines * 16 }, { size = 15, wrap = true, valign = "t", color = Theme.info })
-			y = lines * 16 + 6
-			local why = gated("bath")
-			local bath = not why and view.bath and Items.bath[view.bath]
-			local b = UI.button(info, { 0, y, -10, 36 }, { text = "", name = "RelicBath", kind = "quiet", disabled = why ~= nil, why = why, onClick = function()
-				choose("QUENCH IN WHAT?", "The bath adds a stat that grows with the item.", bathRows(true), view.bath, function(key)
-					view.bath = key
-					draw()
-				end)
-			end })
-			UI.icon(b.body, why and "lock" or bath and bath.icon or "flask", why and 0x6E6A80 or bath and bath.color or 0x3E8FD8, { 7, "c", 24, 24 })
-			UI.text(b.body, why or "Quench in " .. (bath and bath.name:lower() .. ": + " .. statWords(bath.stats) or "plain water"), { 40, 0, -8, 0 }, { size = 15, font = "bold", trunc = true, color = why and Theme.muted or Theme.text })
-			y += 42
-		end
-		y = needs(info, y, cost, dw)
-		if relic then
-			heading(info, y + 6, "NUMBERS", "quality 0 to 100")
-			y += 24
-			local lo, hi = Items.stats({ id = relic, r = "Legendary", q = 0, b = opts.bath }), Items.stats({ id = relic, r = "Legendary", q = 100, b = opts.bath })
-			for _, stat in Stats.order do
-				if lo[stat] then
-					UI.text(info, Stats.info[stat].name, { 4, y, 150, 19 }, { size = 15 })
-					UI.text(info, Stats.format(stat, lo[stat]) .. " - " .. Stats.format(stat, hi[stat]), { -12, y, 130, 19 }, { size = 15, font = "bold", align = "r" })
-					y += 19
-				end
-			end
-		end
-		info.CanvasSize = UDim2.fromOffset(0, y)
-
-		if not open then
-			UI.button(detail, { 0, -0.01, 0, 42 }, { text = "CLEAR " .. Dungeons.get(r.unlock).name:upper(), name = "ClearFirst", size = 9, kind = "good", onClick = function()
-				App.go("Dungeons", { id = r.unlock })
-			end })
-			return
-		end
-		local missing = "You are missing something. Tap a red line to see where to find it."
-		if relic then
-			local request = { id = r.id, bath = opts.bath }
-			UI.button(detail, { 0, -0.01, dw * 0.6, 42 }, { text = "FORGE IT", name = "CraftIt", size = 12, kind = "primary", sound = "upgrade", disabled = not ready, why = missing, onClick = function()
-				App.screen("Forge").start(request)
-			end })
-			UI.button(detail, { dw * 0.6 + 6, -0.01, dw * 0.4 - 6, 42 }, { text = "QUICK CRAFT", name = "QuickCraft", size = 8, kind = "quiet", disabled = not ready, why = missing, tip = "Skips the forge. Always quality " .. Crafting.quick(level) .. ", and half the smithing XP.", onClick = function()
-				local ok, res = State.request("craft", request)
-				if ok then
-					Screen.showItem(res.item, "CRAFTED!")
-				end
-			end })
-			return
-		end
-		-- how many
-		local function step(x: number, w: number, text: string, name: string, to: number)
-			UI.button(detail, { x, -48, w, 38 }, { text = text, name = name, font = "bold", size = 17, kind = "quiet", disabled = to == view.n, onClick = function()
-				view.n = to
-				draw()
-			end })
-		end
-		local top = math.max(most, 1)
-		step(0, 44, "-", "Less", math.max(view.n - 1, 1))
-		UI.text(detail, view.n .. " x", { 48, -48, 60, 38 }, { size = 18, font = "bold", align = "c" })
-		step(112, 44, "+", "More", math.min(view.n + 1, top))
-		step(162, 56, "+10", "MoreTen", math.min(view.n + 10, top))
-		step(224, 60, "MAX", "Most", top)
-		UI.button(detail, { 0, -0.01, 0, 42 }, { text = "MAKE " .. r.out.n * view.n, name = "CraftIt", size = 12, kind = "primary", sound = "upgrade", disabled = not ready, why = missing, onClick = function()
-			local ok, res = State.request("craft", { id = r.id, n = view.n })
-			if ok then
-				Cards.toastReward(res.reward)
-				Screen.learned(res.smith)
-			end
-		end })
-	end
-
-	-- drawing -------------------------------------------------------------------------------
-	function draw()
-		-- lists stay where they were scrolled to
-		local at: { [string]: Vector2 } = {}
-		for _, o in page:GetDescendants() do
-			if o:IsA("ScrollingFrame") and o.Name ~= "ScrollingFrame" then
-				at[o.Name] = o.CanvasPosition
-			elseif o:IsA("ScrollingFrame") and o.Parent == page then
-				at.first = o.CanvasPosition
-			end
-		end
+	-- drawing -----------------------------------------------------------------------------
+	function drawTab()
+		UI.clear(head)
 		UI.clear(page)
-		drawSmith()
-		if view.tab == "GEAR" then
-			gearTab()
-		elseif view.tab == "WORKBENCH" then
+		halo = nil
+		refreshCards = function() end
+		if view.tab == "Improve" then
 			benchTab()
 		else
-			listTab()
-		end
-		for _, o in page:GetDescendants() do
-			if o:IsA("ScrollingFrame") then
-				local pos = o.Name ~= "ScrollingFrame" and at[o.Name] or o.Parent == page and at.first
-				if pos then
-					o.CanvasPosition = pos
-				end
-			end
+			bookTab()
 		end
 	end
-
-	local select
-	function pickTab(name: string)
-		if view.tab ~= name then
-			view.tab, order = name, nil
-			UI.clear(page) -- so no old scroll place is kept
-		end
-		select(name)
-		draw()
-	end
-	select = UI.tabs(root, { 10, 8, -178, 34 }, TABS, view.tab, pickTab, 8)
-	draw()
+	drawSmith()
+	paintRail()
+	drawTab()
+	-- materials, coins or smithing changed: new numbers, same place in the book
 	local waiting = false
 	ctx.listen(function(changed)
-		if (changed.mats or changed.coins or changed.essence or changed.items or changed.smith) and not waiting then
-			-- one request changes several of these: draw once
-			waiting = true
-			task.defer(function()
-				waiting = false
-				if ctx.alive() then
-					draw()
-				end
-			end)
+		if waiting or not (changed.mats or changed.coins or changed.essence or changed.items or changed.smith) then
+			return
 		end
+		waiting = true
+		task.defer(function()
+			waiting = false
+			while making and ctx.alive() do
+				task.wait()
+			end
+			if not ctx.alive() then
+				return
+			end
+			drawSmith()
+			if view.tab == "Improve" then
+				drawTab()
+			else
+				refreshCards()
+				drawDetail()
+			end
+		end)
 	end)
 end
 

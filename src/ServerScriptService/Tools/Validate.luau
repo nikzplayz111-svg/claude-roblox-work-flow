@@ -246,17 +246,44 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 			bad("material " .. id, "bad rarity or colour")
 		end
 	end
-	for _, r in Recipes.list do
-		checkBundle("recipe " .. r.id, r.mats)
-		if r.out.mat and not Materials.get(r.out.mat) or r.out.relic and not Items.get(r.out.relic) then
-			bad("recipe " .. r.id, "unknown output")
+	-- every recipe: real ingredients, a real result, and parts that can be made or found
+	local recipes, seen = 0, {}
+	for _, tab in Recipes.tabs do
+		for i, e in Recipes.book(tab) do
+			local r = Recipes.get(e.id)
+			recipes += 1
+			if seen[e.id] then
+				bad("recipe " .. e.id, "listed twice")
+			end
+			seen[e.id] = true
+			if not r or r.name ~= e.name or r.rarity ~= e.rarity or r.smith ~= e.smith or r.tab ~= tab then
+				bad("recipe " .. e.id, "book and recipe differ")
+				continue
+			end
+			checkBundle("recipe " .. r.id, r.mats)
+			if r.out.mat and not Materials.get(r.out.mat) or r.out.item and not Items.get(r.out.item) or not (r.out.mat or r.out.item) then
+				bad("recipe " .. r.id, "unknown output")
+			elseif r.out.mat and r.mats[r.out.mat] then
+				bad("recipe " .. r.id, "made from itself")
+			end
+			if i % 500 == 0 then
+				task.wait()
+			end
+		end
+	end
+	if recipes ~= Recipes.count() then
+		bad("recipes", "count() says " .. Recipes.count() .. ", the book has " .. recipes)
+	end
+	for id, m in Materials.byId do
+		if m.use and m.use.run then
+			checkHooks("material " .. id, Ability.parseHooks(m.use.run))
 		end
 	end
 	for _, o in Shop.list do
 		checkBundle("shop " .. o.id, o.cost)
 		checkBundle("shop " .. o.id, o.give)
 	end
-	info.recipes = #Recipes.list
+	info.recipes = recipes
 
 	-- dungeons and enemies
 	for _, e in Enemies.errors do

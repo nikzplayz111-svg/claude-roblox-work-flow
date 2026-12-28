@@ -204,7 +204,7 @@ end
 local function closing(gift: any?)
 	UI.modal({ title = "YOU KNOW THE ROPES", w = 500, h = 306, edge = Theme.gold }, function(body, close)
 		for i, line in {
-			State.p.iron and { "iron", 0xB4BDCC, "Ironman: everything you have, you earned yourself." } or { "anvil", 0x8E99B0, "Craft: forge gear by hand. Good timing makes stronger items." },
+			State.p.iron and { "iron", 0xB4BDCC, "Ironman: everything you have, you earned yourself." } or { "anvil", 0x8E99B0, "Craft: 10,000 recipes for gear, potions and food." },
 			{ "trophy", 0xF2BE2E, "Arena: duel other teams for prizes. You never lose your own things." },
 			{ "gift", 0xE0506A, "Daily gift: one every day, and a big one on day seven." },
 			{ "book", 0xB36BF2, "Book: every job you complete pays Gems and Essence." },

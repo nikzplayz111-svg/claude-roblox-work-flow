@@ -3,7 +3,7 @@
 	The forge: heat the metal, hammer it, quench it. Shared.Smithing holds the rules; this
 	screen shows them, records when you pressed, and the server works out the score itself.
 	params: { ask, seed, tier } (see Screen.start). ask is what the server was asked for: a recipe
-	{ id, kind, power, bath, sigils }, or { uid } to hammer an old piece again.
+	{ id }, or { uid } to hammer an old piece again.
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,7 +18,6 @@ local Sprite = require(Client.Sprite)
 local Cards = require(Client.Cards)
 local Items = require(RS.ItemData.Items)
 local Recipes = require(RS.ItemData.Recipes)
-local Dungeon = require(RS.DungeonData.Dungeons)
 local Rarity = require(RS.Shared.Rarity)
 local Smithing = require(RS.Shared.Smithing)
 local Crafting = require(RS.Shared.Crafting)
@@ -52,12 +51,11 @@ function Screen.build(ctx: any, params: any)
 	local W, H = ctx.W, ctx.H
 	-- what lies on the anvil
 	local ask = params.ask
-	local recipe = ask.id and Recipes.byId[ask.id]
+	local recipe = ask.id and Recipes.get(ask.id)
 	local old = ask.uid and State.p.items[ask.uid]
 	local oldDef = old and Items.get(old.id)
-	local base = ask.kind and Items.bases[ask.kind]
-	local piece = oldDef and { name = oldDef.name, icon = oldDef.icon, color = oldDef.color } or { name = base and Dungeon.get(recipe.out.dungeon).name .. " " .. base[1] or recipe.name, icon = base and base[3] or recipe.icon, color = recipe.color }
-	local bath = ask.bath and Items.bath[ask.bath] or old and old.b and Items.bath[old.b]
+	local piece = oldDef or recipe
+	local bath = old and old.b and Items.bath[old.b]
 	local liquid = bath and bath.name:lower() or "water"
 	local plan = Smithing.plan(params.seed, params.tier)
 	UI.frame(ctx.root, { 0, 0, 0, 0 }, Theme.night)
@@ -204,7 +202,7 @@ function Screen.build(ctx: any, params: any)
 
 	-- top strip ---------------------------------------------------------------------------
 	local hud = UI.frame(stage, { 0, 0, 0, 0 }, nil, { ZIndex = 20 })
-	UI.text(hud, piece.name:upper(), { 14, 48, W * 0.32, 16 }, { font = "title", size = 10, color = Theme.gold, stroke = 2 })
+	UI.text(hud, piece.name:upper(), { 14, 46, W * 0.2, 44 }, { font = "title", size = 10, color = Theme.gold, stroke = 2, wrap = true, valign = "t" })
 	local steps = {}
 	for i, name in { "HEAT", "HAMMER", "QUENCH" } do
 		local box, paint = UI.panel(hud, { W / 2 - 180 + (i - 1) * 122, 8, 116, 30 }, { color = Theme.panel, notch = 2, flat = true })
@@ -265,7 +263,7 @@ function Screen.build(ctx: any, params: any)
 			App.back()
 			return
 		end
-		if UI.confirm({ title = "WALK AWAY?", text = old and "The work is finished for you at quality " .. Crafting.quick((Crafting.level(State.p.smith))) .. ". If the old work was better, it stays." or "The item is finished for you at plain quality. Nothing is lost.", yes = "WALK AWAY", no = "KEEP FORGING" }) and ctx.alive() and not finished then
+		if UI.confirm({ title = "WALK AWAY?", text = old and "The work is finished for you at quality " .. Crafting.quick((Crafting.level(State.p.smith))) .. ". If the old work was better, it stays." or "It is the same item either way, finished for you at quality " .. Crafting.quick((Crafting.level(State.p.smith))) .. ".", yes = "WALK AWAY", no = "KEEP FORGING" }) and ctx.alive() and not finished then
 			leaving = true
 			local ok, r = State.request("forge.finish", {}, true)
 			App.back({ got = ok and r.item or nil })
@@ -623,7 +621,7 @@ function Screen.build(ctx: any, params: any)
 		Sfx.fanfare(score >= 90 and 8 or score >= 50 and 4 or 2)
 		UI.burst(box, w - 80, 42, hex(gradeColor), score >= 90 and 40 or 14, 300)
 		App.screen("Craft").learned(got.smith)
-		local cost = got.again and Crafting.benchCost("reforge", item, level) or Crafting.cost(recipe, ask, level)
+		local cost = got.again and Crafting.benchCost("reforge", item, level) or Crafting.cost(recipe, level)
 		local bw = (w - 48) / 3
 		local shown = os.clock()
 		UI.button(box, { 16, h - 54, bw, 40 }, { text = got.again and "TRY AGAIN" or "FORGE ANOTHER", name = "ForgeMore", size = 9, kind = "plain", disabled = not State.canPay(cost), why = "Not enough materials for another.", onClick = function()

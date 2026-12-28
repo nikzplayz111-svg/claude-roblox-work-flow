@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 27 December 2026. The last saved place version is 86. It has **not been published**.
+As of 28 December 2026. The last saved place version is 95. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -30,6 +30,11 @@ As of 27 December 2026. The last saved place version is 86. It has **not been pu
 19. 3x speed as a pass for 300 Robux, five more passes and seven packs of coins and gems with prices chosen by Claude, several profiles per
     account, and an ironman mode with its own icon. Built. The passes and packs still have to be created on Roblox.
 20. Better, more detailed crafting: smith levels, choosing what you forge, odds shown, a workbench for old gear, batches of supplies.
+    Replaced soon after, see 22.
+21. Blessings can be chosen automatically.
+22. "Too easy to get anything above Rare when crafting. No rarity from quality, quality only boosts the stats. A fixed item when crafting,
+    10,000 craftable items, potions and more, some really hard to craft, and a crafting screen ten times better." So: a recipe book
+    with 10,291 fixed recipes, ingots, boss marks and Nightmare Shards, potions, mixes and meals, and a new screen.
 
 ## Ideas that were offered but not approved
 

@@ -6,7 +6,6 @@ local Economy = require(script.Parent.EconomyService)
 local QuestService = require(script.Parent.QuestService)
 local Characters = require(RS.CharacterData.Characters)
 local Items = require(RS.ItemData.Items)
-local Loot = require(script.Parent.LootService)
 local Materials = require(RS.ItemData.Materials)
 local Recipes = require(RS.ItemData.Recipes)
 local Config = require(RS.Shared.Config)
@@ -238,41 +237,48 @@ local function learn(player: Player, xp: number): any
 	return { gain = xp, from = from, to = to }
 end
 
--- Checks a recipe with its wishes and takes the cost. Returns the recipe and the clean wishes,
--- or nil and why not.
-local function payFor(player: Player, a: any, n: number?): (any, any)
+-- Checks a recipe and takes the cost. Returns the recipe, or nil and why not.
+local function payFor(player: Player, a: any, n: number?): (any, string?)
 	local p = Data.get(player)
-	local r = type(a.id) == "string" and Recipes.byId[a.id]
+	local r = Recipes.get(a.id)
 	if not r then
 		return nil, "Unknown recipe."
-	elseif r.unlock and (p.cleared[r.unlock] or 0) < 1 then
-		return nil, "Clear the dungeon this comes from first."
-	end
-	if not r.out.mat and Economy.count(p.items) >= Economy.itemCapacity(player) then
-		return nil, "Your bag is full. Sell some gear first."
 	end
 	local level = levelOf(player)
-	local opts, why = Crafting.wishes(r, a, level)
-	if not opts then
+	local why = Crafting.why(p, r, level)
+	if why then
 		return nil, why
+	elseif r.out.item and Economy.count(p.items) >= Economy.itemCapacity(player) then
+		return nil, "Your bag is full. Sell some gear first."
 	end
-	local ok, err = Economy.spend(player, Crafting.cost(r, opts, level, n))
+	local ok, err = Economy.spend(player, Crafting.cost(r, level, n))
 	if not ok then
 		return nil, err
 	end
-	return r, opts
+	return r
 end
 
--- Hands over a new piece. Better work also tilts the rarity roll.
-local function forged(player: Player, r: any, opts: any, quality: number, byHand: boolean): any
-	QuestService.bump(player, "crafts")
+-- Writes it down in the player's recipe book. True the first time.
+local function noted(player: Player, r: any, n: number): boolean
+	local p = Data.get(player)
+	local first = p.made[r.id] == nil
+	p.made[r.id] = (p.made[r.id] or 0) + n
+	Data.mark(player, "made", r.id)
+	QuestService.bump(player, "crafts", n)
+	if first then
+		QuestService.bump(player, "recipes")
+	end
+	return first
+end
+
+-- Hands over a new piece: always the item and rarity of the recipe. Quality only moves its stats.
+local function forged(player: Player, r: any, quality: number, byHand: boolean): any
+	local first = noted(player, r, 1)
 	if quality >= 90 then
 		QuestService.bump(player, "masterworks")
 	end
-	local item = if r.out.relic then { id = r.out.relic, r = "Legendary" } else Loot.gear(r.out.dungeon, Crafting.shift(quality, opts.sigils), r.out.gear, Crafting.floor(levelOf(player), r.out.floor), opts)
-	item.q, item.b = quality, opts.bath
-	local uid = Economy.addItem(player, item)
-	return { uid = uid, id = item.id, r = item.r, q = quality, smith = learn(player, Crafting.xpForge(Crafting.place(r).i, quality, byHand)) }
+	local uid = Economy.addItem(player, { id = r.out.item, r = r.out.r, q = quality })
+	return { uid = uid, id = r.out.item, r = r.out.r, q = quality, first = first, smith = learn(player, Crafting.xpForge(r, quality, byHand, first)) }
 end
 
 -- An old piece hammered again. The better work of the two stays.
@@ -297,29 +303,45 @@ H["craft"] = function(player: Player, a: any)
 	if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > Crafting.MAX_BATCH then
 		return false, "Make 1 to " .. Crafting.MAX_BATCH .. " at a time."
 	end
-	local known = type(a.id) == "string" and Recipes.byId[a.id]
-	if known and not known.out.mat then
+	local known = Recipes.get(a.id)
+	if known and known.out.item then
 		n = 1 -- gear is made one by one
 	end
-	local r, opts = payFor(player, a, n)
+	local r, err = payFor(player, a, n)
 	if not r then
-		return false, opts
+		return false, err
 	end
 	if r.out.mat then
-		QuestService.bump(player, "crafts", n)
+		local first = noted(player, r, n)
 		Economy.add(player, r.out.mat, r.out.n * n)
-		return true, { reward = { [r.out.mat] = r.out.n * n }, smith = learn(player, Crafting.XP_SUPPLY * n) }
+		return true, { reward = { [r.out.mat] = r.out.n * n }, first = first, smith = learn(player, r.xp * (n + (first and 1 or 0))) }
 	end
-	return true, { item = forged(player, r, opts, Crafting.quick(levelOf(player)), false) }
+	return true, { item = forged(player, r, Crafting.quick(levelOf(player)), false) }
+end
+
+-- Pins a recipe as a goal, or takes the pin out again.
+H["craft.pin"] = function(player: Player, a: any)
+	local p = Data.get(player)
+	if not Recipes.get(a.id) then
+		return false, "Unknown recipe."
+	elseif p.pins[a.id] then
+		p.pins[a.id] = nil
+	elseif Economy.count(p.pins) >= Crafting.MAX_PINS then
+		return false, "You can pin " .. Crafting.MAX_PINS .. " recipes. Take one out first."
+	else
+		p.pins[a.id] = true
+	end
+	Data.mark(player, "pins", a.id)
+	return true
 end
 
 -- The forge: begin takes the materials, finish hands over the item. Nothing is ever lost:
--- walking away finishes the piece at plain quality. A session is a new piece { recipe, opts }
+-- walking away finishes the piece at plain quality. A session is a new piece { recipe }
 -- or an old one { uid }.
 local sessions: { [Player]: any } = {}
 
 local function finish(player: Player, s: any, quality: number, byHand: boolean): any
-	return s.uid and reforged(player, s.uid, quality) or s.recipe and forged(player, s.recipe, s.opts, quality, byHand) or nil
+	return s.uid and reforged(player, s.uid, quality) or s.recipe and forged(player, s.recipe, quality, byHand) or nil
 end
 
 local function wrapUp(player: Player)
@@ -333,17 +355,17 @@ InventoryService.cleanup = wrapUp
 
 H["forge.begin"] = function(player: Player, a: any)
 	wrapUp(player)
-	local known = type(a.id) == "string" and Recipes.byId[a.id]
+	local known = Recipes.get(a.id)
 	if known and known.out.mat then
 		return false, "That one needs no hammer."
 	end
-	local r, opts = payFor(player, a)
+	local r, err = payFor(player, a)
 	if not r then
-		return false, opts
+		return false, err
 	end
-	local tier = Crafting.place(r).i
+	local tier = r.place
 	local seed = seeds:NextInteger(1, 2 ^ 31 - 1)
-	sessions[player] = { recipe = r, opts = opts, plan = Smithing.plan(seed, tier), began = os.clock() }
+	sessions[player] = { recipe = r, plan = Smithing.plan(seed, tier), began = os.clock() }
 	return true, { seed = seed, tier = tier }
 end
 

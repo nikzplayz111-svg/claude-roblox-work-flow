@@ -1,10 +1,11 @@
 --!strict
 --[[
-	The rules of crafting, for both sides: what a smith may do at which level, what everything
-	costs, and how likely each rarity is. The Craft screen shows these numbers, and the server
-	charges and rolls by the same ones. The hammering itself is in Smithing.
+	The rules of crafting, for both sides: what a smith may do at which level and what everything
+	costs. The Craft screen shows these numbers, and the server charges by the same ones. Which
+	things can be made is in ItemData.Recipes. The hammering itself is in Smithing.
 
-	opts, the wishes for a new piece: { kind = base key?, power = power key?, bath = key?, sigils = 0..3? }
+	Nothing here is up to chance. A recipe always makes the same item in the same rarity; the
+	quality of the work only makes its stats higher or lower.
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local Items = require(RS.ItemData.Items)
@@ -14,25 +15,27 @@ local Rarity = require(script.Parent.Rarity)
 local Bulk = require(script.Parent.Bulk)
 local Smithing = require(script.Parent.Smithing)
 
-local Crafting = { MAX_LEVEL = 20, MAX_BATCH = 100, FEED = 3 }
+local Crafting = { MAX_LEVEL = 20, MAX_BATCH = 100, FEED = 3, MAX_PINS = 12 }
 
 -- the smith ---------------------------------------------------------------------------
 -- { level, key, icon, colour, what it lets you do }
 Crafting.perks = {
-	{ 1, "forge", "anvil", 0x8E99B0, "Forge gear from every place you have cleared" },
-	{ 2, "kind", "bow", 0xC98F55, "Choose the exact kind: a bow, a dagger, a staff" },
-	{ 3, "bath", "flask", 0x9FD8FF, "Quench in oil, brine or honey for an extra stat" },
-	{ 4, "reforge", "hammer", 0xCBD7E6, "Reforge old gear to raise its quality" },
-	{ 5, "power", "spark", 0xC08CFF, "Choose the effect of a new piece" },
-	{ 6, "sigil1", "sigil", 0xE0506A, "Add a Boss Sigil for better rarity" },
-	{ 7, "effect", "scroll", 0xF3E2B8, "Give old gear a different effect" },
-	{ 8, "merge", "plus", 0x74DB74, "Merge four pieces into a better one, up to Legendary" },
-	{ 10, "sigil2", "sigil", 0xE0506A, "Add up to 2 Boss Sigils" },
-	{ 12, "quick55", "bolt", 0xFFE55A, "Quick craft reaches quality 55" },
-	{ 14, "sigil3", "sigil", 0xE0506A, "Add up to 3 Boss Sigils" },
-	{ 16, "mythic", "plus", 0xFF5C5C, "Merge Legendary pieces into a Mythic one" },
-	{ 18, "quick70", "bolt", 0xFFE55A, "Quick craft reaches quality 70" },
-	{ 20, "epic", "crown", 0xF2BE2E, "All gear you forge is Epic or better" },
+	{ 1, "forge", "anvil", 0x8E99B0, "Make Common and Uncommon gear, potions and food" },
+	{ 2, "bath", "flask", 0x9FD8FF, "Press ingots. Quench gear in oil, brine or honey" },
+	{ 3, "reforge", "hammer", 0xCBD7E6, "Reforge old gear to raise its quality" },
+	{ 4, "rare", "sword", 0x4FA4F7, "Make Rare things" },
+	{ 6, "effect", "scroll", 0xF3E2B8, "Fold fine ingots. Give old gear a different effect" },
+	{ 7, "merge", "plus", 0x74DB74, "Merge four pieces into a better one, up to Epic" },
+	{ 8, "epic", "sword", 0xB36BF2, "Make Epic things" },
+	{ 10, "quick55", "bolt", 0xFFE55A, "Forge perfect ingots. Quick craft reaches quality 55" },
+	{ 12, "legendary", "sword", 0xFFC13B, "Make Legendary gear and the boss relics" },
+	{ 14, "top", "plus", 0xFFC13B, "Merge Epic pieces into a Legendary one" },
+	{ 15, "mythic", "sword", 0xFF5C5C, "Make Mythic things" },
+	{ 16, "quick70", "bolt", 0xFFE55A, "Quick craft reaches quality 70" },
+	{ 17, "divine", "sword", 0xFFF3A6, "Make Divine things" },
+	{ 18, "celestial", "sword", 0x7DF3F0, "Make Celestial gear" },
+	{ 19, "transcendent", "sword", 0xFF8AE2, "Make Transcendent gear" },
+	{ 20, "secret", "crown", 0xF4F4F4, "Make the Secret pieces, one in every place" },
 } :: { { any } }
 Crafting.at = {} :: { [string]: number }
 for _, perk in Crafting.perks do
@@ -58,10 +61,6 @@ function Crafting.can(level: number, key: string): boolean
 	return level >= Crafting.at[key]
 end
 
-function Crafting.maxSigils(level: number): number
-	return Crafting.can(level, "sigil3") and 3 or Crafting.can(level, "sigil2") and 2 or Crafting.can(level, "sigil1") and 1 or 0
-end
-
 -- Quality without lifting the hammer.
 function Crafting.quick(level: number): number
 	return Crafting.can(level, "quick70") and 70 or Crafting.can(level, "quick55") and 55 or Smithing.QUICK
@@ -72,89 +71,20 @@ function Crafting.coins(coins: number, level: number): number
 	return math.ceil(coins * (1 - Crafting.COIN_CUT * (level - 1)))
 end
 
--- Smithing XP for a new piece, for work on an old one, and for one batch of supplies.
-function Crafting.xpForge(tier: number, quality: number, byHand: boolean): number
-	local base = 16 + 4 * tier
-	return math.floor(base * (byHand and (quality >= 90 and 1.5 or quality >= 72 and 1.25 or 1) or 0.5))
+-- Smithing XP for a new piece, for work on an old one. The first time counts double.
+function Crafting.xpForge(r: any, quality: number, byHand: boolean, first: boolean): number
+	local base = Recipes.XP[r.rarity] + 2 * r.place
+	return math.floor(base * (byHand and (quality >= 90 and 1.5 or quality >= 72 and 1.25 or 1) or 0.5) * (first and 2 or 1))
 end
 function Crafting.xpBench(tier: number): number
 	return 6 + 2 * tier
 end
-Crafting.XP_SUPPLY = 2
 
--- new pieces ---------------------------------------------------------------------------
-function Crafting.place(r: any): any
-	return Dungeons.get(r.out.dungeon or Items.get(r.out.relic).dungeon)
-end
-
--- Checks the wishes. Returns a clean copy, or nil and why not.
-function Crafting.wishes(r: any, opts: any, level: number): (any, string?)
-	local out: any = { sigils = 0 }
-	if r.out.mat then
-		return out
-	end
-	if opts.kind ~= nil then
-		local base = type(opts.kind) == "string" and Items.bases[opts.kind]
-		if not base or base[2] ~= r.out.gear then
-			return nil, "That kind does not fit."
-		elseif not Crafting.can(level, "kind") then
-			return nil, "Choosing the kind opens at smith level " .. Crafting.at.kind .. "."
-		end
-		out.kind = opts.kind
-	end
-	if opts.power ~= nil then
-		local power = type(opts.power) == "string" and Items.powers[opts.power]
-		if not power or power[2] ~= r.out.gear then
-			return nil, "That effect does not fit."
-		elseif not Crafting.can(level, "power") then
-			return nil, "Choosing the effect opens at smith level " .. Crafting.at.power .. "."
-		end
-		out.power = opts.power
-	end
-	if opts.bath ~= nil then
-		if type(opts.bath) ~= "string" or not Items.bath[opts.bath] then
-			return nil, "Nobody quenches in that."
-		elseif not Crafting.can(level, "bath") then
-			return nil, "Quenching baths open at smith level " .. Crafting.at.bath .. "."
-		end
-		out.bath = opts.bath
-	end
-	if opts.sigils ~= nil and opts.sigils ~= 0 then
-		local n = opts.sigils
-		if type(n) ~= "number" or n ~= math.floor(n) or n < 0 or n > 3 or r.out.relic then
-			return nil, "That many sigils do not fit."
-		elseif n > Crafting.maxSigils(level) then
-			return nil, "Your smith level is too low for that many sigils."
-		end
-		out.sigils = n
-	end
-	return out
-end
-
--- What a recipe costs with these wishes; n = how many batches of supplies.
-function Crafting.cost(r: any, opts: any, level: number, n: number?): { [string]: number }
+-- making things --------------------------------------------------------------------------
+-- What a recipe costs; n = how many times. Works for a smith of this level.
+function Crafting.cost(r: any, level: number, n: number?): { [string]: number }
 	local cost: { [string]: number } = table.clone(r.mats)
-	local coins = r.coins
-	if not r.out.mat then
-		local place = Crafting.place(r)
-		local common, rare = place.mats[1], place.mats[2]
-		if opts.kind then
-			cost[common] = (cost[common] or 0) + 4
-			coins += r.coins * 0.25
-		end
-		if opts.power then
-			cost[rare] = (cost[rare] or 0) + 2
-			coins += r.coins * 0.5
-		end
-		if opts.bath then
-			cost[rare] = (cost[rare] or 0) + 1
-			coins += 20 + 10 * place.i
-		end
-		if (opts.sigils or 0) > 0 then
-			cost.boss_sigil = (cost.boss_sigil or 0) + opts.sigils
-		end
-	end
-	cost.coins = Crafting.coins(coins, level)
+	cost.coins = Crafting.coins(r.coins, level)
 	cost.essence = r.essence
 	for key, amount in cost do
 		cost[key] = amount * (n or 1)
@@ -162,25 +92,14 @@ function Crafting.cost(r: any, opts: any, level: number, n: number?): { [string]
 	return cost
 end
 
--- Better work and Boss Sigils tilt the rarity.
-function Crafting.shift(quality: number, sigils: number): number
-	return 0.2 + quality / 100 * 0.8 + 0.25 * sigils
-end
-function Crafting.floor(level: number, floor: string): string
-	return Crafting.can(level, "epic") and Rarity.index(floor) < 4 and "Epic" or floor
-end
-
--- The exact chances, in percent: { { rarity, chance } }.
-function Crafting.odds(quality: number, sigils: number, floor: string): { { any } }
-	local list = Rarity.gearWeights(Crafting.shift(quality, sigils), floor)
-	local sum = 0
-	for _, e in list do
-		sum += e[2]
+-- Why this profile cannot make it yet, or nil when only the price is left.
+function Crafting.why(p: any, r: any, level: number): string?
+	if r.unlock and (p.cleared[r.unlock] or 0) < 1 then
+		return "Clear " .. Dungeons.get(r.unlock).name .. " first."
+	elseif level < r.smith then
+		return "Opens at smith level " .. r.smith .. "."
 	end
-	for _, e in list do
-		e[2] = e[2] / sum * 100
-	end
-	return list
+	return nil
 end
 
 -- the workbench ------------------------------------------------------------------------
@@ -195,9 +114,11 @@ function Crafting.benchCost(op: string, item: any, level: number): { [string]: n
 	elseif op == "bath" then
 		return { [common] = 4, [rare] = 1, coins = Crafting.coins(30 + 20 * place.i, level) }
 	end
-	local cost = { essence = Rarity.get(item.r).essence * 2, coins = Crafting.coins(60 * i * i, level) } :: { [string]: number }
-	if i >= 4 then
-		cost.boss_sigil = (i - 3) * 2
+	local cost = { essence = Rarity.get(item.r).essence * 2, coins = Crafting.coins(80 * i * i, level) } :: { [string]: number }
+	if i == 3 then
+		cost.boss_sigil = 3
+	elseif i == 4 then
+		cost.boss_sigil, cost["mark_" .. place.id] = 8, 2
 	end
 	return cost
 end
@@ -215,10 +136,10 @@ function Crafting.benchWhy(op: string, item: any, level: number): string?
 	elseif op == "merge" then
 		if def.relic then
 			return "Relics do not merge."
-		elseif i >= 6 then
-			return "Mythic is as far as merging goes."
-		elseif i == 5 and not Crafting.can(level, "mythic") then
-			return "To Mythic: smith level " .. Crafting.at.mythic .. "."
+		elseif i >= 5 then
+			return "Merging goes up to Legendary."
+		elseif i == 4 and not Crafting.can(level, "top") then
+			return "To Legendary: smith level " .. Crafting.at.top .. "."
 		end
 	end
 	return nil

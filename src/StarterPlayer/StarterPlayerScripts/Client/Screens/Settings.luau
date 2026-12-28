@@ -17,7 +17,7 @@ local GUIDE = {
 	{ "banner", 0xE0803A, "Put up to five on a team. Tanks and fighters in front, healers and casters behind. Matching families and roles add bonuses." },
 	{ "door", 0x8E99B0, "Heroes fight on their own. After each room you choose a blessing. Infinity spins for one every 3 floors. Beat the boss to open the next dungeon and new cases." },
 	{ "plate", 0xB4BDCC, "Each hero wears four items: a weapon, two different pieces of gear, and a charm. A green EQUIPPED ribbon marks what is in use." },
-	{ "anvil", 0x8E99B0, "Forge your own items on the Craft screen. Good hammering makes them stronger and trains your smith, who learns to pick kinds and effects and to improve old gear." },
+	{ "anvil", 0x8E99B0, "The Craft screen has about 10,000 recipes. Each always makes the same thing. Good hammering makes its stats higher and trains your smith, who then learns rarer recipes." },
 	{ "trophy", 0xF2BE2E, "Fight other teams in the Arena. The game pays the prize, so you never lose your own things." },
 	{ "door", 0xB36BF2, "The Infinity Dungeon never ends: go as deep as you can. Raids are huge dungeons for up to four players, or for you and a hired team." },
 	{ "heart", 0xFF6B8A, "Stuck? Every time you lose a dungeon your team hits harder there next time, up to +50%." },
@@ -77,6 +77,7 @@ function Screen.build(ctx: any)
 		toggle("Low effects", "Smoother fights on a weak phone or PC", "low")
 		toggle("Motion", "Shaking, weather and screen wipes", "motion")
 		toggle("Skip case animation", "Go straight to what you got", "skip")
+		toggle("Auto blessings", "The game picks the best one for your team", "autoBoon")
 		toggle("Duel challenges", "Let players here challenge you", "duels")
 		toggle("Trade requests", "Let players here ask to trade", "trades")
 		UI.text(scroll, "Battle speed", { 0, y, 150, 20 }, { size = 17, font = "bold" })

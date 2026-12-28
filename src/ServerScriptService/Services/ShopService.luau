@@ -74,6 +74,7 @@ local SETTINGS: { [string]: (any) -> boolean } = {
 	motion = function(v) return type(v) == "boolean" end,
 	low = function(v) return type(v) == "boolean" end,
 	skip = function(v) return type(v) == "boolean" end,
+	autoBoon = function(v) return type(v) == "boolean" end,
 	duels = function(v) return type(v) == "boolean" end,
 	trades = function(v) return type(v) == "boolean" end,
 }

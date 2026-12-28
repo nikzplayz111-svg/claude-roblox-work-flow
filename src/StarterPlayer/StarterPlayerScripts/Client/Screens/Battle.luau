@@ -1613,6 +1613,18 @@ function Battle.build(ctx: any, params: any)
 
 	local TIER_COLOR = { Theme.muted, Theme.info, hex(0xD9A2FF) }
 	local rerolled = false
+	-- How healthy the team came out of the last fight, 0 to 1. Fallen heroes count as 0.
+	local health = 1
+	local function checkHealth()
+		local sum, n = 0, 0
+		for _, u in units do
+			if u.view.uid then
+				sum += u.dead and 0 or math.clamp(u.hp / u.max, 0, 1)
+				n += 1
+			end
+		end
+		health = n > 0 and sum / n or health
+	end
 	-- Yields until a choice is made; returns the blessing id and whether the next fight is a harder one.
 	local function choose(room: any): (string?, boolean?)
 		if not room.boons then
@@ -1620,6 +1632,7 @@ function Battle.build(ctx: any, params: any)
 		elseif infinity then
 			return spin(room)
 		end
+		checkHealth()
 		local picked: string? = nil
 		local dare = false
 		-- the very first run stays simple: just the blessings
@@ -1631,11 +1644,40 @@ function Battle.build(ctx: any, params: any)
 		UI.text(box, room.kind == "treasure" and "TREASURE!" or "ROOM CLEARED", { 0, 14, 0, 16 }, { font = "title", size = 14, align = "c", color = Theme.gold })
 		local strip = UI.frame(box, { 20, 36, -20, 100 })
 		lootRow(strip, 0, room.loot)
-		UI.text(box, "Choose a blessing for the rest of this run", { 0, top - 22, 0, 18 }, { align = "c", size = 16, font = "bold" })
+		local ask = UI.text(box, "", { 0, top - 22, 0, 18 }, { align = "c", size = 16, font = "bold" })
+		-- letting the game choose: it marks the best one, waits a moment, then takes it.
+		-- Any tap on this window's other buttons stops the clock for this room.
+		local auto, due, best = false, 0, 1
+		local offered = room.boons
+		local autoBtn: any
+		local mark: Frame? = nil
+		local function setAuto(on: boolean)
+			auto, due = on, os.clock() + 1.2 + 2 / speed
+			if autoBtn then
+				autoBtn.set({ text = State.p.settings.autoBoon and "AUTO: ON" or "AUTO: OFF", kind = State.p.settings.autoBoon and "good" or "quiet" })
+			end
+			if mark then
+				mark.Visible = on
+			end
+		end
+		if more or raid then
+			autoBtn = UI.button(box, { -12, 8, 104, 28 }, { text = "", name = "AutoBoon", size = 9, kind = "quiet", tip = "<b>Auto blessings</b>\nThe game picks the best blessing for your team after a moment. You can still tap another one.", onClick = function()
+				local on = not State.p.settings.autoBoon
+				State.p.settings.autoBoon = on
+				task.spawn(State.request, "settings.set", { key = "autoBoon", value = on }, true)
+				setAuto(on)
+			end })
+		end
 		local cw = (w - 40) / 3
 		local cards = UI.frame(box, { 16, top, -16, 140 })
 		local function deal(ids: { string })
 			UI.clear(cards)
+			offered = ids
+			local ahead = {}
+			for i = room.index + 1, #run.rooms do
+				table.insert(ahead, run.rooms[i])
+			end
+			best = table.find(ids, Dungeons.bestBoon(ids, health, ahead)) or 1
 			for i, id in ids do
 				local boon: any
 				for _, b in Dungeons.boons do
@@ -1657,8 +1699,12 @@ function Battle.build(ctx: any, params: any)
 				UI.text(b.body, Dungeons.boonTiers[boon.tier].name, { 50, 28, -4, 16 }, { size = 14, font = "bold", color = TIER_COLOR[boon.tier] })
 				UI.text(b.body, boon.text or Describe.hooks(Ability.parseHooks(boon.hooks)), { 10, 50, -8, -6 }, { size = 15, valign = "t", wrap = true })
 			end
+			local frame = UI.frame(cards, { (best - 1) * (cw + 4) + 2, 2, cw - 4, 136 }, nil, { ZIndex = 8, Visible = auto })
+			UI.new("UIStroke", frame, { Color = Theme.gold, Thickness = 4, LineJoinMode = Enum.LineJoinMode.Miter })
+			mark = frame
 		end
 		deal(room.boons)
+		setAuto((more or raid ~= nil) and State.p.settings.autoBoon == true)
 		if more then
 			-- under the cards: a harder next fight, and other blessings once per run
 			local bw = w - 32 - 164
@@ -1672,6 +1718,7 @@ function Battle.build(ctx: any, params: any)
 					line.Text = Dungeons.DARE.text .. (coming == "boss" and "." or ", rare blessing.")
 				end
 				b = UI.button(box, { 16, top + 146, bw, 50 }, { text = "", name = "Dare", kind = "quiet", onClick = function()
+					setAuto(false)
 					dare = not dare
 					look()
 				end })
@@ -1687,6 +1734,7 @@ function Battle.build(ctx: any, params: any)
 				if picked or rerolled then
 					return
 				end
+				setAuto(false)
 				local ok, r = State.request("run.reroll")
 				if ok and box.Parent then
 					rerolled = true
@@ -1695,7 +1743,27 @@ function Battle.build(ctx: any, params: any)
 				end
 			end })
 		end
+		local function boonOf(id: string): any
+			for _, b in Dungeons.boons do
+				if b.id == id then
+					return b
+				end
+			end
+			return nil
+		end
 		while not picked and ctx.alive() and not (raid and Social.hasRoom()) do
+			if auto then
+				local left = due - os.clock()
+				local boon = boonOf(offered[best])
+				ask.Text = "Auto picks " .. boon.name .. " in " .. math.max(math.ceil(left), 1)
+				if left <= 0 then
+					picked = boon.id
+					showBlessing(boon)
+					Sfx.play("claim")
+				end
+			else
+				ask.Text = "Choose a blessing for the rest of this run"
+			end
 			task.wait()
 		end
 		box:Destroy()

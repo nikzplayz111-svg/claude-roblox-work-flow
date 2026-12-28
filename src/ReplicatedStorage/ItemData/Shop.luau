@@ -30,7 +30,7 @@ add("g_codex", "Gems", "book", "purple", "Master's Codex", { gems = 25 }, { tome
 add("c_notes", "Coins", "scroll", "cream", "3 Training Notes", { coins = 240 }, { tome_small = 3 })
 add("c_might", "Coins", "potion", "red", "Might Potion", { coins = 160 }, { potion_might = 1 })
 add("c_stone", "Coins", "potion", "slate", "Stone Potion", { coins = 160 }, { potion_stone = 1 })
-add("c_luck", "Coins", "potion", "lime", "Lucky Potion", { coins = 300 }, { potion_luck = 1 })
+add("c_luck", "Coins", "potion", "lime", "Luck Potion", { coins = 300 }, { potion_luck = 1 })
 
 function Shop.today(): number
 	return math.floor(workspace:GetServerTimeNow() / 86400)

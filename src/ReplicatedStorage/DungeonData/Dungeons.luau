@@ -96,6 +96,43 @@ for _, b in Dungeons.boons do
 	b.tier = b.tier or 1
 end
 
+-- How many of 100 hard fights a team wins with this blessing: { boss fights, other rooms }.
+-- Without any it is 42 and 53. Measured with 260 different teams and fights; measure again
+-- after changing a blessing.
+local PLAIN = { 42, 53 }
+local WINS: { [string]: { number } } = {
+	last_stand = { 73, 90 }, encore = { 73, 63 }, stoneskin = { 56, 73 }, deep_well = { 53, 67 }, vitality = { 51, 70 }, overture = { 43, 75 },
+	frostbite = { 51, 65 }, second_half = { 56, 57 }, quickstep = { 46, 67 }, fury = { 51, 61 }, vampirism = { 49, 61 }, opportunist = { 49, 60 },
+	bulwark = { 42, 66 }, keen_eye = { 45, 61 }, finisher = { 46, 58 }, first_strike = { 40, 63 }, toxin = { 41, 62 }, iron_front = { 46, 56 },
+	giantbane = { 48, 53 }, shockwave = { 40, 60 }, kindling = { 40, 60 }, momentum = { 42, 57 }, all_in = { 36, 55 },
+}
+
+--[[ The blessing to take when the player lets the game choose. ids: what is offered.
+	health: how healthy the team is, 0 to 1, fallen heroes count as 0.
+	ahead: the kinds of the rooms still to come. ]]
+function Dungeons.bestBoon(ids: { string }, health: number, ahead: { string }): string
+	local best, most = ids[1], -math.huge
+	for _, id in ids do
+		local worth = 0
+		local wins = WINS[id]
+		if id == "mercy" then
+			worth = (1 - health) * 70
+		elseif not wins then
+			-- coins and loot: only when the team does not need the help
+			worth = health > 0.9 and (id == "scavenger" and 41 or 40) or 1
+		else
+			for _, kind in ahead do
+				local i = kind == "boss" and 1 or 2
+				worth += kind == "treasure" and 0 or (wins[i] - PLAIN[i]) / #ahead
+			end
+		end
+		if worth > most then
+			best, most = id, worth
+		end
+	end
+	return best
+end
+
 function Dungeons.get(id: string): any
 	return Dungeons.byId[id]
 end

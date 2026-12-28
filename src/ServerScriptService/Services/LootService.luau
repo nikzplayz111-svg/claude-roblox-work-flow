@@ -3,6 +3,7 @@
 local RS = game:GetService("ReplicatedStorage")
 local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
+local Brews = require(RS.ItemData.Brews)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Config = require(RS.Shared.Config)
 local Rarity = require(RS.Shared.Rarity)
@@ -16,10 +17,9 @@ function Loot.rarity(shift: number, floor: string?): string
 	return Rng.weighted(rng, Rarity.gearWeights(shift, floor))
 end
 
--- wish: { kind, power } a smith asked for; what is left open is drawn, all equally likely.
-function Loot.gear(dungeonId: string, shift: number, slot: string?, floor: string?, wish: any?): any
+function Loot.gear(dungeonId: string, shift: number, slot: string?, floor: string?): any
 	local s = slot or Rng.pick(rng, Items.slots)
-	local id = (wish and wish.kind or Rng.pick(rng, Items.basesBySlot[s])) .. "." .. Rng.pick(rng, Items.originsByDungeon[dungeonId]) .. "." .. (wish and wish.power or Rng.pick(rng, Items.powersBySlot[s]))
+	local id = Rng.pick(rng, Items.basesBySlot[s]) .. "." .. Rng.pick(rng, Items.originsByDungeon[dungeonId]) .. "." .. Rng.pick(rng, Items.powersBySlot[s])
 	return { id = id, r = Loot.rarity(shift, floor) }
 end
 
@@ -67,6 +67,13 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 	if kind == "boss" then
 		out.tokens = math.max(math.floor((1 + difficulty.i + math.floor(difficulty.bonus or 0)) * (mods.tokensX or 1)), 1)
 		mat("boss_sigil", difficulty.i >= 3 and 2 or 1)
+		-- what the best recipes ask for
+		if chance(0.1 * difficulty.i) then
+			mat("mark_" .. dungeon.id, 1)
+		end
+		if difficulty.i >= 4 then
+			mat("nightmare_shard", 1)
+		end
 		if chance(0.025 * difficulty.i) then
 			table.insert(out.items, { id = Items.relicByDungeon[dungeon.id], r = Loot.rarity(1 + difficulty.i, "Epic") })
 		end
@@ -76,7 +83,21 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 	end
 	if kind == "treasure" or kind == "boss" then
 		if chance(0.35) then
-			mat(({ "tome_small", "potion_might", "potion_stone", "potion_luck" })[rng:NextInteger(1, 4)], 1)
+			local roll = rng:NextInteger(1, 4)
+			if roll == 1 then
+				mat("tome_small", 1)
+			elseif roll == 2 then
+				mat("meal_" .. dungeon.id .. "_" .. Rng.pick(rng, Brews.dishes).key, 1)
+			else
+				-- a plain potion from this place or an earlier one
+				local kinds = {}
+				for _, kind in Brews.kinds do
+					if kind.place <= dungeon.i then
+						table.insert(kinds, kind.key)
+					end
+				end
+				mat(Brews.id(Rng.pick(rng, kinds), nil, 1), 1)
+			end
 		end
 		if chance(0.12) then
 			local best = Rng.weighted(rng, (function()

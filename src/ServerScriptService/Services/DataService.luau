@@ -44,12 +44,12 @@ local function newProfile(): any
 		chars = {}, items = {}, mats = {}, book = {}, nextUid = 1,
 		teams = {}, team = 1, cleared = {}, free = {}, pity = 0,
 		stats = {}, daily = { day = 0, list = {}, base = {}, claimed = {} }, claimed = {}, login = { day = 0, streak = 0, claimed = true },
-		shop = { day = 0, bought = {} }, settings = { sfx = 7, music = 4, sfxOn = true, musicOn = true, motion = true, low = false, skip = false, speed = 1, duels = true, trades = true }, tutorial = 0,
+		shop = { day = 0, bought = {} }, settings = { sfx = 7, music = 4, sfxOn = true, musicOn = true, motion = true, low = false, skip = false, speed = 1, duels = true, trades = true, autoBoon = false }, tutorial = 0,
 		arena = { pts = 0, wins = 0, losses = 0, day = 0, used = 0, met = {} },
 		pxp = 0, grit = {}, stars = {}, infinity = { best = 0 }, raids = {},
 		weekly = { week = 0, dealt = 0, best = 0, hits = 0, got = 0, day = 0, used = 0 },
 		guild = { id = "", week = 0, mine = 0, got = 0 },
-		smith = 0, -- smithing XP
+		smith = 0, made = {}, pins = {}, -- smithing XP; how often each recipe was made; recipes pinned as a goal
 		iron = false, receipts = {}, -- an ironman profile; Robux purchases already handed over
 		base = { room = "cabin", left = "plant", right = "lamp", own = {}, heroes = {}, trophies = {}, likes = 0, liked = { day = 0, who = {} } }, -- own level, losses in a row per dungeon, deepest floor, raids cleared
 	}

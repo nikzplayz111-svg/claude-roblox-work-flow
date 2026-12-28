@@ -76,7 +76,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 ## Content and numbers
 
 - 27,289 heroes: 180 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
-- 8,650 items, 66 enemies, 83 recipes.
+- 8,650 items, 66 enemies, 10,291 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
 - Ten finishes: Normal, Gold, Shadow, Neon, Ancient, Corrupted, Diamond, Rainbow, Galaxy, Cosmic.
@@ -88,6 +88,9 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 
 - **Blessings** (`Dungeons.boons`): 26, in three tiers (common, rare, epic; weights in `Dungeons.boonTiers`). Three to choose from after
   every room, treasure included. Three other ones once per run (`run.reroll`).
+- **Auto blessings** (setting `autoBoon`, off at first): the window marks the best one and takes it after a moment. `Dungeons.bestBoon`
+  picks by how much each blessing raised the wins in 260 test fights, by how hurt the team is and by which rooms are left. It never
+  takes a harder fight or new choices, and any tap stops it for that room. Works in raids too.
 - **Harder fights** (`Dungeons.DARE`): the player may make the next room harder (+60% HP, +30% damage) for twice the loot and at least
   one rare blessing. Only in normal dungeons, never on treasure, and not offered in the very first run. Bots win 72% (elites 87%, bosses 68%);
   normal fights about 96%. At +40% HP there was no risk, bots that always took it did best.
@@ -111,15 +114,23 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Base** (`Shared.Base`): 8 rooms, 9 pieces of furniture, 7 heroes, 8 shelf places, 34 trophies that must be won.
 - **Forge** (`Shared.Smithing`): heat, hammer, quench. The server works the score out again from the raw taps. Bad work is never worse than
   quick craft.
-- **Crafting** (`Shared.Crafting`, both sides use it): smith levels 1 to 20 (`profile.smith` is the XP). Levels open, in this order: kind,
-  bath, reforge, effect, Boss Sigils (1, 2, 3), new effect on old gear, merging (to Legendary, later Mythic), better quick craft (40, 55,
-  70), and Epic as the lowest rarity at level 20. Each level takes 2% off the coins. Wishes cost extra materials. The screen shows the real
-  odds, the range of every number, and where each material is found.
+- **Recipes** (`ItemData.Recipes`): 10,291. One recipe, one fixed thing. Every one of the 8,640 pieces of gear has its own, at a rarity that
+  only depends on its id: in each place 210 Common, 210 Uncommon, 190 Rare, 120 Epic, 70 Legendary, 35 Mythic, 17 Divine, 8 Celestial,
+  3 Transcendent and 1 Secret. Ten relics from Legendary to Secret, 1,500 potions, 40 meals, 46 parts, 5 books and keys. `get(id)` builds a
+  recipe, `book(tab)` lists them for the screen, `maker(material)` finds what makes an ingredient.
+- **What a rarity costs**, in runs of its dungeon: Rare about 2, Epic 4 to 8, Legendary 10 to 30, Mythic 25 to 110, Divine 40 and more,
+  Transcendent about 200 Nightmare runs, Secret more still. Epic needs fine ingots, Legendary a perfect ingot and a boss mark (10% per boss on Normal, 40% on
+  Nightmare), Divine and up Nightmare Shards (one per Nightmare boss), Secret perfect ingots from all ten places. The bill is `BILL`.
+- **Crafting rules** (`Shared.Crafting`, both sides use it): smith levels 1 to 20 (`profile.smith` is the XP). Rare opens at 4, Epic 8, Legendary
+  12, Mythic 15, Divine 17, Celestial 18, Transcendent 19, Secret 20. Each level takes 2% off the coins. The first time a recipe is
+  made counts double (`profile.made`). Up to 12 recipes can be pinned (`profile.pins`). The screen can make missing parts in one go.
+- **Potions and meals** (`ItemData.Brews`): 24 kinds in 5 strengths, every pair as a mix, and 4 dishes per place. One potion and one meal per
+  dungeon run (`run.start`). A stronger potion takes two of the one below, a mix takes one of each.
 - **Baths** (`Items.baths`, field `b` on an item): oil attack, herbs skill power, brine defense and resistance, honey health, quicksilver
   speed. They grow with the item.
 - **Workbench**: reforge (the better quality stays), quench, change the effect, merge (three spares of the same type and rarity go into a
-  fourth piece). Worn, locked, upgraded, relic and masterwork pieces are never used up.
-- Nothing can be crafted and sold for more than it cost. Keep it so when prices change: `Tests.crafting()` checks the materials.
+  fourth piece, up to Epic, to Legendary from smith level 14). Worn, locked, upgraded, relic and masterwork pieces are never used up.
+- Nothing can be crafted and sold for more than it cost. Keep it so when prices change: `Tests.crafting()` checks every recipe.
 
 - **Profiles** (`Services.ProfileService`): three per account, six with the pass. `User_<id>` is the first, `User_<id>_2` the second and so
   on; `Slots_<id>` remembers which is open and which purchases were paid out. One is loaded at a time, four seconds between changes.

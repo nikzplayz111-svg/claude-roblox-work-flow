@@ -1,5 +1,5 @@
 --!strict
--- Choose a dungeon, a difficulty and an optional potion, then enter.
+-- Choose a dungeon, a difficulty, and a potion and a meal if you like, then enter.
 local RS = game:GetService("ReplicatedStorage")
 local Client = script.Parent.Parent
 local App = require(Client.App)
@@ -17,15 +17,14 @@ local Characters = require(RS.CharacterData.Characters)
 local Describe = require(RS.AbilityData.Describe)
 local Ability = require(RS.AbilityData.Ability)
 local Config = require(RS.Shared.Config)
+local Rarity = require(RS.Shared.Rarity)
 
 local Screen = { title = "DUNGEONS", song = "menu" }
 
-local POTIONS = { "potion_might", "potion_stone", "potion_luck" }
-
 -- Shared with the results screen's "again" button.
-function Screen.enter(dungeon: string, difficulty: string, potion: string?): boolean
+function Screen.enter(dungeon: string, difficulty: string, potion: string?, meal: string?): boolean
 	UI.loading(true, "ENTERING")
-	local args = { dungeon = dungeon, difficulty = difficulty, potion = potion }
+	local args = { dungeon = dungeon, difficulty = difficulty, potion = potion, meal = meal }
 	local ok, r = State.request("run.start", args, true)
 	if not ok and r == "You are already in a dungeon." then
 		-- a run that never reached its results screen: settle it, then start over
@@ -55,7 +54,7 @@ function Screen.build(ctx: any, params: any)
 		end
 	end
 	local difficulty = params.difficulty or "Normal"
-	local potion: string? = nil
+	local brews: { [string]: string? } = {} -- { potion, meal } picked for the next run
 	local listW = 220
 	local list = UI.scroll(root, { 10, 8, listW, -8 }, { list = 6 })
 	local main = UI.frame(root, { listW + 16, 8, -10, -8 })
@@ -194,31 +193,64 @@ function Screen.build(ctx: any, params: any)
 		end
 
 		local b = UI.panel(main, { half + 8, y, half, ph }, {})
-		UI.text(b, "POTION", { 12, 9, 120, 12 }, { font = "title", size = 9, color = Theme.gold })
-		UI.text(b, "Optional, lasts one run", { 90, 7, -10, 16 }, { size = 14, align = "r", color = Theme.muted })
+		UI.text(b, "POTION AND MEAL", { 12, 9, 190, 12 }, { font = "title", size = 9, color = Theme.gold })
+		UI.text(b, "For one run", { 150, 7, -10, 16 }, { size = 14, align = "r", color = Theme.muted })
 		local note = UI.text(b, "", { 12, 73, -10, ph >= 112 and 34 or 17 }, { size = 15, wrap = true, trunc = true, valign = "t", color = Theme.muted })
-		local function potionNote()
-			note.Text = potion and Materials.get(potion).name .. ": " .. Describe.hooks(Ability.parseHooks(Materials.get(potion).use.run)) or "Brew more on the Craft screen."
-			if ph < 90 then
-				note.Visible = false
-			end
-		end
-		local buttons = {}
-		for i, id in POTIONS do
-			local m = Materials.get(id)
-			local have = State.has(id)
-			local pb = UI.button(b, { 10 + (i - 1) * 76, 28, 70, 42 }, { text = "", kind = potion == id and "primary" or "quiet", name = id, disabled = have == 0, why = "You have no " .. m.name .. ".", onClick = function()
-				potion = potion ~= id and id or nil
-				for other, ob in buttons do
-					ob.set({ kind = potion == other and "primary" or "quiet" })
+		note.Visible = ph >= 90
+		local bw2 = (half - 26) / 2
+		local function drawBrews()
+			local words = {}
+			for i, slot in { "potion", "meal" } do
+				local old = b:FindFirstChild("Brew" .. slot)
+				if old then
+					old:Destroy()
 				end
-				potionNote()
-			end, tip = "<b>" .. m.name .. "</b>\n" .. Describe.hooks(Ability.parseHooks(m.use.run)) })
-			UI.icon(pb.body, m.icon, m.color, { 5, "c", 28, 28 })
-			UI.text(pb.body, tostring(have), { 34, 0, -6, 0 }, { size = 16, font = "bold", align = "c", stroke = 1.5 })
-			buttons[id] = pb
+				local m = brews[slot] and Materials.get(brews[slot])
+				if m then
+					table.insert(words, Describe.hooks(Ability.parseHooks(m.use.run)))
+				end
+				local owned = {}
+				for id, n in p.mats do
+					local other = Materials.get(id)
+					if n > 0 and other and other.use and other.use.slot == slot then
+						table.insert(owned, other)
+					end
+				end
+				table.sort(owned, function(x, y)
+					local rx, ry = Rarity.index(x.rarity), Rarity.index(y.rarity)
+					return if rx ~= ry then rx > ry else x.name < y.name
+				end)
+				local pb = UI.button(b, { 10 + (i - 1) * (bw2 + 6), 27, bw2, 44 }, { text = "", name = "Brew" .. slot, kind = m and "plain" or "quiet", disabled = #owned == 0, why = p.iron and "You have no " .. slot .. ". Treasure rooms drop them now and then." or "You have no " .. slot .. ". Make one on the Craft screen.", onClick = function()
+					UI.modal({ title = slot == "potion" and "WHICH POTION?" or "WHICH MEAL?", w = 540, h = 440 }, function(body, close)
+						local scroll = UI.scroll(body, { 0, 0, 0, 0 }, { auto = false })
+						for k = 0, #owned do
+							local other = owned[k]
+							local on = other == m
+							local row = UI.button(scroll, { 0, k * 60, -14, 55 }, { text = "", name = other and other.id or "None", kind = on and "primary" or "quiet", onClick = function()
+								brews[slot] = other and other.id or nil
+								close()
+								drawBrews()
+							end })
+							local ink = on and Theme.ink or nil
+							UI.icon(row.body, other and other.icon or "cross", other and other.color or 0x8E99B0, { 9, "c", 36, 36 })
+							UI.text(row.body, other and other.name or "None", { 56, 5, -70, 18 }, { size = 16, font = "bold", trunc = true, color = ink or other and Rarity.get(other.rarity).color or Theme.text })
+							UI.text(row.body, other and Describe.hooks(Ability.parseHooks(other.use.run)) or "Go without.", { 56, 23, -10, 28 }, { size = 14, wrap = true, trunc = true, valign = "t", color = ink or Theme.muted }).LineHeight = 0.95
+							if other then
+								UI.text(row.body, "have " .. UI.short(p.mats[other.id] or 0), { -10, 5, 80, 18 }, { size = 14, align = "r", color = ink or Theme.info })
+							end
+						end
+						scroll.CanvasSize = UDim2.fromOffset(0, (#owned + 1) * 60)
+					end)
+				end })
+				UI.icon(pb.body, m and m.icon or slot == "potion" and "potion" or "bowl", m and m.color or 0x8E99B0, { 6, "c", 28, 28 }, { ImageTransparency = #owned == 0 and 0.5 or 0 })
+				UI.text(pb.body, m and m.name or slot == "potion" and "Potion" or "Meal", { 39, m and 0 or 4, -4, m and 0 or 18 }, { size = m and 13.5 or 15, font = "bold", wrap = true, color = m and Rarity.get(m.rarity).color or Theme.text })
+				if not m then
+					UI.text(pb.body, #owned == 0 and "none yet" or #owned .. (#owned == 1 and " kind" or " kinds"), { 39, 22, -4, 15 }, { size = 13, color = Theme.muted })
+				end
+			end
+			note.Text = #words > 0 and table.concat(words, " ") or "Optional. Each lasts one run."
 		end
-		potionNote()
+		drawBrews()
 
 		-- team and enter
 		local team = p.teams[p.team]
@@ -249,7 +281,7 @@ function Screen.build(ctx: any, params: any)
 			if capacity < 10 and not UI.confirm({ title = "BAG ALMOST FULL", text = "You have room for " .. math.max(capacity, 0) .. " more items. Extra gear found in the dungeon is sold for coins automatically.", yes = "GO ANYWAY", no = "BACK" }) then
 				return
 			end
-			Screen.enter(d.id, difficulty, potion)
+			Screen.enter(d.id, difficulty, brews.potion, brews.meal)
 		end })
 	end
 	drawList()

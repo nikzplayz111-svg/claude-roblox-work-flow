@@ -69,6 +69,7 @@ for _, group in {
 	tiers("a_star", "Star Hunter", "Earn %d dungeon stars", "chstars", { 10, 30, 60, 120 }, { 15, 40, 90, 250 }),
 	tiers("a_dare", "Troublemaker", "Win %d harder fights", "dares", { 5, 50, 250 }, { 10, 40, 120 }),
 	tiers("a_craft", "Artisan", "Craft %d things", "crafts", { 10, 60, 300 }, { 8, 25, 80 }),
+	tiers("a_recipe", "By the Book", "Make %d different recipes", "recipes", { 10, 50, 250, 1000 }, { 10, 40, 120, 400 }),
 	tiers("a_master", "Master Smith", "Forge %d Masterworks", "masterworks", { 1, 10, 50 }, { 15, 40, 120 }),
 	tiers("a_smith", "Hammer and Tongs", "Reach smith level %d", "smithlevel", { 5, 10, 20 }, { 15, 40, 150 }),
 	tiers("a_duel", "Duelist", "Win %d duels", "duelwins", { 3, 25, 150 }, { 10, 40, 120 }),

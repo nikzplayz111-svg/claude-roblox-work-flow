@@ -16,7 +16,7 @@ Ironman.rules = {
 } :: { { any } }
 
 -- Quests nobody can finish without crafting.
-Ironman.noQuest = { crafts = true, masterworks = true, smithlevel = true } :: { [string]: boolean }
+Ironman.noQuest = { crafts = true, recipes = true, masterworks = true, smithlevel = true } :: { [string]: boolean }
 
 local BLOCKED = {
 	{ "^shop%.", "An ironman cannot buy anything." },
