@@ -26,7 +26,7 @@ function LevelService.add(player: Player, xp: number)
 				reward[key] += n
 			end
 		end
-		Economy.grant(player, reward)
+		reward = Economy.reward(player, reward) :: any
 		if player.Parent == Players then
 			RS.Remotes.Push:FireClient(player, "level", { level = after, before = before, reward = reward })
 		end

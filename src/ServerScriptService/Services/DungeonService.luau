@@ -28,6 +28,7 @@ local Collection = require(RS.Shared.Collection)
 local Guilds = require(RS.Shared.Guilds)
 local Rng = require(RS.Shared.Rng)
 local PlayerLevel = require(RS.Shared.PlayerLevel)
+local Ironman = require(RS.Shared.Ironman)
 
 local DungeonService = { handlers = {} :: { [string]: any } }
 local H = DungeonService.handlers
@@ -81,6 +82,10 @@ local function economyMods(p: any, run: any): any
 		mods.xp += ((event.xp or 1) - 1) * 100
 		mods.loot += event.loot or 0
 	end
+	-- on top of all that: half for an ironman, double with a pass
+	mods.coinsX = p.iron and Ironman.SHARE or run.owner and Economy.pass(run.owner, "coins") and 2 or 1
+	mods.xpX = run.owner and Economy.pass(run.owner, "xp") and 2 or 1
+	mods.tokensX = p.iron and Ironman.SHARE or 1
 	return mods
 end
 
@@ -215,7 +220,7 @@ local function playRoom(player: Player, run: any): any
 		table.insert(units, foe)
 	end
 	local result = Simulator.run({ units = units, seed = rng:NextInteger(1, 2 ^ 31 - 1), budget = 0.006 })
-	run.minTime, run.won = result.time / Config.MAX_PLAYBACK_SPEED - 0.6, result.win
+	run.minTime, run.won = result.time / Economy.topSpeed(player) - 0.6, result.win
 	absorb(run, result.units)
 	if kind == "boss" then
 		run.bossTime = result.time
@@ -327,6 +332,9 @@ local function finish(player: Player, outcome: string, rate: number): any
 		Data.mark(player, "grit", run.grit)
 	end
 	QuestService.bump(player, "runs")
+	if p.iron then
+		loot.gems = Ironman.cut({ gems = loot.gems }).gems -- coins and tokens were halved room by room
+	end
 	Economy.grant(player, { coins = loot.coins, tokens = loot.tokens, gems = loot.gems, essence = loot.essence })
 	Economy.grant(player, loot.mats)
 	local space = Economy.itemCapacity(player) - Economy.count(p.items)
@@ -384,7 +392,7 @@ local function prepare(player: Player, count: number?): (any, string?)
 		table.move(Guilds.hooks(p.guild.level or 1), 1, 1, #extra + 1, extra)
 	end
 	return {
-		index = 1, team = team, formation = preset.form, extra = extra, stats = stats, taken = {}, kills = 0, began = os.clock(),
+		owner = player, index = 1, team = team, formation = preset.form, extra = extra, stats = stats, taken = {}, kills = 0, began = os.clock(),
 		loot = { coins = 0, xp = 0, tokens = 0, essence = 0, mats = {}, items = {} },
 	}
 end

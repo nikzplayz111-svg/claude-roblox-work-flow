@@ -185,8 +185,7 @@ end
 
 -- teams -------------------------------------------------------------------------
 function CharacterService.presetCount(player: Player): number
-	local pass = Economy.passes[player]
-	return pass and pass.presets and Config.TEAM_PRESETS_PASS or Config.TEAM_PRESETS
+	return Economy.pass(player, "presets") and Config.TEAM_PRESETS_PASS or Config.TEAM_PRESETS
 end
 
 local function presetOf(player: Player, i: any): any

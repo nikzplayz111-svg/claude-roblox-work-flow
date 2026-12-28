@@ -23,7 +23,7 @@ local Home = { title = "PIXEL RAID", song = "menu" }
 
 local NAV = {
 	{ "Characters", "HEROES", "team", 0x4FA4F7 }, { "Team", "TEAM", "banner", 0xE0803A }, { "Book", "BOOK", "book", 0xB36BF2 }, { "Bag", "BAG", "bag", 0xC98F55 },
-	{ "Craft", "CRAFT", "anvil", 0x8E99B0 }, { "Quests", "QUESTS", "scroll", 0x74DB74 }, { "Shop", "SHOP", "coin", 0xF2BE2E }, { "Settings", "OPTIONS", "gear", 0xB4BDCC },
+	{ "Craft", "CRAFT", "anvil", 0x8E99B0, "An ironman cannot craft." }, { "Quests", "QUESTS", "scroll", 0x74DB74 }, { "Shop", "SHOP", "coin", 0xF2BE2E, "An ironman cannot buy anything." }, { "Settings", "OPTIONS", "gear", 0xB4BDCC },
 }
 
 function Home.build(ctx: any)
@@ -127,8 +127,8 @@ function Home.build(ctx: any)
 	-- everything else to do, in two rows
 	local gw = math.min(W - rw - 44, 540)
 	local cell = (gw - 4 * 6) / 5
-	local function spot(i: number, name: string, text: string, icon: string, color: any, tip: any, onClick: () -> ()): any
-		local b = UI.button(root, { 12 + (i - 1) % 5 * (cell + 6), 78 + (i - 1) // 5 * 44, cell, 40 }, { text = "", kind = "plain", name = name, z = 6, tip = tip, onClick = onClick })
+	local function spot(i: number, name: string, text: string, icon: string, color: any, tip: any, onClick: () -> (), why: string?): any
+		local b = UI.button(root, { 12 + (i - 1) % 5 * (cell + 6), 78 + (i - 1) // 5 * 44, cell, 40 }, { text = "", kind = "plain", name = name, z = 6, tip = tip, disabled = why ~= nil, why = why, onClick = onClick })
 		UI.icon(b.body, icon, color, { 5, "c", 26, 26 })
 		UI.text(b.body, text, { 34, 0, -2, 0 }, { font = "title", size = 8 })
 		return b
@@ -147,13 +147,14 @@ function Home.build(ctx: any)
 		return "<b>Infinity Dungeon</b>\nBest floor: " .. State.p.infinity.best
 	end, open("Infinity"))
 	spot(2, "Raids", "RAIDS", "skull", 0xF0833A, "<b>Raids</b>\nHuge dungeons with up to four players.", open("Raids"))
-	local tradeButton = spot(7, "Trade", "TRADE", "ring", 0x74DB74, "<b>Trade</b>\nSwap heroes, items and coins. Opens at level " .. Level.TRADE .. ".", open("Trade"))
+	local tradeButton = spot(7, "Trade", "TRADE", "ring", 0x74DB74, "<b>Trade</b>\nSwap heroes, items and coins. Opens at level " .. Level.TRADE .. ".", open("Trade"), p.iron and "An ironman cannot trade." or nil)
 	spot(8, "Boards", "TOP", "crown", 0xF2BE2E, "<b>Leaderboards</b>\nDeepest floor, rarest hero, best guild and more.", open("Boards"))
 	local weekly = spot(3, "WeekBoss", "BOSS", "skull", 0xE0506A, function()
 		return "<b>Boss of the week</b>\nEveryone in the game fights " .. require(RS.DungeonData.Enemies).get(WeekBoss.of(WeekBoss.week()).id).name .. " together."
 	end, open("WeekBoss"))
 	spot(5, "Guild", "GUILD", "banner", 0x4FA4F7, "<b>Guild</b>\nTeam up with friends for guild raids.", open("Guild"))
 	spot(9, "Base", "BASE", "home", 0xC98F55, "<b>Your base</b>\nShow off your best heroes and trophies.", open("Base"))
+	spot(10, "Profiles", "PROFILE", p.iron and "iron" or "team", p.iron and 0xB4BDCC or 0x4FA4F7, "<b>Profiles</b>\nStart again without losing this one, or play as an ironman. This is profile " .. State.slot .. ".", open("Profiles"))
 	local tradeLock = UI.icon(tradeButton.body, "lock", 0xF2BE2E, { -4, 3, 16, 16 }, { ZIndex = 4 })
 	local function mark(button: any): Frame
 		local badge = UI.panel(button.gui, { 0, 0, 22, 20 }, { color = Theme.hex(0xC23B4E), notch = 2, z = 8 })
@@ -176,15 +177,15 @@ function Home.build(ctx: any)
 
 	-- your own level
 	local levelBox = UI.panel(root, { bx, 10, rw, 46 }, { z = 6 })
-	local levelText = UI.text(levelBox, "", { 12, 5, 90, 16 }, { size = 16, font = "bold", color = Theme.gold })
-	local levelNote = UI.text(levelBox, "", { 90, 5, -12, 16 }, { size = 14, align = "r", color = Theme.muted, trunc = true })
+	local levelText = Cards.name(levelBox, "", { 12, 5, 110, 16 }, { size = 16, font = "bold", color = Theme.gold }, p.iron)
+	local levelNote = UI.text(levelBox, "", { p.iron and 124 or 88, 5, -10, 16 }, { size = 14, align = "r", color = Theme.muted, trunc = true })
 	local levelBar = UI.bar(levelBox, { 10, 25, rw - 20, 14 }, Theme.info, 0, { text = "", size = 12 })
 	local function drawLevel()
 		local level, into, need = Level.of(p.pxp)
 		levelText.Text = "Level " .. level
-		levelNote.Text = level < Level.TRADE and "Trading opens at level " .. Level.TRADE or "Gift every level"
+		levelNote.Text = p.iron and "Ironman" or level < Level.TRADE and "Trading opens at level " .. Level.TRADE or "Gift every level"
 		levelBar(into / need, into .. "/" .. need)
-		tradeLock.Visible = level < Level.TRADE
+		tradeLock.Visible = level < Level.TRADE or p.iron == true
 	end
 	drawLevel()
 
@@ -193,12 +194,15 @@ function Home.build(ctx: any)
 	UI.frame(bar, { 0, 0, 0, 3 }, Theme.trim)
 	local badges = {}
 	for i, n in NAV do
-		local b = UI.button(bar, { 0, 8, 10, navH - 14 }, { text = "", kind = "quiet", name = n[1], onClick = function()
+		local b = UI.button(bar, { 0, 8, 10, navH - 14 }, { text = "", kind = "quiet", name = n[1], disabled = p.iron and n[5] ~= nil, why = n[5], onClick = function()
 			App.go(n[1])
 		end })
 		b.gui.Position = UDim2.new((i - 1) / #NAV, 5, 0, 8)
 		b.gui.Size = UDim2.new(1 / #NAV, -10, 0, navH - 15)
 		UI.icon(b.body, n[3], n[4], { "c", 3, 28, 28 })
+		if p.iron and n[5] then
+			UI.icon(b.body, "lock", 0xF2BE2E, { -4, 3, 16, 16 }, { ZIndex = 4 })
+		end
 		UI.text(b.body, n[2], { 0, 31, 0, 12 }, { font = "title", size = 8, align = "c" })
 		badges[n[1]] = UI.panel(b.gui, { 2, -3, 22, 20 }, { color = Theme.hex(0xC23B4E), notch = 2, z = 8 })
 		badges[n[1]].Position = UDim2.new(1, -20, 0, -5)

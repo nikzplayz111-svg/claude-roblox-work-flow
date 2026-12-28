@@ -218,7 +218,7 @@ function Screen.build(ctx: any)
 		local formation = Synergy.formations[team.form]
 
 		-- presets and auto fill
-		local count = State.passes.presets and Config.TEAM_PRESETS_PASS or Config.TEAM_PRESETS
+		local count = State.pass("presets") and Config.TEAM_PRESETS_PASS or Config.TEAM_PRESETS
 		for i = 1, count do
 			UI.button(main, { (i - 1) * 60, 0, 56, 32 }, { text = "T" .. i, kind = i == preset and "primary" or "quiet", name = "Preset" .. i, onClick = function()
 				State.request("team.select", { preset = i })

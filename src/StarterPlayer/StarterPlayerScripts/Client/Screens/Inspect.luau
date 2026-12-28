@@ -69,7 +69,7 @@ local function pickItem(uid: string, slot: string)
 		local function draw()
 			UI.clear(detail)
 			if not selected then
-				UI.text(detail, "You have no " .. what .. " this hero can use. Dungeons drop items, and you can forge them on the Craft screen.", { 10, 30, -10, 80 }, { wrap = true, align = "c", size = 17, color = Theme.muted })
+				UI.text(detail, "You have no " .. what .. " this hero can use. Dungeons drop items" .. (State.p.iron and "." or ", and you can forge them on the Craft screen."), { 10, 30, -10, 80 }, { wrap = true, align = "c", size = 17, color = Theme.muted })
 				return
 			end
 			local item = State.p.items[selected]

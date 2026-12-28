@@ -204,7 +204,7 @@ end
 local function closing(gift: any?)
 	UI.modal({ title = "YOU KNOW THE ROPES", w = 500, h = 306, edge = Theme.gold }, function(body, close)
 		for i, line in {
-			{ "anvil", 0x8E99B0, "Craft: forge gear by hand. Good timing makes stronger items." },
+			State.p.iron and { "iron", 0xB4BDCC, "Ironman: everything you have, you earned yourself." } or { "anvil", 0x8E99B0, "Craft: forge gear by hand. Good timing makes stronger items." },
 			{ "trophy", 0xF2BE2E, "Arena: duel other teams for prizes. You never lose your own things." },
 			{ "gift", 0xE0506A, "Daily gift: one every day, and a big one on day seven." },
 			{ "book", 0xB36BF2, "Book: every job you complete pays Gems and Essence." },
@@ -310,8 +310,11 @@ local function tick()
 	place(target, hint ~= nil and App.current ~= "Battle" and App.current ~= "Cases" and App.current ~= "Results")
 end
 
-function Guide.start()
-	make()
+-- Picks up where the open profile is.
+function Guide.follow()
+	Guide.active, Guide.replaying, Guide.visited = false, false, false
+	layer.Visible = false
+	Daily.again()
 	local p = State.p
 	if p.tutorial < 99 then
 		if p.tutorial == 0 and (p.stats.runs or 0) > 0 then
@@ -320,6 +323,11 @@ function Guide.start()
 			Guide.active, Guide.step = true, math.max(p.tutorial, 1)
 		end
 	end
+end
+
+function Guide.start()
+	make()
+	Guide.follow()
 	task.spawn(function()
 		local calm = 0
 		while true do

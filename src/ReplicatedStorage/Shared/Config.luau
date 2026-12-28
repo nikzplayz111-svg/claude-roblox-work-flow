@@ -16,6 +16,9 @@ Config.PEOPLE_PER_JOB = 40
 Config.TEAM_SIZE = 5
 Config.TEAM_PRESETS = 3
 Config.TEAM_PRESETS_PASS = 6
+-- Save profiles per player, and how many with the pass. Saves keep the number: never lower it.
+Config.PROFILES = 3
+Config.PROFILES_PASS = 6
 -- There is no cap on heroes. This only stops a save from outgrowing its DataStore key, far
 -- beyond one of everything.
 Config.CHAR_SAFETY = 60000
@@ -61,17 +64,51 @@ Config.MAX_OPEN_AT_ONCE = 1000
 Config.GRIT_BONUS = 10 -- each loss in a row at one dungeon adds this much damage and HP there
 Config.GRIT_MAX = 5
 Config.ROOM_HEAL = 0.22
-Config.MAX_PLAYBACK_SPEED = 3
+Config.MAX_PLAYBACK_SPEED = 3 -- with the pass
+Config.FREE_PLAYBACK_SPEED = 2
 Config.BATTLE_LIMIT = 90
 Config.SUDDEN_DEATH_AT = 45
 Config.LEVEL_GAP = 0.045 -- damage change per level of difference
 
--- Optional game passes. An id of 0 means "not set up": the shop hides it and
--- the server never grants it. Create passes on the Creator Dashboard, then paste ids.
+-- For Robux. An id of 0 means "not set up on Roblox": the shop hides it and the server never
+-- grants it. robux is what it was set up with; the shop shows the live price from Roblox.
+-- None of these may change the odds of a case.
 Config.PASSES = {
-	{ key = "storage", id = 0, name = "Deep Pockets", desc = "+300 item storage." },
-	{ key = "presets", id = 0, name = "Tactician", desc = "6 team presets instead of 3." },
-	{ key = "frame", id = 0, name = "Gilded Frame", desc = "A golden cosmetic frame around your profile and team." },
-}
+	{ key = "speed", id = 0, robux = 300, name = "3x Speed", desc = "Watch every fight at 3x speed.", icon = "bolt", color = 0xFFE55A },
+	{ key = "coins", id = 0, robux = 399, name = "Double Coins", desc = "Twice the coins from every fight.", icon = "coin", color = 0xF2BE2E },
+	{ key = "xp", id = 0, robux = 249, name = "Double XP", desc = "Heroes get twice the XP from fights.", icon = "star", color = 0x74DB74 },
+	{ key = "profiles", id = 0, robux = 99, name = "More Profiles", desc = "6 save profiles instead of 3.", icon = "team", color = 0x4FA4F7 },
+	{ key = "storage", id = 0, robux = 99, name = "Deep Pockets", desc = "Room for 300 more items.", icon = "bag", color = 0xC98F55 },
+	{ key = "presets", id = 0, robux = 79, name = "Tactician", desc = "6 saved teams instead of 3.", icon = "banner", color = 0xE0803A },
+} :: { any }
+Config.PRODUCTS = {
+	{ key = "gems1", id = 0, robux = 49, give = { gems = 80 } },
+	{ key = "gems2", id = 0, robux = 129, give = { gems = 250 } },
+	{ key = "gems3", id = 0, robux = 299, give = { gems = 700 } },
+	{ key = "gems4", id = 0, robux = 749, give = { gems = 2000 } },
+	{ key = "coins1", id = 0, robux = 39, give = { coins = 5000 } },
+	{ key = "coins2", id = 0, robux = 129, give = { coins = 20000 } },
+	{ key = "coins3", id = 0, robux = 399, give = { coins = 75000 } },
+} :: { any }
+
+function Config.pass(key: string): any
+	for _, pass in Config.PASSES do
+		if pass.key == key then
+			return pass
+		end
+	end
+	return nil
+end
+
+-- Are coins and gems for sale? Then cases count as paid random items on Roblox, with rules
+-- about odds, regions and trading (see ShopService).
+function Config.sellsCurrency(): boolean
+	for _, product in Config.PRODUCTS do
+		if product.id > 0 then
+			return true
+		end
+	end
+	return false
+end
 
 return Config

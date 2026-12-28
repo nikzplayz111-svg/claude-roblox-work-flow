@@ -22,7 +22,8 @@ local Progress = require(RS.Shared.Progress)
 
 local Bot = {}
 local handlers = {}
-for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService" } do
+Bot.handlers = handlers
+for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService", "ProfileService" } do
 	for action, fn in require(Services[name]).handlers do
 		handlers[action] = fn
 	end

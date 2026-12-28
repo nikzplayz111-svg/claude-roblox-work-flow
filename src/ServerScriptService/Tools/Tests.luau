@@ -23,8 +23,8 @@ local function fakeStore()
 	end
 	function s:UpdateAsync(key, fn)
 		self.calls += 1
-		if self.fail > 0 then
-			self.fail -= 1
+		if self.fail > 0 or key == self.deny then
+			self.fail = math.max(self.fail - 1, 0)
 			error("fake outage")
 		end
 		local old = self.data[key] and copy(self.data[key]) or nil
@@ -1070,6 +1070,187 @@ function Tests.extras()
 	check("an unclaimed gift waits", back({ day = day - 1, streak = 3, claimed = false }) == 3 and back({ day = day - 9, streak = 1, claimed = false }) == 1)
 	check("after day 7 comes day 1", back({ day = day - 1, streak = 7, claimed = true }) == 1)
 	Data._profiles[pl], Data._marks[pl] = nil, nil
+	return result()
+end
+
+-- Several profiles, ironman, game passes and what is bought with Robux.
+function Tests.profiles()
+	local check, result = checker()
+	local call = Bot.call
+	local Profile = require(Services.ProfileService)
+	local Shop = require(Services.ShopService)
+	local Trade = require(Services.TradeService)
+	local Dungeon = require(Services.DungeonService)
+	local Ironman = require(RS.Shared.Ironman)
+	local ProfileId = require(RS.Shared.ProfileId)
+	local Quests = require(RS.QuestData.Quests)
+	local s = fakeStore()
+	Data._setStore(s, "serverA")
+	local function join(id)
+		return { UserId = id, DisplayName = "P" .. id, Parent = game, kicked = nil, Kick = function(self, why) self.kicked = why end }
+	end
+	local function enter(id)
+		local g = join(id)
+		local p = Data.load(g)
+		Profile.begin(g)
+		return g, p
+	end
+	-- the pause between two changes is for people, not for tests
+	local function change(g, action, args)
+		Profile.cleanup(g)
+		return call(g, action, args)
+	end
+
+	-- ids for leaderboards and guilds
+	local id2, idIron = ProfileId.make(4e9, 2, false), ProfileId.make(4e9, 3, true)
+	check("the first profile keeps the old id", ProfileId.make(4e9, 1, false) == 4e9)
+	check("ids lead back to the player", ProfileId.user(id2) == 4e9 and ProfileId.user(idIron) == 4e9 and ProfileId.user(ProfileId.make(-2, 3, true)) == -2)
+	check("ids tell an ironman", ProfileId.iron(idIron) and not ProfileId.iron(id2) and not ProfileId.iron(4e9) and ProfileId.iron(ProfileId.make(5, 1, true)))
+	check("ids survive being text", tonumber(tostring(idIron)) == idIron and tostring(idIron):match("^%d+$") ~= nil)
+
+	-- making and changing profiles
+	local g, p = enter(601)
+	p.coins = 777
+	local ok, r = change(g, "profile.list")
+	check("starts with one profile of three", ok and r.open == 1 and r.count == Config.PROFILES and r.list[1] and not r.list[2])
+	check("no profile past the limit", not change(g, "profile.new", { slot = Config.PROFILES + 1 }))
+	check("nonsense slots refused", not change(g, "profile.new", { slot = 1.5 }) and not change(g, "profile.new", { slot = 0 }) and not change(g, "profile.open", { slot = 2 }) and not change(g, "profile.open", { slot = "1" }))
+	check("a taken place is not overwritten", not change(g, "profile.new", { slot = 1 }) and Data.get(g).coins == 777)
+	ok = change(g, "profile.new", { slot = 2, iron = true })
+	local iron = Data.get(g)
+	check("a new ironman opens", ok and iron ~= p and iron.iron and Data.slot(g) == 2 and iron.coins == Config.START_COINS and next(iron.free) ~= nil)
+	check("the old profile was saved and set free", s.data.User_601.data.coins == 777 and s.data.User_601.lock == nil and s.data.User_601_2.lock ~= nil)
+	check("the list remembers both", s.data.Slots_601.active == 2 and s.data.Slots_601.info["1"].iron == false and s.data.Slots_601.info["2"].iron == true)
+	check("changing twice in a row waits", not call(g, "profile.open", { slot = 1 }) and Data.slot(g) == 2)
+	Data.release(g)
+	check("leaving frees everything", s.data.User_601_2.lock == nil and Data.get(g) == nil)
+	g, p = enter(601)
+	check("joining opens the last one", p.iron and Data.slot(g) == 2)
+
+	-- ironman rules
+	for _, action in { "shop.buy", "shop.shelf", "pass.buy", "robux.buy", "craft", "forge.begin", "forge.finish", "trade.ask", "trade.answer", "trade.offer" } do
+		check("ironman may not " .. action, Bot.handlers[action] ~= nil and Ironman.blocks(action) ~= nil)
+	end
+	local free = 0
+	for action in Bot.handlers do
+		free += Ironman.blocks(action) == nil and 1 or 0
+	end
+	check("the rest stays open", free > 40 and not Ironman.blocks("case.open") and not Ironman.blocks("quest.claim") and not Ironman.blocks("settings.set"), free)
+	check("prizes are half, materials are not", (function()
+		local cut = Ironman.cut({ coins = 101, gems = 1, tokens = 4, essence = 7, boss_sigil = 3 })
+		return cut.coins == 50 and cut.gems == 1 and cut.tokens == 2 and cut.essence == 7 and cut.boss_sigil == 3
+	end)())
+	local coins = p.coins
+	ok, r = call(g, "login.claim", {})
+	local full = Quests.login[1]
+	check("the daily gift is halved and shown so", ok and r.reward.coins == (full.coins and math.floor(full.coins / 2)) and p.coins == coins + (r.reward.coins or 0) and full.coins ~= r.reward.coins)
+	local stuck, crafty = false, false
+	for _, q in Quests.journey do
+		stuck = stuck or Ironman.noQuest[q.stat] and not p.claimed[q.id]
+	end
+	for day = 1, 40 do
+		p.daily.day = -day
+		require(Services.QuestService).refresh(g)
+		for _, q in Quests.daily do
+			crafty = crafty or table.find(p.daily.list, q.id) and Ironman.noQuest[q.stat]
+		end
+	end
+	check("no quest asks an ironman to craft", not stuck and not crafty)
+	check("a trade with an ironman is refused", (function()
+		local a, pa = enter(602)
+		p.pxp, pa.pxp = 5000, 5000
+		local mine, why = call(a, "trade.ask", { id = 601 })
+		Data.release(a)
+		return not mine and why ~= nil
+	end)())
+	Economy.passes[g] = { speed = true, coins = true, storage = true, presets = true, profiles = true }
+	check("passes do not count for an ironman", not Economy.pass(g, "speed") and not Economy.pass(g, "coins") and Economy.itemCapacity(g) == Config.ITEM_CAPACITY)
+	check("the pass gives more profiles", change(g, "profile.list") and select(2, change(g, "profile.list")).count == Config.PROFILES_PASS)
+
+	-- saves that fail while changing
+	p.coins = 4242
+	s.fail = 4
+	ok = change(g, "profile.open", { slot = 1 })
+	check("nothing changes when saving fails", not ok and Data.get(g) == p and p.coins == 4242 and Data.slot(g) == 2 and not g.kicked)
+	s.fail = 0
+	s.deny = "User_601"
+	ok = change(g, "profile.open", { slot = 1 })
+	check("a profile out of reach brings the old one back", not ok and Data.get(g) and Data.get(g).coins == 4242 and Data.slot(g) == 2 and s.data.User_601_2.lock ~= nil)
+	s.deny = nil
+	ok = change(g, "profile.open", { slot = 1 })
+	p = Data.get(g)
+	check("back to the first profile", ok and p.coins == 777 and not p.iron and s.data.User_601_2.lock == nil)
+	check("passes count again", Economy.pass(g, "speed") and Economy.itemCapacity(g) == Config.ITEM_CAPACITY + Config.CAPACITY_PASS_BONUS)
+
+	-- game passes
+	local speedPass = Config.pass("speed")
+	local oldId = speedPass.id
+	speedPass.id = 5
+	Economy.passes[g] = {}
+	check("3x needs the pass", Economy.topSpeed(g) == 2 and not call(g, "settings.set", { key = "speed", value = 3 }) and call(g, "settings.set", { key = "speed", value = 2 }))
+	Economy.passes[g] = { speed = true }
+	check("3x works with the pass", Economy.topSpeed(g) == 3 and call(g, "settings.set", { key = "speed", value = 3 }))
+	speedPass.id = oldId
+	local function mods(passes, isIron)
+		Economy.passes[g], p.iron = passes, isIron
+		local m = Dungeon.economyMods(p, { team = {}, extra = {}, owner = g })
+		p.iron = false
+		return m
+	end
+	check("double passes double, ironman halves", (function()
+		local none, both, half = mods({}, false), mods({ coins = true, xp = true }, false), mods({ coins = true, xp = true }, true)
+		return none.coinsX == 1 and none.xpX == 1 and both.coinsX == 2 and both.xpX == 2 and half.coinsX == 0.5 and half.xpX == 1 and half.tokensX == 0.5
+	end)())
+
+	-- gems and coins for Robux
+	local product = Config.PRODUCTS[1]
+	local oldProduct = product.id
+	product.id = 777001
+	local function receipt(id, what)
+		return Shop._receipt(g, { PlayerId = 601, ProductId = what or 777001, PurchaseId = id })
+	end
+	local gems = p.gems
+	check("a purchase arrives and is saved", receipt("a1") and p.gems == gems + product.give.gems and s.data.User_601.data.gems == p.gems)
+	check("the same purchase never twice", receipt("a1") and p.gems == gems + product.give.gems)
+	check("unknown products are not taken", not receipt("a2", 5))
+	s.fail = 4
+	check("not saved means not finished", not receipt("a3"))
+	s.fail = 0
+	check("and the retry pays once", receipt("a3") and p.gems == gems + product.give.gems * 2)
+	change(g, "profile.new", { slot = 3 })
+	local third = Data.get(g)
+	check("an old purchase does not pay in another profile", receipt("a1") and receipt("a3") and third.gems == Data._newProfile().gems and Data.slot(g) == 3)
+	change(g, "profile.open", { slot = 2 })
+	gems = Data.get(g).gems
+	check("an ironman's purchase waits", not receipt("a4") and Data.get(g).gems == gems)
+	change(g, "profile.open", { slot = 3 })
+	check("and arrives in a normal profile", receipt("a4") and Data.get(g).gems == third.gems + product.give.gems)
+	Economy.policy[g] = { sell = false, trade = false }
+	check("no sale where Roblox forbids it", not call(g, "robux.buy", { key = product.key }))
+	Economy.policy[g] = nil
+	product.id = oldProduct
+	Data.release(g)
+
+	-- closing the server in the middle of a change
+	g = enter(603)
+	Profile.cleanup(g)
+	task.spawn(call, g, "profile.new", { slot = 2 })
+	Data.closeAll(function() end)
+	check("closing the server frees every lock", s.data.User_603.lock == nil and (not s.data.User_603_2 or s.data.User_603_2.lock == nil) and Data.get(g) == nil)
+	Economy.passes[g] = nil
+	assert(Trade)
+
+	-- the odds list adds up
+	local fine = true
+	for _, case in Cases.list do
+		local sum = 0
+		for _, o in Cases.odds(case.id) do
+			sum += o.chance
+			fine = fine and o.count == #Cases.pools[case.id][o.rarity]
+		end
+		fine = fine and math.abs(sum - 100) < 1e-6
+	end
+	check("every case's odds make 100%", fine)
 	return result()
 end
 

@@ -98,7 +98,7 @@ local handle: { [string]: (any) -> () } = {
 		Sfx.play("claim")
 		UI.toast("You are now level " .. data.level .. "!", "gold", "star", 0xF2BE2E)
 		Cards.toastReward(data.reward)
-		if data.before < Level.TRADE and data.level >= Level.TRADE then
+		if data.before < Level.TRADE and data.level >= Level.TRADE and not State.p.iron then
 			UI.toast("Trading is open! Find it on the main menu.", "good", "bag", 0xC98F55)
 		end
 	end,
@@ -130,6 +130,19 @@ local handle: { [string]: (any) -> () } = {
 	tradeAsk = asked,
 	baseLike = function(data)
 		UI.toast(data.name .. " likes your base!", "good", "heart", 0xE0506A)
+	end,
+	-- a purchase arrived: { give } for coins and gems, { name, icon, color } for a pass
+	bought = function(data)
+		Sfx.fanfare(5)
+		if data.give then
+			UI.toast("Thank you! Here you go:", "gold", "gift", 0xE0506A)
+			Cards.toastReward(data.give)
+		else
+			UI.toast(data.name .. " is yours. Thank you!", "gold", data.icon, data.color)
+		end
+	end,
+	notice = function(data)
+		UI.toast(data.text, "info")
 	end,
 	guildNote = function(data)
 		UI.toast(data.text, "info", "banner", 0x4FA4F7)

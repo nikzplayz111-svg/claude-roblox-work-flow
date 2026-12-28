@@ -23,7 +23,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 
 | Script | Job |
 | --- | --- |
-| `Services.DataService` | Loading and saving. One key per player, `UpdateAsync` only, session lock, migrations. If loading fails the player is kicked rather than started from zero |
+| `Services.DataService` | Loading and saving. One key per profile, `UpdateAsync` only, session lock, migrations. If loading fails the player is kicked rather than started from zero |
 | `Services.EconomyService` | The only place that gives or takes anything |
 | `Services.CaseService` | Case openings, on the same odds the client shows |
 | `Services.CharacterService` | Levels, skills, evolution, prestige, awakening, release, teams |
@@ -39,7 +39,8 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 | `Services.BoardService` | Leaderboards (OrderedDataStores) |
 | `Services.QuestService` | Counts events (`bump`), pays quests, achievements, book and login rewards. Guild points listen here through `onBump` |
 | `Services.LevelService` | The player's own level |
-| `Services.ShopService` | Shop, settings, optional game passes |
+| `Services.ProfileService` | Several profiles per account: list, open, new |
+| `Services.ShopService` | Shop, settings, game passes, coin and gem packs for Robux |
 | `Combat.UnitBuilder` | Turns heroes and enemies into fighters |
 | `Combat.Simulator` | Runs a whole fight in a few milliseconds and returns a list of events |
 | `Tools.*` | `Tests`, `Validate`, `Bot` (plays the real game rules), `JobCheck` |
@@ -110,6 +111,18 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Base** (`Shared.Base`): 8 rooms, 9 pieces of furniture, 7 heroes, 8 shelf places, 34 trophies that must be won.
 - **Forge** (`Shared.Smithing`): heat, hammer, quench. The server works the score out again from the raw taps.
 
+- **Profiles** (`Services.ProfileService`): three per account, six with the pass. `User_<id>` is the first, `User_<id>_2` the second and so
+  on; `Slots_<id>` remembers which is open and which purchases were paid out. One is loaded at a time, four seconds between changes.
+  Leaderboards and guilds use `Shared.ProfileId`, so profiles do not mix there. Profiles cannot be deleted in the game.
+- **Ironman** (`Shared.Ironman`): chosen when a profile is made, never changed. No shop, passes, crafting or trading; half the coins, gems and
+  tokens; 2x speed at most. `Main` blocks the actions, `Economy.reward` cuts the prizes. In a simulation of 90 runs two ironmen
+  reached the last dungeon at run 74, two normal players at 35 and 60. Nobody got stuck.
+- **Robux** (`Config.PASSES`, `Config.PRODUCTS`): an id of 0 hides the offer. While the 3x Speed pass has no id, 3x is free for everybody.
+  Prices on screen come live from Roblox. Packs go through one `ProcessReceipt`, which answers "granted" only after the save worked and
+  remembers the purchase, so nothing is paid twice.
+- **1 in X** (`Rarest.score`): the chance of that hero with that finish in a basic case. Better cases have better odds than the badge says.
+  The DETAILS button on a case lists the exact chance of every hero in it.
+
 ## The camera
 
 - Zooming the interface itself (a UIScale on the battlefield) halved the frame rate. So the field is a `SurfaceGui` on a part far
@@ -125,4 +138,4 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - Sprites are built from many small frames, because `EditableImage` needs "Allow Mesh / Image APIs" in the game's security settings.
   Only the owner may turn that on. It would make the game faster. The code already uses it when available.
 - In Studio nothing is saved unless "Enable Studio Access to API Services" is on: every playtest starts from zero.
-- Game pass ids in `Config.PASSES` are 0, which hides them in the shop.
+- The ids in `Config.PASSES` and `Config.PRODUCTS` are 0 until they are created on Roblox. Until then the Robux tab is hidden.

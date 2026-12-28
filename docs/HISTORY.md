@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 27 December 2026. The last saved place version is 70. It has **not been published**.
+As of 27 December 2026. The last saved place version is 81. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -26,6 +26,10 @@ As of 27 December 2026. The last saved place version is 70. It has **not been pu
     goals, a bonus for all three daily quests, daily gifts that wait. Fixed: leaving right after beating a boss lost the clear, treasure
     rooms never showed their loot, long blessing texts were cut off, day 7 on the Quests screen hid its key.
 
+18. Show "1 in X" for every hero that comes out of a case.
+19. 3x speed as a pass for 300 Robux, five more passes and seven packs of coins and gems with prices chosen by Claude, several profiles per
+    account, and an ironman mode with its own icon. Built. The passes and packs still have to be created on Roblox.
+
 ## Ideas that were offered but not approved
 
 Do not build these unless the owner asks:
@@ -38,7 +42,8 @@ Do not build these unless the owner asks:
 
 ## Never tested, because it needs the published game or real people
 
-- Saving and loading with real DataStores
+- Saving and loading with real DataStores, also when changing profiles
+- Real purchases of passes and packs
 - Leaderboards, the boss of the week and guilds across several servers
 - Duels, trades, raids, guilds and base visits between two real players
 - How the music sounds, and how smooth it is on a real phone
@@ -50,7 +55,9 @@ them with a friend first. If something is wrong with saving, that comes before e
 
 - Publish the place
 - Turn on "Allow Mesh / Image APIs" (faster drawing) and "Enable Studio Access to API Services" (saving in Studio)
-- Create game passes and put their ids into `Config.PASSES`
+- Allow Claude to create the passes and packs (connect Chrome, or allow "game-pass:write" and "developer-product:write" in Studio's
+  Assistant settings). The ids then go into `Config.PASSES` and `Config.PRODUCTS`
+- Declare paid random items in the maturity questionnaire on the Creator Hub, because coins can be bought and open cases
 - Swap the music in `Client.Songs`
 
 ## Where the jobs come from

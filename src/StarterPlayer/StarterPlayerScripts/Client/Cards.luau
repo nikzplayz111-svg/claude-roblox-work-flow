@@ -279,6 +279,17 @@ function Cards.toastReward(reward: { [string]: number }?)
 	end
 end
 
+-- A player's name, with the helmet in front for an ironman. at and o as in UI.text.
+function Cards.name(parent: Instance, name: string, at: { any }, o: any, iron: boolean?): TextLabel
+	if not iron then
+		return UI.text(parent, name, at, o)
+	end
+	local s = (o.size or 16) + 6
+	local helmet = UI.icon(parent, "iron", 0xB4BDCC, { at[1], at[4] <= 0 and "c" or at[2] + math.floor((at[4] - s) / 2), s, s }, { ZIndex = o.z or 2 })
+	UI.tip(helmet, "<b>Ironman</b>\nNever buys, crafts or trades.")
+	return UI.text(parent, name, { at[1] + s + 4, at[2], at[3] > 0 and at[3] - s - 4 or at[3], at[4] }, o)
+end
+
 -- A guild's sign: its icon on its colour.
 function Cards.sign(parent: Instance, at: { any }, icon: string, color: number, z: number?): Frame
 	local c = Theme.hex(color)

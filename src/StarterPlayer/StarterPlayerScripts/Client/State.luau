@@ -12,8 +12,11 @@ local Quests = require(RS.QuestData.Quests)
 local Config = require(RS.Shared.Config)
 local SaveCodec = require(RS.Shared.SaveCodec)
 
-local State = { p = nil :: any, passes = {} :: { [string]: boolean }, memoryOnly = false, onError = nil :: ((string) -> ())? }
+local Ironman = require(RS.Shared.Ironman)
 
+local State = { p = nil :: any, passes = {} :: { [string]: boolean }, memoryOnly = false, slot = 1, id = 0, policy = nil :: any, onError = nil :: ((string) -> ())? }
+
+local told: { [string]: any } = {} -- the newest passes and policy the server pushed
 local listeners: { [any]: (changed: { [string]: boolean }) -> () } = {}
 
 local function notify(changed: { [string]: boolean })
@@ -82,23 +85,55 @@ end
 
 Push.OnClientEvent:Connect(function(kind: string, data: any)
 	if kind == "passes" then
-		State.passes = data
+		State.passes, told.passes = data, data
+		notify({ passes = true })
+	elseif kind == "policy" then
+		State.policy, told.policy = data, data
 		notify({ passes = true })
 	elseif kind == "patch" and State.p then
 		apply(data)
 	end
 end)
 
+local complete: { string } = {}
+local countedAt = -1
+
+-- A whole profile from the server: when joining, and when changing profiles.
+function State.take(r: any)
+	wornBy, powers, complete, countedAt = nil, {}, {}, -1
+	State.p, State.memoryOnly = SaveCodec.unpack(r.profile), r.memoryOnly
+	State.slot, State.id = r.slot, r.id
+	-- messages about these two may already be here, and are newer than what comes along
+	State.policy = told.policy or r.policy
+	State.passes = told.passes or r.passes
+	for _, key in { "duels", "trades" } do
+		if State.p.settings[key] == nil then
+			State.p.settings[key] = true
+		end
+	end
+	notify({ settings = true, passes = true })
+end
+
+-- A pass that works right now: never for an ironman.
+function State.pass(key: string): boolean
+	return State.passes[key] == true and not State.p.iron
+end
+
+-- 3x is free for everyone until the pass is set up. The server checks the same.
+function State.topSpeed(): number
+	return (Config.pass("speed").id == 0 or State.pass("speed")) and Config.MAX_PLAYBACK_SPEED or Config.FREE_PLAYBACK_SPEED
+end
+
+-- A prize as this profile gets it.
+function State.prize(reward: any): any
+	return State.p.iron and Ironman.cut(reward) or reward
+end
+
 function State.load(): boolean
 	for _ = 1, 3 do
 		local ok, r = State.request("sync", nil, true)
 		if ok then
-			State.p, State.passes, State.memoryOnly = SaveCodec.unpack(r.profile), r.passes, r.memoryOnly
-			for _, key in { "duels", "trades" } do
-				if State.p.settings[key] == nil then
-					State.p.settings[key] = true
-				end
-			end
+			State.take(r)
 			return true
 		end
 		task.wait(2)
@@ -134,8 +169,6 @@ end
 State.look = Stats.look -- pass this to Sprite.character as the stage
 
 -- Finished categories whose reward is still waiting. Counted again only when the book grows.
-local complete: { string } = {}
-local countedAt = -1
 function State.readySets(): { string }
 	local n = State.count(State.p.book)
 	if n ~= countedAt then
@@ -237,7 +270,7 @@ function State.protected(uid: string): string?
 end
 
 function State.itemCapacity(): number
-	return Config.ITEM_CAPACITY + (State.passes.storage and Config.CAPACITY_PASS_BONUS or 0)
+	return Config.ITEM_CAPACITY + (State.pass("storage") and Config.CAPACITY_PASS_BONUS or 0)
 end
 
 -- Progress towards a quest, and whether it can be claimed or has been.

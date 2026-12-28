@@ -3,16 +3,36 @@
 local RS = game:GetService("ReplicatedStorage")
 local Data = require(script.Parent.DataService)
 local Config = require(RS.Shared.Config)
+local Ironman = require(RS.Shared.Ironman)
+local ProfileId = require(RS.Shared.ProfileId)
 local Characters = require(RS.CharacterData.Characters)
 local Materials = require(RS.ItemData.Materials)
 
 local Economy = {}
 Economy.currencies = { coins = true, gems = true, tokens = true, essence = true } :: { [string]: boolean }
-Economy.passes = {} :: { [Player]: { [string]: boolean } }
+Economy.passes = {} :: { [Player]: { [string]: boolean } } -- what the player bought, whatever profile is open
+Economy.policy = {} :: { [Player]: any } -- what Roblox allows for this player: { sell, trade } (see ShopService)
+
+-- Does this pass work right now? It never does for an ironman.
+function Economy.pass(player: Player, key: string): boolean
+	local owned = Economy.passes[player]
+	local p = Data.get(player)
+	return owned ~= nil and owned[key] == true and not (p and p.iron)
+end
+
+-- 3x is free for everyone until the pass is set up.
+function Economy.topSpeed(player: Player): number
+	return (Config.pass("speed").id == 0 or Economy.pass(player, "speed")) and Config.MAX_PLAYBACK_SPEED or Config.FREE_PLAYBACK_SPEED
+end
+
+-- The number leaderboards and guilds know this profile by.
+function Economy.id(player: Player): number
+	local p = Data.get(player)
+	return ProfileId.make(player.UserId, Data.slot(player), p ~= nil and p.iron == true)
+end
 
 function Economy.itemCapacity(player: Player): number
-	local pass = Economy.passes[player]
-	return Config.ITEM_CAPACITY + (pass and pass.storage and Config.CAPACITY_PASS_BONUS or 0)
+	return Config.ITEM_CAPACITY + (Economy.pass(player, "storage") and Config.CAPACITY_PASS_BONUS or 0)
 end
 
 function Economy.count(map: { [any]: any }): number
@@ -66,6 +86,15 @@ function Economy.grant(player: Player, reward: { [string]: number })
 	for key, n in reward do
 		Economy.add(player, key, n)
 	end
+end
+
+-- For prizes, not for sales or refunds: an ironman gets less. Returns what was really paid.
+function Economy.reward(player: Player, reward: { [string]: number }): { [string]: number }
+	if Data.get(player).iron then
+		reward = Ironman.cut(reward)
+	end
+	Economy.grant(player, reward)
+	return reward
 end
 
 function Economy.addItem(player: Player, item: { id: string, r: string, q: number? }): string

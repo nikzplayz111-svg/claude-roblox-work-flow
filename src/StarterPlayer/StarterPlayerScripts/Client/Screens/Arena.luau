@@ -31,7 +31,7 @@ end
 -- What a win pays, in words.
 local function prizeText(tier: number): string
 	if view.prize == "coins" then
-		return UI.short(Arena.coins(tier, furthest())) .. " coins"
+		return UI.short(State.prize({ coins = Arena.coins(tier, furthest()) }).coins) .. " coins"
 	end
 	return Arena.tiers[tier].floor .. " or better " .. view.prize
 end
@@ -186,7 +186,7 @@ function Screen.build(ctx: any, params: any)
 			local row = UI.panel(list, { 0, (i - 1) * 46, mw - 14, 42 }, { color = Theme.raised, notch = 2 })
 			local _, rank = Arena.rank(other.trophies)
 			UI.icon(row, "trophy", rank.color, { 8, "c", 28, 28 })
-			UI.text(row, other.name, { 44, 0, mw * 0.32, 0 }, { size = 16, font = "bold", trunc = true })
+			Cards.name(row, other.name, { 44, 0, mw * 0.32, 0 }, { size = 16, font = "bold", trunc = true }, other.iron)
 			UI.text(row, "Power " .. UI.short(other.power), { mw * 0.42, 0, 130, 0 }, { size = 15, color = Theme.muted })
 			local why = other.empty and "They have no team yet." or other.busy and "They are in a dungeon." or nil
 			UI.button(row, { -8, 4, 150, 34 }, { text = why and (other.empty and "NO TEAM" or "BUSY") or "CHALLENGE", size = 9, name = "Challenge", kind = other.met and "plain" or "good", tip = other.met and "You already had today's prize duel. This one is for trophies." or "Win: " .. prizeText(Arena.LIVE_TIER), disabled = why ~= nil, why = why, onClick = function()

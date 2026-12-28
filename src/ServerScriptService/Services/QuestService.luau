@@ -7,6 +7,7 @@ local Quests = require(RS.QuestData.Quests)
 local Characters = require(RS.CharacterData.Characters)
 local Rng = require(RS.Shared.Rng)
 local Collection = require(RS.Shared.Collection)
+local Ironman = require(RS.Shared.Ironman)
 
 local QuestService = { handlers = {} :: { [string]: any }, onBump = nil :: any } -- onBump: GuildService listens here
 
@@ -31,7 +32,9 @@ function QuestService.refresh(player: Player)
 		local rng = Rng.from("daily/" .. player.UserId .. "/" .. day)
 		local ids, base = {}, {}
 		for _, q in Quests.daily do
-			table.insert(ids, q.id)
+			if not (p.iron and Ironman.noQuest[q.stat]) then
+				table.insert(ids, q.id)
+			end
 			base[q.stat] = p.stats[q.stat] or 0
 		end
 		Rng.shuffle(rng, ids)
@@ -65,8 +68,7 @@ local function claimOnce(player: Player, q: any): (boolean, any)
 	end
 	p.claimed[q.id] = true
 	Data.mark(player, "claimed", q.id)
-	Economy.grant(player, q.reward)
-	return true, { reward = q.reward }
+	return true, { reward = Economy.reward(player, q.reward) }
 end
 
 QuestService.handlers["quest.claim"] = function(player: Player, a: any)
@@ -83,8 +85,7 @@ QuestService.handlers["quest.claim"] = function(player: Player, a: any)
 		end
 		p.daily.claimed[a.id] = true
 		Data.mark(player, "daily")
-		Economy.grant(player, Quests.dailyAll.reward)
-		return true, { reward = Quests.dailyAll.reward }
+		return true, { reward = Economy.reward(player, Quests.dailyAll.reward) }
 	end
 	local daily = find(Quests.daily, a.id)
 	if daily then
@@ -97,8 +98,7 @@ QuestService.handlers["quest.claim"] = function(player: Player, a: any)
 		end
 		p.daily.claimed[daily.id] = true
 		Data.mark(player, "daily")
-		Economy.grant(player, daily.reward)
-		return true, { reward = daily.reward }
+		return true, { reward = Economy.reward(player, daily.reward) }
 	end
 	for i, q in Quests.journey do
 		if q.id == a.id then
@@ -139,9 +139,7 @@ QuestService.handlers["tutorial.finish"] = function(player: Player)
 	end
 	p.claimed.tutorial = true
 	Data.mark(player, "claimed", "tutorial")
-	local reward = { gems = 25 }
-	Economy.grant(player, reward)
-	return true, { reward = reward }
+	return true, { reward = Economy.reward(player, { gems = 25 }) }
 end
 
 -- The client asks for this when midnight passes while it is open.
@@ -158,9 +156,7 @@ QuestService.handlers["login.claim"] = function(player: Player)
 	end
 	p.login.claimed = true
 	Data.mark(player, "login")
-	local reward = Quests.login[p.login.streak]
-	Economy.grant(player, reward)
-	return true, { reward = reward }
+	return true, { reward = Economy.reward(player, Quests.login[p.login.streak]) }
 end
 
 QuestService.handlers["book.claim"] = function(player: Player, a: any)
@@ -192,7 +188,7 @@ QuestService.handlers["book.claim"] = function(player: Player, a: any)
 	end
 	p.claimed[id] = true
 	Data.mark(player, "claimed", id)
-	Economy.grant(player, reward)
+	reward = Economy.reward(player, reward)
 	-- a finished set also helps the whole team for good (see Shared.Collection)
 	local cat = not milestone and id:sub(5) or nil
 	return true, { reward = reward, bonus = cat and Collection.bonus(cat).text or nil }

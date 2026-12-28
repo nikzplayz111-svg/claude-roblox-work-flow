@@ -204,7 +204,7 @@ H["weekly.fight"] = function(player: Player)
 	Data.mark(player, "weekly")
 	QuestService.bump(player, "weekhits")
 	local reward = { coins = Arena.coins(2, furthest(p)), essence = 6, tokens = 2 }
-	Economy.grant(player, reward)
+	reward = Economy.reward(player, reward) :: any
 	return true, { duel = { foe = Enemies.get(boss.id).name, back = "WeekBoss", weekly = { total = before, boss = boss.id }, views = result.views, events = result.events, time = result.time, win = true, place = boss.place,
 		result = { dealt = dealt, record = record, before = before, total = total(w.week), reward = reward, down = result.time < WeekBoss.SECONDS - 0.5 } } }
 end
@@ -250,7 +250,7 @@ H["weekly.claim"] = function(player: Player)
 	if paid == 0 then
 		return false, w.hits == 0 and "Hit the boss once first." or "Nothing to claim yet."
 	end
-	Economy.grant(player, sum)
+	sum = Economy.reward(player, sum)
 	return true, { reward = sum, items = items, levels = paid }
 end
 

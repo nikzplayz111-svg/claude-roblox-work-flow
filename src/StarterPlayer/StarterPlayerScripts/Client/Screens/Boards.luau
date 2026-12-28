@@ -11,6 +11,8 @@ local Characters = require(RS.CharacterData.Characters)
 local Rarity = require(RS.Shared.Rarity)
 local Variation = require(RS.Shared.Variation)
 
+local ProfileId = require(RS.Shared.ProfileId)
+
 local Screen = { title = "LEADERBOARDS", song = "menu" }
 local MEDAL = { 0xF2BE2E, 0xB4BDCC, 0xC98F55 }
 local TABS = { { "INFINITY", "infinity" }, { "RAREST HERO", "rarest" }, { "WEEK BOSS", "weekly" }, { "GUILDS", "guilds" } }
@@ -39,10 +41,10 @@ function Screen.build(ctx: any, params: any)
 			UI.text(box, "Level " .. e.level .. "   " .. e.members .. (e.members == 1 and " member" or " members"), { 340, 0, 220, 0 }, { size = 15, color = Theme.muted, trunc = true })
 			UI.text(box, UI.short(e.value) .. " points", { -16, 0, 200, 0 }, { size = 20, font = "bold", align = "r" })
 		else
-			local head = UI.new("ImageLabel", box, { At = { 74, "c", 38, 38 }, BackgroundColor3 = Theme.slot, Image = e.id > 0 and "rbxthumb://type=AvatarHeadShot&id=" .. e.id .. "&w=60&h=60" or "" })
+			local head = UI.new("ImageLabel", box, { At = { 74, "c", 38, 38 }, BackgroundColor3 = Theme.slot, Image = e.id > 0 and "rbxthumb://type=AvatarHeadShot&id=" .. ProfileId.user(e.id) .. "&w=60&h=60" or "" })
 			head.ZIndex = 2
 		end
-		UI.text(box, e.name, { 122, 0, 200, 0 }, { size = 18, font = "bold", trunc = true, color = mine and Theme.gold or Theme.text })
+		Cards.name(box, e.name, { 122, 0, 200, 0 }, { size = 18, font = "bold", trunc = true, color = mine and Theme.gold or Theme.text }, not guild and ProfileId.iron(e.id))
 		if guild then
 			return
 		elseif params.tab == "infinity" then

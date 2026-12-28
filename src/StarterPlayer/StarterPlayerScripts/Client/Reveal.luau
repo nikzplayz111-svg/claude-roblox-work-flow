@@ -4,7 +4,8 @@
 	is, the more happens. Epic gathers light, Legendary adds an impact frame and a pillar,
 	Mythic calls lightning, Divine and up fly through the stars, and the last two cut to black.
 
-	Reveal.play(ctx, layer, { tier, color, dark, draw, rarity, name, line, tag, tagColor })
+	Reveal.play(ctx, layer, { tier, color, dark, draw, rarity, name, line, tag, tagColor, odds })
+		odds = 49 shows "1 IN 49".
 		ctx.skip = true jumps to the end; draw(label, dark?) paints the picture.
 ]]
 local RS = game:GetService("ReplicatedStorage")
@@ -32,6 +33,33 @@ function Reveal.wait(ctx: any, seconds: number): boolean
 	return not (ctx.skip or ctx.dead)
 end
 local wait = Reveal.wait
+
+-- "1 IN 8,214" on a badge that ends at x, counting up to its number.
+function Reveal.odds(parent: Instance, x: number, y: number, n: number, color: Color3)
+	local text = "1 IN " .. UI.short(n)
+	local w = #text * 14 + 26
+	local box = UI.panel(parent, { x - w, y, w, 36 }, { color = Theme.ink, edge = color, z = 9 })
+	box.Rotation = -4
+	local label = UI.text(box, text, { 0, 0, 0, 0 }, { font = "title", size = 14, align = "c", color = Theme.gold })
+	label.Name = "Odds"
+	if not UI.motion or n < 10 then
+		return
+	end
+	task.spawn(function()
+		local t0, time = os.clock(), math.min(0.25 + math.log10(n) * 0.15, 1)
+		while box.Parent do
+			local k = math.min((os.clock() - t0) / time, 1)
+			label.Text = "1 IN " .. UI.short(math.max(math.floor(n ^ k + 0.5), 1))
+			if k >= 1 then
+				label.Text = text
+				local pop = UI.new("UIScale", box, { Scale = 1.25 })
+				UI.tween(pop, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+				return
+			end
+			RunService.RenderStepped:Wait()
+		end
+	end)
+end
 
 function Reveal.play(ctx: any, layer: Instance, o: any)
 	UI.clear(layer)
@@ -199,6 +227,9 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 		local box = UI.panel(layer, { cx + size * 0.5, cy - size * 0.45, #o.tag * 11 + 22, 28 }, { color = o.tagColor, z = 9 })
 		UI.text(box, o.tag, { 0, 0, 0, 0 }, { font = "title", size = 10, align = "c" })
 		box.Rotation = 6
+	end
+	if o.odds then
+		Reveal.odds(layer, cx - size * 0.5, cy - size * 0.45, o.odds, color)
 	end
 	UI.text(layer, "Tap to go on", { 0, -10, 0, 18 }, { align = "c", size = 15, color = Theme.muted, z = 8 })
 	back.BackgroundColor3 = dark:Lerp(Theme.ink, 0.6)

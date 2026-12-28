@@ -1,7 +1,6 @@
 --!strict
 -- Guilds: found one or join one; then members, weekly chests and guild raids.
 local RS = game:GetService("ReplicatedStorage")
-local Players = game:GetService("Players")
 local Client = script.Parent.Parent
 local App = require(Client.App)
 local UI = require(Client.UI)
@@ -10,6 +9,7 @@ local State = require(Client.State)
 local Social = require(Client.Social)
 local Cards = require(Client.Cards)
 local Guilds = require(RS.Shared.Guilds)
+local ProfileId = require(RS.Shared.ProfileId)
 
 local Screen = { title = "GUILD", song = "menu" }
 local draft = { name = "", icon = Guilds.icons[1], color = Guilds.colors[6] }
@@ -172,7 +172,7 @@ function Screen.build(ctx: any)
 	local function drawMine()
 		local g, me = data.mine, State.p.guild
 		local color = Theme.hex(g.color)
-		local lead = g.owner == Players.LocalPlayer.UserId
+		local lead = g.owner == State.id
 		Cards.sign(left, { 0, 0, 72, 72 }, g.icon, g.color)
 		UI.text(left, g.name, { 84, 0, 0, 26 }, { size = 24, font = "bold", color = color, trunc = true })
 		local level, into, need = Guilds.level(g.total)
@@ -199,8 +199,9 @@ function Screen.build(ctx: any)
 			end
 			UI.bar(tile, { 7, -8, -7, 16 }, Theme.gold, math.min(g.points / goal.at, 1), { text = UI.short(goal.at), size = 13 })
 			local bits = {}
-			for _, key in Cards.sortedKeys(goal.reward) do
-				table.insert(bits, goal.reward[key] .. " " .. select(3, Cards.info(key)))
+			local reward = State.prize(goal.reward)
+			for _, key in Cards.sortedKeys(reward) do
+				table.insert(bits, reward[key] .. " " .. select(3, Cards.info(key)))
 			end
 			UI.tip(tile, "<b>" .. UI.short(goal.at) .. " guild points</b>\n" .. table.concat(bits, "\n") .. (got and "\nOpened" or done and me.mine == 0 and "\nEarn some points yourself first" or ""))
 		end
@@ -255,9 +256,9 @@ function Screen.build(ctx: any)
 		end })
 		local list = UI.scroll(right, { 0, 32, 0, lead and -44 or 0 }, { auto = false })
 		for i, m in g.members do
-			local row = UI.panel(list, { 0, (i - 1) * 46, rw - 12, 42 }, { color = Theme.raised, edge = m.id == Players.LocalPlayer.UserId and Theme.gold or nil, notch = 2 })
-			UI.new("ImageLabel", row, { At = { 6, "c", 32, 32 }, ZIndex = 2, BackgroundColor3 = Theme.slot, Image = m.id > 0 and "rbxthumb://type=AvatarHeadShot&id=" .. m.id .. "&w=60&h=60" or "" })
-			UI.text(row, m.name, { 46, 0, rw * 0.42, 0 }, { size = 16, font = "bold", trunc = true, color = m.here and Theme.good or Theme.text })
+			local row = UI.panel(list, { 0, (i - 1) * 46, rw - 12, 42 }, { color = Theme.raised, edge = m.id == State.id and Theme.gold or nil, notch = 2 })
+			UI.new("ImageLabel", row, { At = { 6, "c", 32, 32 }, ZIndex = 2, BackgroundColor3 = Theme.slot, Image = m.id > 0 and "rbxthumb://type=AvatarHeadShot&id=" .. ProfileId.user(m.id) .. "&w=60&h=60" or "" })
+			Cards.name(row, m.name, { 46, 0, rw * 0.42, 0 }, { size = 16, font = "bold", trunc = true, color = m.here and Theme.good or Theme.text }, ProfileId.iron(m.id))
 			if m.id == g.owner then
 				UI.icon(row, "crown", 0xF2BE2E, { 50 + rw * 0.42, "c", 20, 20 })
 			end

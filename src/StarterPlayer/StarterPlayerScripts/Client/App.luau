@@ -188,6 +188,15 @@ function App.back(params: any?)
 	end
 end
 
+-- After changing profiles: nothing on screen belongs to this one any more.
+function App.restart()
+	while moving do
+		task.wait()
+	end
+	history, queued = {}, nil
+	travel("Home", nil)
+end
+
 function App.start()
 	State.listen(function(changed)
 		if changed.coins or changed.gems or changed.tokens or changed.essence then

@@ -126,6 +126,10 @@ function Screen.build(ctx: any)
 			UI.bar(box, { "c", H * 0.14 + 164, 320, 24 }, Theme.gold, into / need, { text = "Level " .. level .. "   " .. into .. "/" .. need, size = 15 })
 			return
 		end
+		if State.policy and not State.policy.trade then
+			UI.text(box, "Roblox does not allow trading for your account.", { 20, H * 0.36, -20, 24 }, { size = 17, align = "c", color = Theme.muted })
+			return
+		end
 		UI.text(box, "PLAYERS HERE", { 16, 14, 300, 14 }, { font = "title", size = 11, color = Theme.gold })
 		UI.text(box, "Trade heroes, items and coins. You can change your mind until both of you confirm.", { 16, 32, -16, 18 }, { size = 15, color = Theme.muted, trunc = true })
 		if not people or #people == 0 then
@@ -136,10 +140,10 @@ function Screen.build(ctx: any)
 		for i, o in people do
 			local line = UI.panel(scroll, { 0, 0, W - 50, 50 }, { color = Theme.raised, notch = 2, flat = true, order = i })
 			UI.new("ImageLabel", line, { At = { 6, "c", 38, 38 }, BackgroundColor3 = Theme.slot, Image = o.id > 0 and "rbxthumb://type=AvatarHeadShot&id=" .. o.id .. "&w=60&h=60" or "" })
-			UI.text(line, o.name, { 54, 0, 260, 0 }, { size = 18, font = "bold", trunc = true })
+			Cards.name(line, o.name, { 54, 0, 260, 0 }, { size = 18, font = "bold", trunc = true }, o.iron)
 			UI.text(line, "Level " .. o.level, { 330, 0, 100, 0 }, { size = 16, color = Theme.muted })
-			local low = o.level < Level.TRADE
-			UI.button(line, { -6, "c", 130, 38 }, { text = o.busy and "BUSY" or "ASK", name = "Ask", kind = "good", disabled = o.busy or low, why = low and o.name .. " is not level " .. Level.TRADE .. " yet." or o.name .. " is busy right now.", onClick = function()
+			local low = o.level < Level.TRADE or o.iron == true
+			UI.button(line, { -6, "c", 130, 38 }, { text = o.busy and "BUSY" or "ASK", name = "Ask", kind = "good", disabled = o.busy or low, why = o.iron and o.name .. " is an ironman and cannot trade." or low and o.name .. " is not level " .. Level.TRADE .. " yet." or o.name .. " is busy right now.", onClick = function()
 				if State.request("trade.ask", { id = o.id }) then
 					UI.toast("Asked " .. o.name .. " to trade.", "info")
 				end

@@ -8,6 +8,7 @@ local Theme = require(Client.Theme)
 local State = require(Client.State)
 local Scene = require(Client.Scene)
 local Social = require(Client.Social)
+local Cards = require(Client.Cards)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Raids = require(RS.DungeonData.Raids)
 
@@ -62,7 +63,7 @@ function Screen.build(ctx: any)
 			if m then
 				UI.new("ImageLabel", tile, { At = { 3, 3, -3, -3 }, BackgroundTransparency = 1, Image = m.id > 0 and "rbxthumb://type=AvatarHeadShot&id=" .. m.id .. "&w=60&h=60" or "" })
 			end
-			UI.text(bottom, m and m.name or "Open", { x, 36 + size, 122, 16 }, { size = 14, trunc = true, color = m and Theme.text or Theme.muted })
+			Cards.name(bottom, m and m.name or "Open", { x, 36 + size, 122, 16 }, { size = 14, trunc = true, color = m and Theme.text or Theme.muted }, m and m.iron)
 		end
 		local bring = Raids.heroes[math.max(n, 2)]
 		UI.text(bottom, raid.id == "guild" and n == 1 and "Only guild members can join. Or go alone: a hired team comes along." or n == 1 and "Go alone and a hired team comes along, or wait for others to join." or "Each player brings their " .. bring .. " strongest heroes.", { 540, 34, -16, 40 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })

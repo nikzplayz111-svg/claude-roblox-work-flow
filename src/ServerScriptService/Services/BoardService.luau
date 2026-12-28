@@ -2,7 +2,7 @@
 --[[
 	Global leaderboards: the deepest infinity floor, the rarest hero someone owns, and the
 	damage done to the boss of the week (a new store every week).
-	Each is one OrderedDataStore keyed by UserId. Scores are written when they change, at most
+	Each is one OrderedDataStore keyed by profile (Shared.ProfileId; the UserId for the first). Scores are written when they change, at most
 	every couple of minutes, and the top is read once per server and shared.
 	Without data stores (Studio) the boards show the players on this server.
 ]]
@@ -11,6 +11,8 @@ local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local UserService = game:GetService("UserService")
 local Data = require(script.Parent.DataService)
+local Economy = require(script.Parent.EconomyService)
+local ProfileId = require(RS.Shared.ProfileId)
 local Rarest = require(RS.Shared.Rarest)
 local WeekBoss = require(RS.DungeonData.WeekBoss)
 
@@ -67,20 +69,20 @@ function BoardService.publish(player: Player)
 		return
 	end
 	local scores, hero = scoresOf(player)
-	local id = player.UserId
+	local id = Economy.id(player)
 	local old = written[id] or {}
 	written[id] = old
 	local key = tostring(id)
 	if scores.rarest ~= old.rarest and hero then
 		pcall(function()
-			s.hero:SetAsync(key, hero, { id })
+			s.hero:SetAsync(key, hero, { player.UserId })
 		end)
 	end
 	for _, board in boards do
 		local where, slot = storeOf(board)
 		if scores[board] ~= old[slot] and (scores[board] > 0 or old[slot]) then
 			if pcall(function()
-				where:SetAsync(key, scores[board], { id })
+				where:SetAsync(key, scores[board], { player.UserId })
 			end) then
 				old[slot] = scores[board]
 			end
@@ -117,8 +119,9 @@ function BoardService.refresh()
 				local id = tonumber(e.key)
 				if id and e.value > 0 then
 					table.insert(list, { id = id, value = e.value })
-					if not names[id] then
-						table.insert(unknown, id)
+					local user = ProfileId.user(id)
+					if not names[user] and not table.find(unknown, user) then
+						table.insert(unknown, user)
 					end
 				end
 			end
@@ -147,7 +150,7 @@ local function onServer(): { [number]: any }
 	for _, other in Players:GetPlayers() do
 		if Data.get(other) then
 			local scores, hero = scoresOf(other)
-			here[other.UserId] = { scores = scores, hero = hero, name = other.DisplayName }
+			here[Economy.id(other)] = { scores = scores, hero = hero, name = other.DisplayName }
 		end
 	end
 	return here
@@ -158,7 +161,7 @@ function BoardService.top(board: string, n: number): { any }
 	local here, list = onServer(), {}
 	for _, e in tops[board] do
 		if not here[e.id] then
-			table.insert(list, { id = e.id, value = e.value, name = names[e.id] or "Player" })
+			table.insert(list, { id = e.id, value = e.value, name = names[ProfileId.user(e.id)] or "Player" })
 		end
 	end
 	for id, h in here do
@@ -174,17 +177,18 @@ end
 
 -- The stored top with everyone on this server mixed in, so your own score is never stale.
 BoardService.handlers["board.open"] = function(player: Player)
-	local out: any = { live = open() ~= nil, me = player.UserId }
+	local me = Economy.id(player)
+	local out: any = { live = open() ~= nil, me = me }
 	local here = onServer()
-	if not here[player.UserId] then
+	if not here[me] then
 		local scores, hero = scoresOf(player)
-		here[player.UserId] = { scores = scores, hero = hero, name = player.Name }
+		here[me] = { scores = scores, hero = hero, name = player.Name }
 	end
 	for _, board in boards do
 		local list = {}
 		for _, e in tops[board] do
 			if not here[e.id] then
-				table.insert(list, { id = e.id, value = e.value, name = names[e.id] or "Player", hero = board == "rarest" and heroes[e.id .. ":" .. e.value] or nil })
+				table.insert(list, { id = e.id, value = e.value, name = names[ProfileId.user(e.id)] or "Player", hero = board == "rarest" and heroes[e.id .. ":" .. e.value] or nil })
 			end
 		end
 		for id, h in here do
@@ -195,9 +199,9 @@ BoardService.handlers["board.open"] = function(player: Player)
 		table.sort(list, function(a, b)
 			return if a.value ~= b.value then a.value > b.value else a.id < b.id
 		end)
-		out[board] = { value = here[player.UserId].scores[board], hero = board == "rarest" and here[player.UserId].hero or nil, list = {} }
+		out[board] = { value = here[me].scores[board], hero = board == "rarest" and here[me].hero or nil, list = {} }
 		for i, e in list do
-			if e.id == player.UserId then
+			if e.id == me then
 				out[board].rank = i
 			end
 			if i <= BoardService.TOP then
@@ -210,9 +214,10 @@ BoardService.handlers["board.open"] = function(player: Player)
 end
 
 function BoardService.cleanup(player: Player)
-	written[player.UserId] = written[player.UserId] or {}
+	local id = Economy.id(player)
+	written[id] = written[id] or {}
 	BoardService.publish(player)
-	written[player.UserId] = nil
+	written[id] = nil
 end
 
 function BoardService.start()

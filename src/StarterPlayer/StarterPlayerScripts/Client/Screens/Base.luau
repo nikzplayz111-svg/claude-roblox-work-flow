@@ -213,7 +213,7 @@ function Screen.build(ctx: any, params: any)
 				end
 				UI.text(box, thing.name, { 4, 86, -4, 20 }, { size = 16, font = "bold", align = "c", trunc = true })
 				UI.button(box, { 8, -7, pw, 34 }, { text = on and "IN USE" or own and "USE" or UI.short(thing.price), name = "Buy" .. thing.id, size = 10, kind = own and "plain" or "primary",
-					icon = not own and "coin" or nil, iconColor = 0xF2BE2E, iconSize = 18, disabled = on or not own and State.p.coins < thing.price, why = on and "Already there." or "Not enough coins.", onClick = function()
+					icon = not own and "coin" or nil, iconColor = 0xF2BE2E, iconSize = 18, disabled = on or not own and (State.p.iron or State.p.coins < thing.price), why = on and "Already there." or State.p.iron and "An ironman cannot buy anything." or "Not enough coins.", onClick = function()
 						local ok, r = act("base.set", { id = thing.id, side = side })
 						if ok then
 							close()
@@ -241,7 +241,7 @@ function Screen.build(ctx: any, params: any)
 			for i, other in data.people do
 				local row = UI.panel(scroll, { 0, (i - 1) * 50, 398, 46 }, { color = Theme.raised, notch = 2 })
 				UI.new("ImageLabel", row, { At = { 6, "c", 34, 34 }, ZIndex = 2, BackgroundColor3 = Theme.slot, Image = other.id > 0 and "rbxthumb://type=AvatarHeadShot&id=" .. other.id .. "&w=60&h=60" or "" })
-				UI.text(row, other.name, { 48, 4, -180, 20 }, { size = 17, font = "bold", trunc = true })
+				Cards.name(row, other.name, { 48, 4, -180, 20 }, { size = 17, font = "bold", trunc = true }, other.iron)
 				UI.text(row, "Level " .. other.level, { 48, 24, -180, 16 }, { size = 14, color = Theme.muted })
 				UI.icon(row, "heart", 0xE0506A, { -146, "c", 20, 20 })
 				UI.text(row, UI.short(other.likes), { -110, 0, 32, 0 }, { size = 16, font = "bold" })
@@ -325,7 +325,7 @@ function Screen.build(ctx: any, params: any)
 			UI.tip(sign, "Guild: " .. b.guild.name)
 			tx = 50
 		end
-		UI.text(plaque, own and "Your base" or b.name .. "'s base", { tx, 4, -84, 22 }, { size = 19, font = "bold", trunc = true, z = 11 })
+		Cards.name(plaque, own and "Your base" or b.name .. "'s base", { tx, 4, -84, 22 }, { size = 19, font = "bold", trunc = true, z = 11 }, b.iron)
 		UI.text(plaque, "Level " .. b.level .. (b.guild and "   " .. b.guild.name or ""), { tx, 25, -84, 16 }, { size = 14, color = Theme.muted, trunc = true, z = 11 })
 		UI.icon(plaque, "heart", 0xE0506A, { -50, "c", 24, 24 }, { ZIndex = 11 })
 		UI.text(plaque, UI.short(b.likes), { -6, 0, 40, 0 }, { size = 18, font = "bold", z = 11 })

@@ -1,7 +1,8 @@
 --!strict
--- Trades for earned currencies, today's gear shelf, and optional game passes.
+-- Trades for earned currencies, today's gear shelf, and what is sold for Robux.
 local RS = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
 local Client = script.Parent.Parent
 local App = require(Client.App)
 local UI = require(Client.UI)
@@ -16,14 +17,47 @@ local ShopData = require(RS.ItemData.Shop)
 local Screen = { title = "SHOP", song = "menu" }
 local view = { tab = "TODAY" }
 
-function Screen.build(ctx: any)
+-- What Roblox asks from this player today; it can differ per country. Asked once.
+local prices: { [number]: number } = {}
+local asked: { [number]: boolean } = {}
+local function livePrice(id: number, kind: Enum.InfoType, show: (string) -> ())
+	local function put(n: number?)
+		show(utf8.char(0xE002) .. " " .. (n and UI.short(n) or "..."))
+	end
+	put(prices[id])
+	if asked[id] then
+		return
+	end
+	asked[id] = true
+	task.spawn(function()
+		local ok, info = pcall(function()
+			return (MarketplaceService :: any):GetProductInfoAsync(id, kind)
+		end)
+		if ok and info.PriceInRobux then
+			prices[id] = info.PriceInRobux
+			put(info.PriceInRobux)
+		else
+			asked[id] = nil
+			show("SEE PRICE")
+		end
+	end)
+end
+
+function Screen.build(ctx: any, params: any)
 	local root, W = ctx.root, ctx.W
 	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
 	local tabs = { "TODAY", "TOKENS", "GEMS", "COINS" }
-	for _, pass in Config.PASSES do
-		if pass.id > 0 and not table.find(tabs, "PASSES") then
-			table.insert(tabs, "PASSES")
+	for _, list in { Config.PASSES, Config.PRODUCTS } do
+		for _, one in list do
+			if one.id > 0 and not table.find(tabs, "ROBUX") then
+				table.insert(tabs, "ROBUX")
+			end
 		end
+	end
+	view.tab = params.tab or view.tab
+	params.tab = nil
+	if not table.find(tabs, view.tab) then
+		view.tab = "TODAY"
 	end
 	local body = UI.frame(root, { 10, 50, -10, -8 })
 	local bw = W - 20
@@ -95,21 +129,72 @@ function Screen.build(ctx: any)
 		end
 	end
 
-	local function passes()
-		UI.text(body, "Optional extras. Every hero, item and dungeon can be earned by playing.", { 4, 0, 0, 20 }, { size = 15, color = Theme.muted })
+	local function robux()
+		local scroll = UI.scroll(body, { 0, 0, 0, 0 }, { auto = false })
+		local w = bw - 12
+		local y = 0
+		local function heading(title: string, note: string)
+			UI.text(scroll, title, { 4, y + 2, 190, 14 }, { font = "title", size = 10, color = Theme.gold })
+			UI.text(scroll, note, { 194, y, w - 200, 18 }, { size = 15, color = Theme.muted, trunc = true })
+			y += 24
+		end
+
+		local packs = {}
+		for _, product in Config.PRODUCTS do
+			if product.id > 0 then
+				table.insert(packs, product)
+			end
+		end
+		if #packs > 0 and State.policy and not State.policy.sell then
+			heading("GEMS AND COINS", "Not sold where you live. You earn them by playing.")
+			y += 6
+		elseif #packs > 0 then
+			heading("GEMS AND COINS", "Optional. Everything in the game can be earned by playing.")
+			local cw = math.floor(w / #packs)
+			for i, product in packs do
+				local key, n = next(product.give)
+				local icon, color, name = Cards.info(key)
+				local box = UI.panel(scroll, { (i - 1) * cw, y, cw - 6, 128 }, { color = Theme.raised, edge = Theme.hex(color), notch = 2 })
+				UI.icon(box, icon, color, { "c", 10, 44, 44 })
+				UI.text(box, string.format("%d", n):reverse():gsub("(%d%d%d)(%d)", "%1,%2"):reverse(), { 0, 56, 0, 18 }, { size = 19, font = "bold", align = "c" })
+				UI.text(box, name:lower(), { 0, 73, 0, 14 }, { size = 14, align = "c", color = Theme.muted })
+				local b = UI.button(box, { 7, -8, cw - 20, 32 }, { text = "...", name = product.key, kind = "primary", font = "bold", size = 17, onClick = function()
+					State.request("robux.buy", { key = product.key })
+				end })
+				livePrice(product.id, Enum.InfoType.Product, function(text)
+					if box.Parent then
+						b.set({ text = text })
+					end
+				end)
+			end
+			y += 138
+		end
+
+		heading("GAME PASSES", "Buy once, keep for good. They work in every profile that is not an ironman.")
+		local per = w >= 700 and 3 or 2
+		local cw = math.floor(w / per)
 		local i = 0
 		for _, pass in Config.PASSES do
 			if pass.id > 0 then
-				local box = UI.panel(body, { 0, 28 + i * 70, 0, 64 }, {})
-				UI.text(box, pass.name, { 16, 10, -170, 18 }, { font = "title", size = 11, color = Theme.gold })
-				UI.text(box, pass.desc, { 16, 32, -170, 20 }, { size = 16 })
+				local box = UI.panel(scroll, { i % per * cw, y + i // per * 118, cw - 6, 112 }, {})
+				UI.icon(box, pass.icon, pass.color, { 10, 10, 40, 40 })
+				UI.text(box, pass.name, { 58, 11, -8, 14 }, { font = "title", size = 10, color = Theme.gold, trunc = true })
+				UI.text(box, pass.desc, { 58, 27, -8, 36 }, { size = 15, wrap = true, valign = "t" })
 				local owned = State.passes[pass.key]
-				UI.button(box, { -12, 13, 140, 38 }, { text = owned and "OWNED" or "SEE PRICE", size = 9, kind = "primary", disabled = owned, onClick = function()
+				local b = UI.button(box, { 10, -9, cw - 26, 34 }, { text = owned and "OWNED" or "...", name = "Pass" .. pass.key, font = "bold", size = 17, kind = owned and "quiet" or "primary", disabled = owned, why = "You have this one.", onClick = function()
 					State.request("pass.buy", { key = pass.key })
 				end })
+				if not owned then
+					livePrice(pass.id, Enum.InfoType.GamePass, function(text)
+						if box.Parent then
+							b.set({ text = text })
+						end
+					end)
+				end
 				i += 1
 			end
 		end
+		scroll.CanvasSize = UDim2.fromOffset(0, y + math.ceil(i / per) * 118)
 	end
 
 	local function draw()
@@ -118,8 +203,11 @@ function Screen.build(ctx: any)
 		UI.clear(body)
 		if view.tab == "TODAY" then
 			shelf()
-		elseif view.tab == "PASSES" then
-			passes()
+		elseif view.tab == "ROBUX" then
+			robux()
+			if at then
+				(body:FindFirstChildOfClass("ScrollingFrame") :: ScrollingFrame).CanvasPosition = at
+			end
 		else
 			offers(view.tab)
 			if at then

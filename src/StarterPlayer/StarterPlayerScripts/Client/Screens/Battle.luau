@@ -29,6 +29,7 @@ local Social = require(Client.Social)
 local Describe = require(RS.AbilityData.Describe)
 local Ability = require(RS.AbilityData.Ability)
 local Rarity = require(RS.Shared.Rarity)
+local Config = require(RS.Shared.Config)
 
 local Battle = { hinted = false, title = "BATTLE", bare = true, solid = true, song = "battle" }
 
@@ -118,7 +119,7 @@ function Battle.build(ctx: any, params: any)
 	Effects.prepare()
 
 	-- top strip -----------------------------------------------------------------
-	local speed = raid and Raids.SPEED or State.p.settings.speed or 1
+	local speed = raid and Raids.SPEED or math.min(State.p.settings.speed or 1, State.topSpeed())
 	local clock, playing, paused = 0, false, false
 	local left = UI.topLeft + 10
 	UI.text(hud, weekly and "BOSS OF THE WEEK" or duel and "VS " .. duel.foe:upper() or infinity and "INFINITY DUNGEON" or raid and raid.name:upper() or dungeon.name:upper(), { left, 8, 260, 16 }, { font = "title", size = 10, color = Theme.gold, stroke = 2 })
@@ -144,8 +145,8 @@ function Battle.build(ctx: any, params: any)
 	end
 	local right = UI.topRight + 10
 	local leaveBtn: any, speedBtn: any
-	speedBtn = UI.button(hud, { -(right + 48), 8, 56, 34 }, { text = speed .. "x", kind = "plain", size = 12, name = "Speed", tip = raid and "A raid runs at one speed for everyone" or "Playback speed", disabled = raid ~= nil, why = "A raid runs at one speed for everyone.", onClick = function()
-		speed = speed % 3 + 1
+	speedBtn = UI.button(hud, { -(right + 48), 8, 56, 34 }, { text = speed .. "x", kind = "plain", size = 12, name = "Speed", tip = raid and "A raid runs at one speed for everyone" or State.topSpeed() < Config.MAX_PLAYBACK_SPEED and not State.p.iron and "Playback speed. 3x is in the shop." or "Playback speed", disabled = raid ~= nil, why = "A raid runs at one speed for everyone.", onClick = function()
+		speed = speed % State.topSpeed() + 1
 		speedBtn.set({ text = speed .. "x" })
 		task.spawn(State.request, "settings.set", { key = "speed", value = speed }, true)
 	end })

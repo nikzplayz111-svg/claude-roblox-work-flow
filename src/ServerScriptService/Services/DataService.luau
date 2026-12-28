@@ -1,7 +1,9 @@
 --!strict
 --[[
 	Player data: loading, saving, session locks, versioning, and change tracking.
-	- One key per player ("User_<id>"), written with UpdateAsync only.
+	- One key per profile, written with UpdateAsync only: "User_<id>" is the player's first
+	  profile, "User_<id>_2" the second and so on. "Slots_<id>" remembers which one is open
+	  and a line about each. Only one profile per player is loaded at a time.
 	- A session lock stops two servers writing the same player. A lock older than LOCK_STALE
 	  belongs to a crashed server and may be taken over.
 	- If data cannot be loaded the player is kicked instead of starting blank, so a store
@@ -19,6 +21,7 @@ local Characters = require(RS.CharacterData.Characters)
 local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
 local SaveCodec = require(RS.Shared.SaveCodec)
+local PlayerLevel = require(RS.Shared.PlayerLevel)
 
 local Data = {}
 
@@ -29,6 +32,10 @@ local profiles: { [Player]: any } = {}
 local marks: { [Player]: { [string]: any } } = {}
 local store: any = nil
 local memoryOnly = false
+local slots: { [Player]: number } = {} -- which profile is open
+local accounts: { [Player]: any } = {} -- { active, info = { ["2"] = summary }, receipts }
+local memory: { [string]: any } = {} -- the profiles of a Studio session without data stores
+local moving = 0 -- players between two profiles right now
 
 local function newProfile(): any
 	return {
@@ -42,6 +49,7 @@ local function newProfile(): any
 		pxp = 0, grit = {}, stars = {}, infinity = { best = 0 }, raids = {},
 		weekly = { week = 0, dealt = 0, best = 0, hits = 0, got = 0, day = 0, used = 0 },
 		guild = { id = "", week = 0, mine = 0, got = 0 },
+		iron = false, receipts = {}, -- an ironman profile; Robux purchases already handed over
 		base = { room = "cabin", left = "plant", right = "lamp", own = {}, heroes = {}, trophies = {}, likes = 0, liked = { day = 0, who = {} } }, -- own level, losses in a row per dungeon, deepest floor, raids cleared
 	}
 end
@@ -165,8 +173,59 @@ local function getStore(): any
 	return store
 end
 
-local function keyOf(player: Player): string
-	return "User_" .. player.UserId
+local function keyOf(player: Player, slot: number): string
+	return "User_" .. player.UserId .. (slot > 1 and "_" .. slot or "")
+end
+
+-- Which profile was open last. nil when the store cannot be reached: then nothing is
+-- loaded, because the wrong profile would look like lost progress.
+local function readAccount(player: Player): any
+	local key = "Slots_" .. player.UserId
+	if memoryOnly then
+		memory[key] = memory[key] or { active = 1, info = {}, receipts = {} }
+		return memory[key]
+	end
+	for attempt = 1, 4 do
+		local found: any = nil
+		local ok, err = pcall(function()
+			store:UpdateAsync(key, function(old: any)
+				found = old
+				return nil
+			end)
+		end)
+		if ok then
+			found = found or {}
+			return { active = found.active or 1, info = found.info or {}, receipts = found.receipts or {} }
+		end
+		warn("[Data] profile list failed for " .. player.UserId .. ": " .. tostring(err))
+		task.wait(attempt)
+	end
+	return nil
+end
+
+local function writeAccount(player: Player, account: any)
+	if memoryOnly then
+		return
+	end
+	for attempt = 1, 3 do
+		if pcall(function()
+			store:UpdateAsync("Slots_" .. player.UserId, function()
+				return account, { player.UserId }
+			end)
+		end) then
+			return
+		end
+		task.wait(attempt)
+	end
+end
+
+-- What the profile screen shows about a profile that is not loaded.
+function Data.summary(p: any): any
+	local heroes = 0
+	for _ in p.chars do
+		heroes += 1
+	end
+	return { level = (PlayerLevel.of(p.pxp)), heroes = heroes, floor = p.infinity.best, iron = p.iron == true, t = os.time() }
 end
 
 --[[ Trades. What both sides gave is first taken out of their profiles into `pend` and saved.
@@ -222,24 +281,26 @@ function Data.settle(profile: any, done: boolean): { chars: { string }, items: {
 	return got
 end
 
--- Returns the profile, or nil and a message for the player.
-function Data.load(player: Player): (any, string?)
-	if profiles[player] then
-		return profiles[player]
-	end
-	local okStore, s = pcall(getStore)
-	if not okStore then
-		return nil, "Your save could not be reached. Please rejoin in a minute."
-	end
+local write: (player: Player, profile: any, slot: number, release: boolean?) -> boolean
+
+-- Reads and locks one profile. iron only matters when the profile does not exist yet.
+local function fetch(player: Player, slot: number, iron: boolean?): (any, string?)
+	local s = store
 	local profile
+	local function fresh(): any
+		local new = newProfile()
+		new.iron = iron == true
+		return new
+	end
 	if memoryOnly then
-		profile = newProfile()
+		profile = memory[keyOf(player, slot)] or fresh()
+		memory[keyOf(player, slot)] = profile
 	else
 		local lockedTries, errorTries = 0, 0
 		while player.Parent do
 			local locked = false
 			local ok, value = pcall(function()
-				return s:UpdateAsync(keyOf(player), function(old: any)
+				return s:UpdateAsync(keyOf(player, slot), function(old: any)
 					locked = false
 					old = old or { data = nil }
 					local lock = old.lock
@@ -252,7 +313,7 @@ function Data.load(player: Player): (any, string?)
 				end)
 			end)
 			if ok and not locked and value then
-				profile = value.data or newProfile()
+				profile = value.data or fresh()
 				break
 			elseif ok then
 				lockedTries += 1
@@ -282,31 +343,50 @@ function Data.load(player: Player): (any, string?)
 		end
 	end
 	if not player.Parent then
-		profiles[player] = profile
-		Data.save(player, true)
-		profiles[player] = nil
+		write(player, profile, slot, true)
 		return nil, "Left while loading."
 	end
-	profiles[player], marks[player] = profile, {}
+	return profile
+end
+
+-- Returns the profile that was open last, or nil and a message for the player.
+function Data.load(player: Player): (any, string?)
+	if profiles[player] then
+		return profiles[player]
+	end
+	if not pcall(getStore) then
+		return nil, "Your save could not be reached. Please rejoin in a minute."
+	end
+	local account = readAccount(player)
+	if not account then
+		return nil, "Your save could not be loaded, so nothing was changed. Please rejoin."
+	end
+	local profile, why = fetch(player, account.active)
+	if not profile then
+		return nil, why
+	end
+	profiles[player], marks[player], slots[player], accounts[player] = profile, {}, account.active, account
 	return profile
 end
 
 local saving: { [Player]: boolean } = {}
 
-function Data.save(player: Player, release: boolean?): boolean
-	local profile = profiles[player]
-	if not profile or memoryOnly then
+function write(player: Player, profile: any, slot: number, release: boolean?): boolean
+	if memoryOnly then
 		return true
 	end
 	while saving[player] do
 		task.wait(0.1)
+	end
+	if not release and profiles[player] ~= profile then
+		return false -- closed while this waited; writing now would lock it again
 	end
 	saving[player] = true
 	local lost, saved = false, false
 	for attempt = 1, 4 do
 		local packed = SaveCodec.pack(profile)
 		local ok, err = pcall(function()
-			store:UpdateAsync(keyOf(player), function(old: any)
+			store:UpdateAsync(keyOf(player, slot), function(old: any)
 				lost = false
 				if old and old.lock and old.lock.id ~= SESSION then
 					lost = true
@@ -334,6 +414,73 @@ function Data.save(player: Player, release: boolean?): boolean
 		player:Kick("Your data was opened on another server. Please rejoin.")
 	end
 	return saved
+end
+
+function Data.save(player: Player, release: boolean?): boolean
+	local profile = profiles[player]
+	if not profile then
+		return true
+	end
+	return write(player, profile, slots[player] or 1, release)
+end
+
+-- Closes the open profile and opens another one, or makes it when it does not exist. While
+-- this runs the player has no profile, exactly as during joining. If the old one cannot be
+-- saved nothing happens; if the new one cannot be opened the old one comes back.
+function Data.move(player: Player, slot: number, iron: boolean?): (boolean, string?)
+	local old, from, account = profiles[player], slots[player] or 1, accounts[player]
+	if not old or not account then
+		return false, "Still loading."
+	end
+	moving += 1
+	profiles[player] = nil
+	if not write(player, old, from, true) then
+		if player.Parent then
+			profiles[player] = old
+		else
+			write(player, old, from, true)
+		end
+		moving -= 1
+		return false, "Your progress could not be saved, so nothing was changed. Try again in a minute."
+	end
+	account.info[tostring(from)] = Data.summary(old)
+	for _, id in old.receipts do
+		if not table.find(account.receipts, id) then
+			table.insert(account.receipts, id)
+		end
+	end
+	while #account.receipts > 200 do
+		table.remove(account.receipts, 1)
+	end
+	local profile, why = fetch(player, slot, iron)
+	local open = slot
+	if not profile and player.Parent then
+		profile, open = fetch(player, from), from
+	end
+	if profile then
+		profiles[player], marks[player], slots[player] = profile, {}, open
+		account.active = open
+		account.info[tostring(open)] = Data.summary(profile)
+		writeAccount(player, account)
+	elseif player.Parent then
+		player:Kick("Your save could not be opened. Please rejoin.")
+	end
+	if not profiles[player] then
+		slots[player], accounts[player] = nil, nil -- gone, or kicked
+	end
+	moving -= 1
+	if open ~= slot or not profile then
+		return false, why or "That profile could not be opened."
+	end
+	return true
+end
+
+function Data.slot(player: Player): number
+	return slots[player] or 1
+end
+
+function Data.account(player: Player): any
+	return accounts[player]
 end
 
 function Data.get(player: Player): any
@@ -387,10 +534,15 @@ function Data.newUid(player: Player, prefix: string): string
 end
 
 function Data.release(player: Player)
-	if profiles[player] then
+	local profile, account = profiles[player], accounts[player]
+	if profile then
 		Data.save(player, true)
+		if account and next(account.info) then -- only players with more than one profile need this
+			account.info[tostring(slots[player])] = Data.summary(profile)
+			writeAccount(player, account)
+		end
 	end
-	profiles[player], marks[player] = nil, nil
+	profiles[player], marks[player], slots[player], accounts[player] = nil, nil, nil, nil
 end
 
 function Data.start()
@@ -410,18 +562,23 @@ end
 -- Saves everyone in parallel, inside the 30 seconds BindToClose allows.
 function Data.closeAll(before: (Player) -> ())
 	local left = 0
-	for player in profiles do
-		left += 1
-		task.spawn(function()
-			pcall(before, player)
-			pcall(Data.release, player)
-			left -= 1
-		end)
-	end
 	local deadline = os.clock() + 25
-	while left > 0 and os.clock() < deadline do
+	local begun: { [Player]: boolean } = {}
+	repeat
+		-- again and again: someone may just be changing profiles
+		for player in profiles do
+			if not begun[player] then
+				begun[player] = true
+				left += 1
+				task.spawn(function()
+					pcall(before, player)
+					pcall(Data.release, player)
+					left -= 1
+				end)
+			end
+		end
 		task.wait()
-	end
+	until left == 0 and moving == 0 and next(profiles) == nil or os.clock() > deadline
 end
 
 -- used by tests

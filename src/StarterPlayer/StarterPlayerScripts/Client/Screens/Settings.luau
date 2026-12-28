@@ -2,6 +2,7 @@
 -- Sound, motion and battle options, plus a short guide.
 local RS = game:GetService("ReplicatedStorage")
 local Client = script.Parent.Parent
+local App = require(Client.App)
 local UI = require(Client.UI)
 local Theme = require(Client.Theme)
 local State = require(Client.State)
@@ -21,6 +22,7 @@ local GUIDE = {
 	{ "door", 0xB36BF2, "The Infinity Dungeon never ends: go as deep as you can. Raids are huge dungeons for up to four players, or for you and a hired team." },
 	{ "heart", 0xFF6B8A, "Stuck? Every time you lose a dungeon your team hits harder there next time, up to +50%." },
 	{ "bag", 0xC98F55, "Trading opens at level 10, after about half an hour of playing." },
+	{ "iron", 0xB4BDCC, "PROFILE on the main menu starts a second game next to this one. An ironman profile cannot buy, craft or trade, and gets half the prizes." },
 	{ "star", 0x74DB74, "Raise skills, evolve at the level cap, and use spare copies to awaken stars." },
 }
 
@@ -79,9 +81,18 @@ function Screen.build(ctx: any)
 		toggle("Trade requests", "Let players here ask to trade", "trades")
 		UI.text(scroll, "Battle speed", { 0, y, 150, 20 }, { size = 17, font = "bold" })
 		for i = 1, 3 do
-			UI.button(scroll, { w - 184 + (i - 1) * 62, y - 4, 58, 34 }, { text = i .. "x", size = 11, name = "speed" .. i, kind = s.speed == i and "primary" or "quiet", onClick = function()
-				set("speed", i)
+			local top = State.topSpeed()
+			local shut = i > top
+			local b = UI.button(scroll, { w - 184 + (i - 1) * 62, y - 4, 58, 34 }, { text = i .. "x", size = 11, name = "speed" .. i, kind = math.min(s.speed, top) == i and "primary" or "quiet", tip = shut and not State.p.iron and "<b>3x Speed</b>\nIn the shop." or nil, disabled = shut and State.p.iron, why = "Game passes do not count for an ironman.", onClick = function()
+				if shut then
+					App.go("Shop", { tab = "ROBUX" })
+				else
+					set("speed", i)
+				end
 			end })
+			if shut then
+				UI.icon(b.body, "lock", 0xF2BE2E, { -2, 2, 16, 16 }, { ZIndex = 4 })
+			end
 		end
 		y += 44
 		UI.button(scroll, { 0, y, w, 38 }, { text = "REPLAY THE GUIDE", name = "Replay", size = 10, kind = "plain", icon = "compass", iconColor = 0xF2BE2E, onClick = function()
@@ -91,7 +102,7 @@ function Screen.build(ctx: any)
 	end
 	draw()
 	ctx.listen(function(changed)
-		if changed.settings then
+		if changed.settings or changed.passes then
 			draw()
 		end
 	end)

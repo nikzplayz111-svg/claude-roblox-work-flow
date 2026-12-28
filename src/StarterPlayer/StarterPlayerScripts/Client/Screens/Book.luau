@@ -138,7 +138,7 @@ local function rewards(ctx: any)
 				local ready = n >= m.count and not claimed
 				local row = UI.panel(scroll, { 0, (i - 1) * 56, w, 50 }, { color = Theme.raised, edge = ready and Theme.gold or nil, notch = 2 })
 				UI.text(row, UI.short(m.count), { 12, 0, 72, 0 }, { font = "title", size = 12, color = Theme.gold })
-				Cards.bundle(row, 92, 13, m.reward)
+				Cards.bundle(row, 92, 13, State.prize(m.reward))
 				if claimed then
 					UI.icon(row, "check", 0x74DB74, { -14, "c", 28, 28 })
 				else
@@ -302,7 +302,7 @@ function Screen.build(ctx: any)
 				local b = UI.button(claimHolder, { 0, 0, 0, 36 }, { text = n == of and "CLAIM" or "COMPLETE IT", size = 9, kind = "primary", sound = "claim", disabled = n < of, why = "Find all " .. of .. " for a reward.", onClick = function()
 					claimSet(cat)
 				end })
-				local pay = Quests.categoryPay(of)
+				local pay = State.prize(Quests.categoryPay(of))
 				UI.tip(b.gui, "Reward: " .. pay.gems .. " Gems and " .. pay.essence .. " Essence, and for good: " .. Collection.bonus(cat).text)
 			end
 			table.sort(defs, function(a, b)

@@ -17,6 +17,7 @@ local Characters = require(RS.CharacterData.Characters)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Enemies = require(RS.DungeonData.Enemies)
 local WeekBoss = require(RS.DungeonData.WeekBoss)
+local ProfileId = require(RS.Shared.ProfileId)
 local Items = require(RS.ItemData.Items)
 local Rarity = require(RS.Shared.Rarity)
 
@@ -59,7 +60,7 @@ end
 
 local function rewardText(level: number): string
 	local bits = {}
-	for key, n in WeekBoss.rewards[level] do
+	for key, n in State.prize(WeekBoss.rewards[level]) do
 		table.insert(bits, key == "gear" and "an item, " .. n .. " or better" or n .. " " .. select(3, Cards.info(key)))
 	end
 	table.sort(bits)
@@ -172,7 +173,7 @@ function Screen.build(ctx: any, params: any)
 		local top = data and data.top or {}
 		local rows = math.clamp(math.floor((H - 16 - 104 - 172) / 22), 1, 5)
 		for i = 1, math.min(#top, rows) do
-			UI.text(side, i .. ". " .. top[i].name, { 14, 100 + (i - 1) * 22, iw * 0.66, 20 }, { size = 16, trunc = true, font = "bold", color = i == 1 and Theme.gold or Theme.text })
+			Cards.name(side, i .. ". " .. top[i].name, { 14, 100 + (i - 1) * 22, iw * 0.66, 20 }, { size = 16, trunc = true, font = "bold", color = i == 1 and Theme.gold or Theme.text }, ProfileId.iron(top[i].id))
 			UI.text(side, UI.short(top[i].value), { -14, 100 + (i - 1) * 22, iw * 0.34, 20 }, { size = 16, align = "r" })
 		end
 		if #top == 0 then

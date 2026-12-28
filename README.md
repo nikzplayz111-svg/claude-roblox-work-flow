@@ -15,6 +15,9 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 - Hero pairs with team-up attacks, prestige for maxed heroes, and set bonuses from the collection book
 - A boss of the week that all players fight together, guilds with raids and weekly chests, and a base to decorate
 - A battle camera that follows the action, and a low effects mode for weak devices
+- How rare every hero is (1 in how many), shown the moment it comes out of a case
+- Several save profiles per account, and an ironman mode: no buying, no crafting, no trading, half the prizes, a helmet by the name
+- Optional game passes and packs of coins and gems (hidden until they are created on Roblox)
 - Quests, daily gifts, a tutorial, and screens that fit computers, tablets and phones
 
 ## Working on it with Claude on another computer
@@ -60,6 +63,7 @@ In the Studio command bar:
 print(require(game.ServerScriptService.Tools.Tests).run())
 print(require(game.ServerScriptService.Tools.Tests).more())
 print(require(game.ServerScriptService.Tools.Tests).guildRaid())
+print(require(game.ServerScriptService.Tools.Tests).profiles())
 print(require(game.ServerScriptService.Tools.Validate).report())
 ```
 

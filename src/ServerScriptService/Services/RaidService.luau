@@ -44,7 +44,7 @@ end
 local function describe(group: any): any
 	local members = {}
 	for i, m in group.members do
-		members[i] = { id = m.UserId, name = m.DisplayName }
+		members[i] = { id = m.UserId, name = m.DisplayName, iron = Data.get(m) and Data.get(m).iron or nil }
 	end
 	return { id = group.id, raid = group.raid.id, guild = group.guild, guildName = group.guildName, leader = group.members[1].UserId, members = members, started = group.started }
 end

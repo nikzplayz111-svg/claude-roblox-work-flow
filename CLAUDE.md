@@ -55,8 +55,11 @@ sure it matches Studio: other people or sessions may have worked on the place si
 - **The server decides everything.** The client only asks and shows. Every request is checked on the server.
 - **No wagering.** Roblox does not allow gambling with things of value, so nobody can stake items, heroes or coins
   in duels. The game pays the prizes. Plain trading is fine, from player level 10.
-- Cases can only be bought with coins earned in the game, and their odds are shown. If something random is ever
-  sold for Robux, the rules on paid random items (odds, `PolicyService`) apply first.
+- Cases cost coins or tokens, never Robux directly. But the owner chose to sell coins and gems for Robux, so cases count as
+  **paid random items**: the exact odds are shown before opening, `PolicyService` is asked for every player (no coin or gem sale
+  where it is restricted, no trading where that is not allowed), and the owner declares it in the maturity questionnaire.
+- Ironman profiles buy nothing, craft nothing, trade nothing and get half the prizes. Passes never count for them.
+- Passes and products on Roblox cannot be deleted once made. Look at the existing ones before creating any.
 - No heroes based on real famous people or brands without their permission, not even with a letter changed.
 - Player-written text (guild names) goes through Roblox's text filter before anyone sees it.
 - No cap on heroes. Four items per hero: a weapon, two pieces of gear, one charm.
@@ -75,9 +78,9 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()` | 144, 60, 20 and 5 checks, all passed |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()` | 144, 60, 20, 5 and 49 checks, all passed. Not `run` and `profiles` at the same time |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
-| `tools/studio/client-check.luau` | 43 modules, none bad |
+| `tools/studio/client-check.luau` | 44 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |
 | Play it, on desktop and on a simulated phone | looks right, console clean |
 

@@ -34,7 +34,7 @@ function BaseService.view(player: Player, viewer: Player?): any
 		trophies[i] = b.trophies[i] or ""
 	end
 	local seen = viewer and Data.get(viewer).base.liked
-	return { id = player.UserId, name = player.DisplayName, room = b.room, left = b.left, right = b.right, likes = b.likes, level = (Level.of(p.pxp)), heroes = heroes, trophies = trophies, chosen = any_,
+	return { id = player.UserId, name = player.DisplayName, iron = p.iron or nil, room = b.room, left = b.left, right = b.right, likes = b.likes, level = (Level.of(p.pxp)), heroes = heroes, trophies = trophies, chosen = any_,
 		guild = p.guild.id ~= "" and { name = p.guild.name, icon = p.guild.icon, color = p.guild.color } or nil, liked = seen and seen.day == os.time() // 86400 and seen.who[tostring(player.UserId)] == true or false }
 end
 
@@ -55,7 +55,7 @@ H["base.open"] = function(player: Player, a: any)
 	local people = {}
 	for _, other in Players:GetPlayers() do
 		if other ~= player and Data.get(other) then
-			table.insert(people, { id = other.UserId, name = other.DisplayName, likes = Data.get(other).base.likes, level = (Level.of(Data.get(other).pxp)) })
+			table.insert(people, { id = other.UserId, name = other.DisplayName, iron = Data.get(other).iron or nil, likes = Data.get(other).base.likes, level = (Level.of(Data.get(other).pxp)) })
 		end
 	end
 	return true, { base = BaseService.view(host :: Player, player), people = people }
@@ -153,6 +153,9 @@ H["base.set"] = function(player: Player, a: any)
 	end
 	local bought = false
 	if not owns(p, thing) then
+		if p.iron then
+			return false, "An ironman cannot buy anything."
+		end
 		local ok, err = Economy.spend(player, { coins = thing.price })
 		if not ok then
 			return false, err

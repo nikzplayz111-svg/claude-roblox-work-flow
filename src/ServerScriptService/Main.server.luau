@@ -18,23 +18,30 @@ local BoardService = require(Services.BoardService)
 local LevelService = require(Services.LevelService)
 local WeeklyService = require(Services.WeeklyService)
 local GuildService = require(Services.GuildService)
+local ProfileService = require(Services.ProfileService)
+local Ironman = require(RS.Shared.Ironman)
 local SaveCodec = require(RS.Shared.SaveCodec)
 local Request = RS.Remotes.Request :: RemoteFunction
 
 local handlers: { [string]: any } = {}
-for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService" } do
+for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService", "ProfileService" } do
 	for action, fn in (require :: any)(Services[name]).handlers do
 		assert(not handlers[action], "duplicate handler " .. action)
 		handlers[action] = fn
 	end
 end
 
-handlers["sync"] = function(player: Player)
+-- Everything the client needs to show the open profile.
+local function sync(player: Player): any
 	QuestService.refresh(player)
 	DuelService.refresh(player)
 	WeeklyService.refresh(player)
 	GuildService.refresh(player)
-	return true, { profile = SaveCodec.pack(Data.get(player)), passes = Economy.passes[player] or {}, memoryOnly = Data.isMemoryOnly() }
+	return { profile = SaveCodec.pack(Data.get(player)), passes = Economy.passes[player] or {}, memoryOnly = Data.isMemoryOnly(), slot = Data.slot(player), id = Economy.id(player), policy = Economy.policy[player] }
+end
+ProfileService.sync = sync
+handlers["sync"] = function(player: Player)
+	return true, sync(player)
 end
 
 -- Changing the roster or bag mid-run could desync a fight in progress.
@@ -80,6 +87,10 @@ Request.OnServerInvoke = function(player: Player, action: any, args: any)
 			end
 		end
 	end
+	local no = Data.get(player).iron and Ironman.blocks(action)
+	if no then
+		return false, no
+	end
 	busy[player] = true
 	LevelService.seen[player] = os.clock()
 	local ok, success, result = pcall(handlers[action], player, args or {})
@@ -100,14 +111,9 @@ local function join(player: Player)
 		end
 		return
 	end
-	if not profile.started then
-		profile.started = true
-		for _, id in Config.STARTER_CASES do
-			profile.free[id] = 1
-		end
-	end
-	QuestService.refresh(player)
+	ProfileService.begin(player)
 	task.spawn(ShopService.checkPasses, player)
+	task.spawn(ShopService.checkPolicy, player)
 	task.spawn(GuildService.reconcile, player)
 end
 
@@ -120,6 +126,10 @@ local function settle(player: Player)
 	pcall(TradeService.cleanup, player)
 	pcall(GuildService.cleanup, player)
 end
+ProfileService.settle = function(player: Player)
+	settle(player)
+	pcall(BoardService.cleanup, player)
+end
 
 local function leave(player: Player)
 	if Data.get(player) then
@@ -128,8 +138,11 @@ local function leave(player: Player)
 		Data.release(player)
 	end
 	buckets[player], busy[player], Economy.passes[player], LevelService.seen[player] = nil, nil, nil, nil
+	Economy.policy[player] = nil
+	ProfileService.cleanup(player)
 end
 
+ShopService.start()
 Players.PlayerAdded:Connect(join)
 Players.PlayerRemoving:Connect(leave)
 for _, player in Players:GetPlayers() do
@@ -150,6 +163,7 @@ GuildService.start()
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { heroes = { "nyx_carter", "nyx_carter:Galaxy" } })
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { level = 40, playerXp = 500, floor = 30 })
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { team = true, prestige = 2, noGuide = true, gear = 40 })   newest heroes on the team
+	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { passes = { "speed", "coins" } })   as if they were bought
 	It does not exist in a live game. ]]
 if game:GetService("RunService"):IsStudio() then
 	local dev = Instance.new("BindableFunction")
@@ -181,6 +195,14 @@ if game:GetService("RunService"):IsStudio() then
 				profile.teams[profile.team].slots[i] = list[i] or ""
 			end
 			Data.mark(player, "teams")
+		end
+		if give.passes then
+			local owned = {}
+			for _, key in give.passes do
+				owned[key] = true
+			end
+			ShopService._give(player, owned)
+			give.passes = nil
 		end
 		if give.prestige then
 			for i, uid in profile.teams[profile.team].slots do

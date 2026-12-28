@@ -209,7 +209,7 @@ local function settle(player: Player, won: boolean, tier: number, prize: string,
 		end
 		out.rankUp = i
 	end
-	Economy.grant(player, out.reward)
+	out.reward = Economy.reward(player, out.reward)
 	Data.mark(player, "arena")
 	return out
 end
@@ -227,7 +227,7 @@ H["duel.open"] = function(player: Player, a: any)
 		local p = other ~= player and Data.get(other)
 		if p then
 			local theirs = teamOf(p)
-			table.insert(others, { id = other.UserId, name = other.DisplayName, trophies = p.arena.pts, power = powerOf(theirs), busy = DungeonService.inRun(other), empty = #theirs == 0, met = Data.get(player).arena.met[tostring(other.UserId)] == true })
+			table.insert(others, { id = other.UserId, name = other.DisplayName, iron = p.iron or nil, trophies = p.arena.pts, power = powerOf(theirs), busy = DungeonService.inRun(other), empty = #theirs == 0, met = Data.get(player).arena.met[tostring(other.UserId)] == true })
 		end
 	end
 	return true, { power = powerOf(units), rivals = list, players = others }

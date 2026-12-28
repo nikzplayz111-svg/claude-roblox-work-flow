@@ -114,7 +114,7 @@ local function tally(results: { any }): string
 	return table.concat(out, "   ")
 end
 
-local CARD_W, CARD_H = 112, 140
+local CARD_W, CARD_H = 112, 154
 local function summary(layer: Frame, results: { any }, case: any, again: (() -> ())?, done: () -> ())
 	UI.clear(layer)
 	startRush()
@@ -134,7 +134,7 @@ local function summary(layer: Frame, results: { any }, case: any, again: (() -> 
 			return a.uid < b.uid
 		end)
 	end
-	-- a card with its rarity and, under it, where the hero comes from
+	-- a card with its rarity and, under it, how rare that is and where the hero comes from
 	local function make(parent: Instance): any
 		local card = Cards.character(parent, function(d)
 			if rush then
@@ -143,12 +143,14 @@ local function summary(layer: Frame, results: { any }, case: any, again: (() -> 
 			done()
 			App.go("Inspect", { uid = d.uid })
 		end)
-		local from = UI.text(card.gui, "", { 4, 112, -4, 25 }, { size = 13, font = "bold", align = "c", wrap = true, color = Theme.gold })
+		local odds = UI.text(card.gui, "", { 3, 112, -3, 14 }, { size = 14, font = "bold", align = "c" })
+		local from = UI.text(card.gui, "", { 4, 127, -4, 25 }, { size = 13, font = "bold", align = "c", wrap = true, color = Theme.gold })
 		from.LineHeight = 0.85
 		local base = card.set
 		return { gui = card.gui, set = function(r: any)
 			local def = Characters.get(r.id)
 			base({ uid = r.uid, note = r.new and "NEW!" or r.newV and "NEW LOOK" or nil, noteColor = Theme.good, sub = def.rarity })
+			odds.Text, odds.TextColor3 = "1 in " .. UI.short(Rarest.score(r.id, r.v)), Rarity.get(def.rarity).color
 			from.Text = def.category
 		end }
 	end
@@ -218,7 +220,8 @@ local function showHero(ctx: any, layer: Frame, r: any)
 	local rarity = Rarity.get(def.rarity)
 	Reveal.play(ctx, layer, {
 		tier = rarity.i, color = rarity.color, dark = rarity.dark, rarity = def.rarity, name = def.name,
-		line = (r.v ~= "Normal" and r.v:upper() .. " finish  |  " or "") .. def.category .. "  |  1 in " .. UI.short(Rarest.score(r.id, r.v)),
+		line = (r.v ~= "Normal" and r.v:upper() .. " finish  |  " or "") .. def.category,
+		odds = Rarest.score(r.id, r.v),
 		tag = r.new and "NEW" or r.newV and "NEW LOOK" or "DUPLICATE",
 		tagColor = r.new and Theme.hex(0x4BB35A) or r.newV and Theme.hex(0x3F6FE0) or Theme.raised,
 		draw = function(label: ImageLabel, dark: boolean)
@@ -422,6 +425,7 @@ local function reveal(ctx: any, layer: Frame, case: any, r: any, index: number, 
 	local tagBox = UI.panel(layer, { cx + size * 0.42, cy - size * 0.45, #tag * 11 + 22, 28 }, { color = r.new and Theme.hex(0x4BB35A) or r.newV and Theme.hex(0x3F6FE0) or Theme.raised, z = 9 })
 	UI.text(tagBox, tag, { 0, 0, 0, 0 }, { font = "title", size = 10, align = "c" })
 	tagBox.Rotation = 6
+	Reveal.odds(layer, cx - size * 0.42, cy - size * 0.45, Rarest.score(r.id, r.v), rarity.color)
 	ctx.skip = false
 	wait(ctx, rarity.i >= 5 and 2.6 or 1.5)
 end
@@ -484,6 +488,59 @@ local function open(screen: any, case: any, n: number)
 		done()
 		task.spawn(open, screen, case, n)
 	end, done)
+end
+
+-- odds ----------------------------------------------------------------------------
+-- Three digits that mean something, however small the chance.
+local function percent(chance: number): string
+	local digits = chance >= 10 and 1 or math.min(2 - math.floor(math.log10(chance)), 9)
+	return string.format("%." .. digits .. "f%%", chance)
+end
+
+-- The chance of every single hero. Roblox asks for this now that coins and gems are sold.
+local function details(case: any)
+	UI.modal({ title = "ODDS: " .. case.name:upper(), w = 640, h = 470 }, function(body)
+		local special = Config.VARIATION_CHANCE * 100
+		local finishes = {}
+		for _, name in Variation.order do
+			local v = Variation.get(name)
+			if v.weight > 0 then
+				table.insert(finishes, name .. " " .. percent(special * v.weight / Variation.totalWeight))
+			end
+		end
+		UI.text(body, "One opening gives one hero. Finish: Normal " .. percent(100 - special) .. ", " .. table.concat(finishes, ", ") .. ".", { 0, 0, 0, 54 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+		UI.text(body, "After " .. Config.PITY_LIMIT - 1 .. " openings without an Epic or better, the next one is Epic or better: the lower ones drop out and the rest keep their proportions. Percentages are rounded.", { 0, 56, 0, 54 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+		local rows = {}
+		local odds = CasesData.odds(case.id)
+		for i = #odds, 1, -1 do
+			local o = odds[i]
+			table.insert(rows, { rarity = o.rarity, title = o.rarity .. ", " .. UI.short(o.count) .. (o.count == 1 and " hero" or " heroes"), text = percent(o.chance) .. " together" })
+			local one = percent(o.chance / o.count)
+			for _, id in CasesData.pools[case.id][o.rarity] do
+				table.insert(rows, { rarity = o.rarity, id = id, text = one })
+			end
+		end
+		local w = math.min(640, UI.W - 20) - 28 - 14
+		local set = UI.vgrid(UI.scroll(body, { 0, 112, 0, 0 }, { auto = false }), { w = w, h = 26, gap = 2, make = function(parent)
+			local gui = UI.frame(parent, { 0, 0, w, 26 }, Theme.slot)
+			local dot = UI.frame(gui, { 8, 9, 9, 9 }, Theme.text)
+			local name = UI.text(gui, "", { 24, 0, w * 0.44, 0 }, { size = 16, trunc = true })
+			local job = UI.text(gui, "", { 30 + w * 0.44, 0, w * 0.3, 0 }, { size = 15, color = Theme.muted, trunc = true })
+			local chance = UI.text(gui, "", { -10, 0, w * 0.26, 0 }, { size = 16, font = "bold", align = "r" })
+			return { gui = gui, set = function(row: any)
+				local rar = Rarity.get(row.rarity)
+				local def = row.id and Characters.get(row.id)
+				gui.BackgroundColor3 = def and Theme.slot or rar.dark:Lerp(Theme.panel, 0.4)
+				dot.BackgroundColor3 = rar.color
+				name.Text = def and def.name or row.title
+				name.TextColor3 = def and Theme.text or rar.color
+				name.FontFace = def and Theme.body or Theme.bold
+				job.Text = def and def.category or ""
+				chance.Text = row.text
+			end }
+		end })
+		set(rows)
+	end)
 end
 
 -- shelf ---------------------------------------------------------------------------
@@ -611,9 +668,12 @@ function Screen.build(ctx: any, params: any)
 
 		-- odds
 		local odds = UI.panel(main, { -0.01, 0, oddsW, 0 }, { soft = true })
-		UI.text(odds, "ODDS PER CASE", { 14, 12, -10, 14 }, { font = "title", size = 10, color = Theme.gold })
+		UI.text(odds, "ODDS", { 14, 13, 80, 14 }, { font = "title", size = 10, color = Theme.gold })
+		UI.button(odds, { -9, 7, 94, 25 }, { text = "DETAILS", name = "Details", size = 8, kind = "quiet", tip = "The chance of every hero", onClick = function()
+			details(case)
+		end })
 		local pityH = 74
-		local sc = UI.scroll(odds, { 12, 34, -8, -pityH }, { list = 1 })
+		local sc = UI.scroll(odds, { 12, 38, -8, -pityH }, { list = 1 })
 		for i, o in CasesData.odds(case.id) do
 			local rar = Rarity.get(o.rarity)
 			local line = UI.frame(sc, { 0, 0, oddsW - 32, 21 }, nil, { LayoutOrder = -i })

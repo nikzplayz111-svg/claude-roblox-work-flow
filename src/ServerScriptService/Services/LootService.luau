@@ -33,7 +33,8 @@ end
 local SHARE = { battle = 0.6, elite = 1, treasure = 0.8, boss = 2 }
 local GEAR_CHANCE = { battle = 0.22, elite = 0.55, treasure = 0.75, boss = 1 }
 
--- mods: { loot, coins, xp } percentages from traits, gear and blessings
+-- mods: { loot, coins, xp } percentages from traits, gear and blessings; coinsX, xpX and
+-- tokensX multiply the result (passes, ironman)
 function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 	local luck = 1 + math.clamp(mods.loot, 0, 150) / 100 + (difficulty.bonus or 0)
 	local out = { coins = 0, xp = 0, tokens = 0, essence = 0, mats = {}, items = {} }
@@ -44,9 +45,9 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 		return rng:NextNumber() < p * luck
 	end
 	local share = SHARE[kind]
-	out.coins = math.floor(dungeon.coins * difficulty.reward * share * (1 + mods.coins / 100) * rng:NextNumber(0.9, 1.1))
+	out.coins = math.floor(dungeon.coins * difficulty.reward * share * (1 + mods.coins / 100) * (mods.coinsX or 1) * rng:NextNumber(0.9, 1.1))
 	local level = dungeon.level + difficulty.levels
-	out.xp = kind ~= "treasure" and math.floor((14 + Config.xpForLevel(level) * Loot.XP_SHARE) * share * (1 + mods.xp / 100)) or 0
+	out.xp = kind ~= "treasure" and math.floor((14 + Config.xpForLevel(level) * Loot.XP_SHARE) * share * (1 + mods.xp / 100) * (mods.xpX or 1)) or 0
 
 	mat(dungeon.mats[1], rng:NextInteger(1, 2) + (kind == "boss" and 2 or 0) + difficulty.i - 1)
 	if chance(kind == "battle" and 0.2 or 0.55) then
@@ -71,7 +72,7 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 		table.insert(out.items, item)
 	end
 	if kind == "boss" then
-		out.tokens = 1 + difficulty.i + math.floor(difficulty.bonus or 0)
+		out.tokens = math.max(math.floor((1 + difficulty.i + math.floor(difficulty.bonus or 0)) * (mods.tokensX or 1)), 1)
 		mat("boss_sigil", difficulty.i >= 3 and 2 or 1)
 		if chance(0.025 * difficulty.i) then
 			table.insert(out.items, { id = Items.relicByDungeon[dungeon.id], r = Loot.rarity(1 + difficulty.i, "Epic") })

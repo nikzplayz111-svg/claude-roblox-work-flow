@@ -3,8 +3,8 @@
 	Trading between two players on the same server. Both need player level Level.TRADE.
 	The server owns the table: clients send what they want to put on it, and every change
 	takes both READY marks away. When both are ready there is a pause, then each confirms.
-	Only things earned by playing can be traded. If cases are ever sold for Robux, check
-	PolicyService's IsPaidItemTradingAllowed here first.
+	Coins and gems can be bought for Robux, so Roblox decides per player whether they may
+	trade at all (Economy.policy). An ironman never trades.
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -124,7 +124,7 @@ H["trade.open"] = function(player: Player)
 	local list = {}
 	for _, other in Players:GetPlayers() do
 		if other ~= player and Data.get(other) then
-			table.insert(list, { id = other.UserId, name = other.DisplayName, level = levelOf(other), busy = sessions[other] ~= nil or DungeonService.inRun(other) })
+			table.insert(list, { id = other.UserId, name = other.DisplayName, level = levelOf(other), iron = Data.get(other).iron or nil, busy = sessions[other] ~= nil or DungeonService.inRun(other) })
 		end
 	end
 	local session = sessions[player]
@@ -135,7 +135,16 @@ H["trade.open"] = function(player: Player)
 end
 
 local function blocked(player: Player, other: Player): string?
-	if levelOf(player) < Level.TRADE then
+	local mine, theirs = Economy.policy[player], Economy.policy[other]
+	if Data.get(player).iron then
+		return "An ironman cannot trade."
+	elseif Data.get(other).iron then
+		return other.DisplayName .. " is an ironman and cannot trade."
+	elseif mine and not mine.trade then
+		return "Roblox does not allow trading for your account."
+	elseif theirs and not theirs.trade then
+		return "Roblox does not allow trading for " .. other.DisplayName .. "."
+	elseif levelOf(player) < Level.TRADE then
 		return "Trading opens at level " .. Level.TRADE .. "."
 	elseif levelOf(other) < Level.TRADE then
 		return other.DisplayName .. " is not level " .. Level.TRADE .. " yet."

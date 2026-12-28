@@ -297,7 +297,7 @@ function Screen.build(ctx: any, params: any)
 		end)
 		local scroll = UI.scroll(body, { 0, 42, 0, 0 })
 		if #list == 0 then
-			UI.text(body, "Nothing here yet. Dungeons drop gear, and the Craft screen makes it.", { 30, 100, -30, 50 }, { wrap = true, align = "c", size = 17, color = Theme.muted })
+			UI.text(body, "Nothing here yet. Dungeons drop gear" .. (State.p.iron and "." or ", and the Craft screen makes it."), { 30, 100, -30, 50 }, { wrap = true, align = "c", size = 17, color = Theme.muted })
 		end
 		local set: any
 		local function show(keep: boolean?)
@@ -409,7 +409,7 @@ function Screen.build(ctx: any, params: any)
 		end
 		scroll.CanvasSize = UDim2.fromOffset(0, math.ceil(#ids / per) * 60)
 		if #ids == 0 then
-			local text = { MATERIALS = "Dungeons drop crafting and evolution materials.", CONSUMABLES = "Tomes and potions come from quests, crafting and the shop.", SPECIAL = "Treasures and keys turn up in treasure rooms and achievements." } :: { [string]: string }
+			local text = { MATERIALS = State.p.iron and "Dungeons drop evolution materials." or "Dungeons drop crafting and evolution materials.", CONSUMABLES = State.p.iron and "Tomes and potions come from treasure rooms and quests." or "Tomes and potions come from quests, crafting and the shop.", SPECIAL = "Treasures and keys turn up in treasure rooms and achievements." } :: { [string]: string }
 			UI.text(body, text[view.tab], { 30, 90, -30, 50 }, { wrap = true, align = "c", size = 17, color = Theme.muted })
 		end
 		matDetail()

@@ -2,6 +2,7 @@
 --[[
 	Guilds. One record per guild holds everything: name, sign, members and points. A profile
 	only remembers which guild it belongs to and is checked against the record on joining.
+	Members are profiles (Economy.id), so a player's two profiles can be in different guilds.
 	Points come from QuestService events. Each server saves them up and adds them to the
 	record once a minute, so a busy guild does not write all the time.
 	Names go through Roblox's text filter before anybody sees them.
@@ -126,7 +127,7 @@ local function view(rec: any): any
 	local out = brief(rec)
 	local here = {}
 	for _, player in Players:GetPlayers() do
-		here[tostring(player.UserId)] = true
+		here[tostring(Economy.id(player))] = true
 	end
 	out.total, out.points, out.owner = rec.pts + waitingFor(rec.id), rec.wpts + waitingFor(rec.id), rec.owner
 	out.members = {}
@@ -157,7 +158,7 @@ local function adopt(player: Player, rec: any?)
 		return
 	end
 	local g = p.guild
-	if rec and rec.members[tostring(player.UserId)] then
+	if rec and rec.members[tostring(Economy.id(player))] then
 		if g.id ~= rec.id then
 			g.mine = 0
 		end
@@ -189,7 +190,7 @@ QuestService.onBump = function(player: Player, stat: string, n: number)
 		return
 	end
 	GuildService.refresh(player)
-	local id, user = p.guild.id, tostring(player.UserId)
+	local id, user = p.guild.id, tostring(Economy.id(player))
 	pending[id] = pending[id] or {}
 	pending[id][user] = (pending[id][user] or 0) + each * n
 	p.guild.mine += each * n
@@ -402,8 +403,8 @@ H["guild.create"] = function(player: Player, a: any)
 	end
 	local week = WeekBoss.week()
 	local rec, err = change(id, function()
-		return { id = id, name = name, icon = a.icon, color = a.color, owner = player.UserId, made = os.time(), open = true, pts = 0, week = week, wpts = 0,
-			members = { [tostring(player.UserId)] = { n = player.DisplayName, p = 0, w = week, j = os.time() } } }
+		return { id = id, name = name, icon = a.icon, color = a.color, owner = Economy.id(player), made = os.time(), open = true, pts = 0, week = week, wpts = 0,
+			members = { [tostring(Economy.id(player))] = { n = player.DisplayName, p = 0, w = week, j = os.time() } } }
 	end)
 	if not rec then
 		giveNameBack()
@@ -430,7 +431,7 @@ H["guild.join"] = function(player: Player, a: any)
 		elseif Economy.count(rec.members) >= Guilds.MAX_MEMBERS then
 			return nil, "That guild is full."
 		end
-		rec.members[tostring(player.UserId)] = { n = player.DisplayName, p = 0, w = rec.week, j = os.time() }
+		rec.members[tostring(Economy.id(player))] = { n = player.DisplayName, p = 0, w = rec.week, j = os.time() }
 		return rec
 	end)
 	if not rec then
@@ -479,7 +480,7 @@ H["guild.leave"] = function(player: Player)
 		return false, "You are not in a guild."
 	end
 	GuildService.flush() -- what you earned stays with the guild
-	local rec, err = remove(p.guild.id, tostring(player.UserId))
+	local rec, err = remove(p.guild.id, tostring(Economy.id(player)))
 	if not rec and err ~= "gone" then
 		return false, err
 	end
@@ -491,7 +492,7 @@ end
 local function led(player: Player): (string?, string?)
 	local id = Data.get(player).guild.id
 	local rec = id ~= "" and fetch(id)
-	if not rec or rec.owner ~= player.UserId then
+	if not rec or rec.owner ~= Economy.id(player) then
 		return nil, "Only the leader can do that."
 	end
 	return id
@@ -501,7 +502,7 @@ H["guild.kick"] = function(player: Player, a: any)
 	local id, no = led(player)
 	if not id then
 		return false, no
-	elseif type(a.id) ~= "number" or a.id == player.UserId then
+	elseif type(a.id) ~= "number" or a.id == Economy.id(player) then
 		return false, "Unknown member."
 	end
 	local rec, err = remove(id, tostring(a.id))
@@ -509,7 +510,7 @@ H["guild.kick"] = function(player: Player, a: any)
 		return false, err == "gone" and "They already left." or err
 	end
 	for _, other in Players:GetPlayers() do
-		if other.UserId == a.id and Data.get(other) then
+		if Data.get(other) and Economy.id(other) == a.id then
 			adopt(other, nil)
 			push(other, "patch", Data.takePatch(other) or {})
 			push(other, "guildNote", { text = "You are no longer in " .. rec.name .. "." })
@@ -524,7 +525,7 @@ H["guild.set"] = function(player: Player, a: any)
 		return false, no
 	end
 	local rec, err = change(id, function(rec)
-		if not rec or rec.owner ~= player.UserId then
+		if not rec or rec.owner ~= Economy.id(player) then
 			return nil, "Only the leader can do that."
 		end
 		rec.open = a.open == true
@@ -612,7 +613,7 @@ H["guild.claim"] = function(player: Player)
 	if n == 0 then
 		return false, g.mine == 0 and "Earn some points this week first." or "Nothing to open yet."
 	end
-	Economy.grant(player, sum)
+	sum = Economy.reward(player, sum)
 	return true, { reward = sum, n = n }
 end
 

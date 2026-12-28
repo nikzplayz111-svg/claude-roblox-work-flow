@@ -28,6 +28,7 @@ return require(game.ServerScriptService.Tools.Tests).run()        -- 144 checks,
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
 return require(game.ServerScriptService.Tools.Tests).extras()     -- 20 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
+return require(game.ServerScriptService.Tools.Tests).profiles()   -- 49 checks; not at the same time as run()
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
 ```
@@ -103,6 +104,11 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
 
 ## Mistakes already made, so you do not have to
 
+- The Robux tab is hidden while the ids in `Config` are 0. To look at it, put made-up ids in for one playtest and take them out again
+  before saving. Buying cannot be tried with made-up ids.
+- `Dev:Invoke(player, { passes = { "speed" } })` gives passes for one playtest.
+- If Windows refuses to run `.ps1` files, do not change that setting: the same checksum takes a few lines of Node.
+- A `local` table used by a function must stand above that function. The compile check does not notice, a playtest does.
 - `]]` inside `[[ ]]` ends the text early. Use `[==[ ]==]`.
 - `require` on the running Server from `execute_luau` gives a separate copy of a module, without the live data. Use `Dev`.
 - A compile check does not find errors inside functions. The effects check exists because of that.

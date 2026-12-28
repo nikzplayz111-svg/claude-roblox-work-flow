@@ -8,6 +8,7 @@ local Theme = require(Client.Theme)
 local State = require(Client.State)
 local Cards = require(Client.Cards)
 local Quests = require(RS.QuestData.Quests)
+local Ironman = require(RS.Shared.Ironman)
 
 local Screen = { title = "QUESTS", song = "menu" }
 local TABS = { "DAILY", "JOURNEY", "ACHIEVEMENTS" }
@@ -32,7 +33,7 @@ function Screen.build(ctx: any, params: any)
 		if state ~= "later" then
 			UI.bar(box, { 14, 42, w * 0.38, 13 }, state == "open" and Theme.info or Theme.good, n / q.goal, { text = UI.short(n) .. " / " .. UI.short(q.goal), size = 13 })
 		end
-		Cards.bundle(box, w * 0.47, 19, q.reward, { width = w * 0.5 - 130 })
+		Cards.bundle(box, w * 0.47, 19, State.prize(q.reward), { width = w * 0.5 - 130 })
 		if state == "claimed" then
 			UI.icon(box, "check", 0x74DB74, { -24, "c", 30, 30 })
 		elseif state == "later" then
@@ -60,7 +61,8 @@ function Screen.build(ctx: any, params: any)
 		UI.text(scroll, "DAILY GIFT", { 4, 4, 200, 14 }, { font = "title", size = 10, color = Theme.gold })
 		UI.text(scroll, "One gift a day. If you miss a day, it waits for you.", { 150, 2, -10, 18 }, { size = 15, color = Theme.muted })
 		local cw = w / 7
-		for i, reward in Quests.login do
+		for i, full in Quests.login do
+			local reward = State.prize(full)
 			local today = i == p.login.streak
 			local got = i < p.login.streak or today and p.login.claimed
 			local box = UI.panel(scroll, { (i - 1) * cw, 26, cw - 5, 92 }, { color = today and Theme.raised or Theme.panel, edge = today and Theme.gold or nil, notch = 2 })
@@ -126,7 +128,9 @@ function Screen.build(ctx: any, params: any)
 		local rows = {}
 		for i, q in Quests.achievements do
 			local n, ready, claimed = State.quest(q)
-			table.insert(rows, { q = q, n = n, state = claimed and "claimed" or ready and "ready" or "open", key = (ready and 0 or claimed and 2 or 1) * 1000 + i })
+			if not (State.p.iron and Ironman.noQuest[q.stat]) then
+				table.insert(rows, { q = q, n = n, state = claimed and "claimed" or ready and "ready" or "open", key = (ready and 0 or claimed and 2 or 1) * 1000 + i })
+			end
 		end
 		table.sort(rows, function(a, b)
 			return a.key < b.key

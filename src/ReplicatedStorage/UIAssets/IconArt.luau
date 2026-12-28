@@ -78,6 +78,7 @@ return {
 	torch = ".....o\n....ooo\n...ooYo.o\n...oYYoo\n..ooYxYoo\n..ooYxYo\n...ooYoo\n...bbbb\n....bB\n....bB\n....bB\n....bn\n.....n",
 	trident = "p...p...p\npp..p..pp\n.p..p..p\n.pp.p.pp\n..ppppp\n....P\n....P\n....b\n....b\n....b\n....b\n....b\n....n",
 	-- interface
+	iron = "....pppp\n..ppPPpppp\n.pPPPPppppq\n.pPPPPppppq\npPPPPppppppq\npPkkkkkkkkpq\npPkkkkkkkkpq\npPPPpkkppppq\npPPPpkkppppq\n.pPPpkkpppq\n.pPPpkkpppq\n..qppkkpqq\n...qqqqqq",
 	lock = "...gggg\n..gG..gg\n..gG..gg\n..gG..gg\n.pppppppp\n.pPPppppq\n.pPkkpppq\n.pPkkpppq\n.pPpkpppq\n.pppppppq\n.qqqqqqqq",
 	home = ".....pp\n....pPpp\n...pPPppp\n..pPPPpppp\n.pPPPPppppp\npPPPPPpppppq\n..xxxxxxxx\n..xXnnxCCx\n..xXnnxCCx\n..xXnnxxxx\n..xXnnxxxx",
 	team = "....ppp\n....pPp\n.ww.ppp.ww\n.ww..p..ww\n....ppp\n.wwpPPppww\nwWwpPPppwWw\nwWwpPPppwWw\nwww.p.p.www\nw.w.p.p.w.w",

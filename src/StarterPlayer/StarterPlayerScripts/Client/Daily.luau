@@ -42,7 +42,8 @@ function Daily.show()
 			UI.clear(row)
 			UI.clear(foot)
 			local login = State.p.login
-			for i, reward in Quests.login do
+			for i, full in Quests.login do
+				local reward = State.prize(full)
 				local today = i == login.streak
 				local got = i < login.streak or today and login.claimed
 				local grand = i == #Quests.login
@@ -106,6 +107,11 @@ function Daily.show()
 			end
 		end)
 	end)
+end
+
+-- Another profile has its own gift.
+function Daily.again()
+	shownOn = 0
 end
 
 -- Pops up by itself once per day, when a gift is waiting.
