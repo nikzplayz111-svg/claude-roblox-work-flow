@@ -45,7 +45,7 @@ handlers["sync"] = function(player: Player)
 end
 
 -- Changing the roster or bag mid-run could desync a fight in progress.
-local BLOCKED_IN_RUN = { "^char%.", "^item%.", "^team%.", "^craft$", "^forge%.", "^case%.", "^trade%.[^co]" }
+local BLOCKED_IN_RUN = { "^char%.", "^item%.", "^team%.", "^craft", "^forge%.", "^case%.", "^trade%.[^co]" }
 
 local buckets: { [Player]: { tokens: number, t: number } } = {}
 local busy: { [Player]: boolean } = {}
@@ -164,6 +164,7 @@ GuildService.start()
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { level = 40, playerXp = 500, floor = 30 })
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { team = true, prestige = 2, noGuide = true, gear = 40 })   newest heroes on the team
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { passes = { "speed", "coins" } })   as if they were bought
+	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { smith = 1000, mossbark = 50 })   smithing XP, any material
 	It does not exist in a live game. ]]
 if game:GetService("RunService"):IsStudio() then
 	local dev = Instance.new("BindableFunction")
@@ -203,6 +204,10 @@ if game:GetService("RunService"):IsStudio() then
 			end
 			ShopService._give(player, owned)
 			give.passes = nil
+		end
+		if give.smith then
+			profile.smith, give.smith = give.smith, nil
+			Data.mark(player, "smith")
 		end
 		if give.prestige then
 			for i, uid in profile.teams[profile.team].slots do

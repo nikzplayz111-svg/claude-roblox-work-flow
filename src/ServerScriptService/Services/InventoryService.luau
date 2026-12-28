@@ -13,6 +13,7 @@ local Config = require(RS.Shared.Config)
 local Rarity = require(RS.Shared.Rarity)
 local Stats = require(RS.Shared.Stats)
 local Smithing = require(RS.Shared.Smithing)
+local Crafting = require(RS.Shared.Crafting)
 local Bulk = require(RS.Shared.Bulk)
 local Dungeons = require(RS.DungeonData.Dungeons)
 
@@ -219,10 +220,29 @@ H["mat.sell"] = function(player: Player, a: any)
 end
 
 -- crafting ----------------------------------------------------------------------------
--- Checks a recipe and takes its cost.
-local function payFor(player: Player, id: any): (any, string?)
+local function levelOf(player: Player): number
+	return (Crafting.level(Data.get(player).smith))
+end
+
+-- Smithing XP. Returns what the screen shows: { gain, from, to }.
+local function learn(player: Player, xp: number): any
 	local p = Data.get(player)
-	local r = type(id) == "string" and Recipes.byId[id]
+	local from = Crafting.level(p.smith)
+	p.smith += xp
+	Data.mark(player, "smith")
+	local to = Crafting.level(p.smith)
+	local counted = p.stats.smithlevel or 0
+	if to > counted and to > 1 then
+		QuestService.bump(player, "smithlevel", to - counted)
+	end
+	return { gain = xp, from = from, to = to }
+end
+
+-- Checks a recipe with its wishes and takes the cost. Returns the recipe and the clean wishes,
+-- or nil and why not.
+local function payFor(player: Player, a: any, n: number?): (any, any)
+	local p = Data.get(player)
+	local r = type(a.id) == "string" and Recipes.byId[a.id]
 	if not r then
 		return nil, "Unknown recipe."
 	elseif r.unlock and (p.cleared[r.unlock] or 0) < 1 then
@@ -231,50 +251,82 @@ local function payFor(player: Player, id: any): (any, string?)
 	if not r.out.mat and Economy.count(p.items) >= Economy.itemCapacity(player) then
 		return nil, "Your bag is full. Sell some gear first."
 	end
-	local cost = table.clone(r.mats)
-	cost.coins = r.coins
-	cost.essence = r.essence
-	local ok, err = Economy.spend(player, cost)
+	local level = levelOf(player)
+	local opts, why = Crafting.wishes(r, a, level)
+	if not opts then
+		return nil, why
+	end
+	local ok, err = Economy.spend(player, Crafting.cost(r, opts, level, n))
 	if not ok then
 		return nil, err
 	end
-	return r
+	return r, opts
 end
 
--- Better work also tilts the rarity roll.
-local function forged(player: Player, r: any, quality: number): any
+-- Hands over a new piece. Better work also tilts the rarity roll.
+local function forged(player: Player, r: any, opts: any, quality: number, byHand: boolean): any
 	QuestService.bump(player, "crafts")
 	if quality >= 90 then
 		QuestService.bump(player, "masterworks")
 	end
-	local item = if r.out.relic then { id = r.out.relic, r = "Legendary" } else Loot.gear(r.out.dungeon, 0.2 + quality / 100 * 0.8, r.out.gear, r.out.floor)
-	item.q = quality
+	local item = if r.out.relic then { id = r.out.relic, r = "Legendary" } else Loot.gear(r.out.dungeon, Crafting.shift(quality, opts.sigils), r.out.gear, Crafting.floor(levelOf(player), r.out.floor), opts)
+	item.q, item.b = quality, opts.bath
 	local uid = Economy.addItem(player, item)
-	return { uid = uid, id = item.id, r = item.r, q = quality }
+	return { uid = uid, id = item.id, r = item.r, q = quality, smith = learn(player, Crafting.xpForge(Crafting.place(r).i, quality, byHand)) }
+end
+
+-- An old piece hammered again. The better work of the two stays.
+local function reforged(player: Player, uid: string, quality: number): any
+	local item = Data.get(player).items[uid]
+	if not item then
+		return nil
+	end
+	local was = Items.qualityOf(item)
+	if quality > was then
+		item.q = quality
+		Data.mark(player, "items", uid)
+	end
+	if quality >= 90 and was < 90 then
+		QuestService.bump(player, "masterworks")
+	end
+	return { uid = uid, id = item.id, r = item.r, q = quality, was = was, again = true, smith = learn(player, Crafting.xpBench(Items.get(item.id).tier)) }
 end
 
 H["craft"] = function(player: Player, a: any)
-	local r, err = payFor(player, a.id)
+	local n = a.n == nil and 1 or a.n
+	if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > Crafting.MAX_BATCH then
+		return false, "Make 1 to " .. Crafting.MAX_BATCH .. " at a time."
+	end
+	local known = type(a.id) == "string" and Recipes.byId[a.id]
+	if known and not known.out.mat then
+		n = 1 -- gear is made one by one
+	end
+	local r, opts = payFor(player, a, n)
 	if not r then
-		return false, err
+		return false, opts
 	end
 	if r.out.mat then
-		QuestService.bump(player, "crafts")
-		Economy.add(player, r.out.mat, r.out.n)
-		return true, { reward = { [r.out.mat] = r.out.n } }
+		QuestService.bump(player, "crafts", n)
+		Economy.add(player, r.out.mat, r.out.n * n)
+		return true, { reward = { [r.out.mat] = r.out.n * n }, smith = learn(player, Crafting.XP_SUPPLY * n) }
 	end
-	return true, { item = forged(player, r, Smithing.QUICK) }
+	return true, { item = forged(player, r, opts, Crafting.quick(levelOf(player)), false) }
 end
 
 -- The forge: begin takes the materials, finish hands over the item. Nothing is ever lost:
--- walking away finishes the piece at plain quality.
+-- walking away finishes the piece at plain quality. A session is a new piece { recipe, opts }
+-- or an old one { uid }.
 local sessions: { [Player]: any } = {}
+
+local function finish(player: Player, s: any, quality: number, byHand: boolean): any
+	return s.uid and reforged(player, s.uid, quality) or s.recipe and forged(player, s.recipe, s.opts, quality, byHand) or nil
+end
 
 local function wrapUp(player: Player)
 	local s = sessions[player]
 	sessions[player] = nil
 	if s and Data.get(player) then
-		forged(player, s.recipe, Smithing.QUICK)
+		finish(player, s, Crafting.quick(levelOf(player)), false)
 	end
 end
 InventoryService.cleanup = wrapUp
@@ -285,14 +337,114 @@ H["forge.begin"] = function(player: Player, a: any)
 	if known and known.out.mat then
 		return false, "That one needs no hammer."
 	end
-	local r, err = payFor(player, a.id)
+	local r, opts = payFor(player, a)
 	if not r then
+		return false, opts
+	end
+	local tier = Crafting.place(r).i
+	local seed = seeds:NextInteger(1, 2 ^ 31 - 1)
+	sessions[player] = { recipe = r, opts = opts, plan = Smithing.plan(seed, tier), began = os.clock() }
+	return true, { seed = seed, tier = tier }
+end
+
+-- Work on a piece you own: checks it, takes the price. Returns the item, or nil and why not.
+local function bench(player: Player, op: string, uid: any): (any, string?)
+	local item = type(uid) == "string" and Data.get(player).items[uid]
+	if not item then
+		return nil, "That item is not yours."
+	end
+	local level = levelOf(player)
+	local why = Crafting.benchWhy(op, item, level)
+	if why then
+		return nil, why
+	end
+	local ok, err = Economy.spend(player, Crafting.benchCost(op, item, level))
+	if not ok then
+		return nil, err
+	end
+	return item
+end
+
+H["forge.again"] = function(player: Player, a: any)
+	wrapUp(player)
+	local item, err = bench(player, "reforge", a.uid)
+	if not item then
 		return false, err
 	end
-	local dungeon = Dungeons.get(r.out.dungeon or Items.get(r.out.relic).dungeon)
+	local tier = Items.get(item.id).tier
 	local seed = seeds:NextInteger(1, 2 ^ 31 - 1)
-	sessions[player] = { recipe = r, plan = Smithing.plan(seed, dungeon.i), began = os.clock() }
-	return true, { seed = seed, tier = dungeon.i }
+	sessions[player] = { uid = a.uid, plan = Smithing.plan(seed, tier), began = os.clock() }
+	return true, { seed = seed, tier = tier }
+end
+
+H["craft.effect"] = function(player: Player, a: any)
+	local item = type(a.uid) == "string" and Data.get(player).items[a.uid]
+	local def = item and Items.get(item.id)
+	local power = type(a.power) == "string" and Items.powers[a.power]
+	if def and not def.relic and (not power or power[2] ~= def.slot) then
+		return false, "That effect does not fit."
+	elseif def and def.power == a.power then
+		return false, "It already has that effect."
+	end
+	local paid, err = bench(player, "effect", a.uid)
+	if not paid then
+		return false, err
+	end
+	paid.id = def.base .. "." .. def.origin .. "." .. a.power
+	Data.mark(player, "items", a.uid)
+	return true, { item = { uid = a.uid, smith = learn(player, Crafting.xpBench(def.tier)) } }
+end
+
+H["craft.bath"] = function(player: Player, a: any)
+	local item = type(a.uid) == "string" and Data.get(player).items[a.uid]
+	if type(a.bath) ~= "string" or not Items.bath[a.bath] then
+		return false, "Nobody quenches in that."
+	elseif item and item.b == a.bath then
+		return false, "It has been in that already."
+	end
+	local paid, err = bench(player, "bath", a.uid)
+	if not paid then
+		return false, err
+	end
+	paid.b = a.bath
+	Data.mark(player, "items", a.uid)
+	return true, { item = { uid = a.uid, smith = learn(player, Crafting.xpBench(Items.get(paid.id).tier)) } }
+end
+
+-- Three spares go into a fourth, which becomes one rarity better and keeps everything else.
+-- feed is the list the player was shown: if it is not what would go now, nothing happens.
+H["craft.merge"] = function(player: Player, a: any)
+	local p = Data.get(player)
+	if type(a.uid) ~= "string" or not p.items[a.uid] then
+		return false, "That item is not yours."
+	end
+	local feed = Crafting.feed(p, a.uid)
+	if #feed < Crafting.FEED then
+		return false, "You need three spare pieces of the same type and rarity."
+	elseif type(a.feed) ~= "table" or #a.feed ~= #feed then
+		return false, "Your bag changed. Look again."
+	end
+	for i, uid in feed do
+		if a.feed[i] ~= uid then
+			return false, "Your bag changed. Look again."
+		end
+	end
+	local item, err = bench(player, "merge", a.uid)
+	if not item then
+		return false, err
+	end
+	for _, uid in feed do
+		p.items[uid] = nil
+		Data.mark(player, "items", uid)
+	end
+	item.r = Rarity.order[Rarity.index(item.r) + 1]
+	Data.mark(player, "items", a.uid)
+	return true, { item = { uid = a.uid, smith = learn(player, Crafting.xpBench(Items.get(item.id).tier)) } }
+end
+
+-- For the tests: as if the hammering had taken this many seconds longer.
+function InventoryService._age(player: Player, seconds: number)
+	sessions[player].began -= seconds
 end
 
 H["forge.finish"] = function(player: Player, a: any)
@@ -302,7 +454,16 @@ H["forge.finish"] = function(player: Player, a: any)
 	end
 	local quality, parts = Smithing.judge(s.plan, a, os.clock() - s.began)
 	sessions[player] = nil
-	return true, { item = forged(player, s.recipe, quality or Smithing.QUICK), parts = parts }
+	-- bad work is never worse than quick craft
+	local quick = Crafting.quick(levelOf(player))
+	local got = finish(player, s, math.max(quality or 0, quick), quality ~= nil)
+	if not got then
+		return false, "That piece is no longer in your bag."
+	end
+	if quality and quality < quick then
+		got.lifted = quality
+	end
+	return true, { item = got, parts = parts }
 end
 
 return InventoryService

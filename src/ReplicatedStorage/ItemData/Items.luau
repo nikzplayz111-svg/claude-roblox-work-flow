@@ -10,7 +10,8 @@
 	A hero carries four items: one weapon, two different pieces of gear and one charm.
 	A charm buffs exactly one stat, until Legendary: from there it buffs several and its power wakes.
 
-	An owned item is { id, r = rarity, lv = 0..15, lk = locked?, q = crafting quality 0..100? }.
+	An owned item is { id, r = rarity, lv = 0..15, lk = locked?, q = crafting quality 0..100?,
+	b = what it was quenched in? }.
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local Ability = require(RS.AbilityData.Ability)
@@ -119,6 +120,20 @@ Items.relics = {
 	last_star = { "The Last Star", "cosmic", 10, { atk = 12, sp = 12, hp = 60 }, "always: dmg 12 & onallydeath > self:atkup 30/10,spup 30/10 & onult > all:mag 0.8,dmg 0.8", "star", "white", "Someone has to stay up." },
 } :: { [string]: any }
 
+-- What a smith can quench in: extra stats at tier 1, Common. They grow with the item.
+-- { key, name, icon, colour, stats, line }
+Items.baths = {
+	{ key = "oil", name = "Oil", icon = "bottle", color = 0xE0A03A, stats = { atk = 2.5 }, desc = "Slow cooling keeps an edge keen." },
+	{ key = "herbs", name = "Herb Water", icon = "flask", color = 0x74DB74, stats = { sp = 2.5 }, desc = "Boiled with sage and patience." },
+	{ key = "brine", name = "Brine", icon = "flask", color = 0x9FD8FF, stats = { def = 2.5, res = 2.5 }, desc = "Salt water, for a hard skin." },
+	{ key = "honey", name = "Honey", icon = "bottle", color = 0xF2BE2E, stats = { hp = 16 }, desc = "An old trick. The bees were paid." },
+	{ key = "quicksilver", name = "Quicksilver", icon = "flask", color = 0xCBD7E6, stats = { spd = 1.5 }, desc = "Leaves the metal light in the hand." },
+} :: { any }
+Items.bath = {} :: { [string]: any }
+for _, bath in Items.baths do
+	Items.bath[bath.key] = bath
+end
+
 Items.rarityMult = { Common = 1, Uncommon = 1.2, Rare = 1.45, Epic = 1.75, Legendary = 2.1, Mythic = 2.5, Divine = 2.9, Celestial = 3.3, Transcendent = 3.7, Secret = 4.2 }
 local FLAT = { crit = true, cdmg = true, eva = true, acc = true, spd = true, regen = true, range = true }
 
@@ -128,6 +143,10 @@ local powerIndex: { [string]: number } = {}
 -- Crafting quality: how much stronger or weaker the numbers are, and what to call it.
 function Items.quality(q: number?): number
 	return q and 0.85 + 0.45 * math.clamp(q, 0, 100) / 100 or 1
+end
+-- The same as a number from 0 to 100; found gear counts as the quality that changes nothing.
+function Items.qualityOf(item: any): number
+	return item.q or 33
 end
 Items.grades = { { 0, "Rough", 0xA79BC4 }, { 25, "Plain", 0xFFFFFF }, { 50, "Fine", 0x74DB74 }, { 72, "Superb", 0x4FA4F7 }, { 90, "Masterwork", 0xF2BE2E } }
 function Items.grade(q: number): (string, number)
@@ -189,7 +208,15 @@ function Items.stats(item: any): { [string]: number }
 	local level = 1 + Config.ITEM_LEVEL_BONUS * (item.lv or 0)
 	local tier = 1 + 0.36 * (def.tier - 1)
 	local out = {}
-	for stat, v in Items.awake(item) and def.stats or def.one do
+	local from = Items.awake(item) and def.stats or def.one
+	local bath = item.b and Items.bath[item.b]
+	if bath then
+		from = table.clone(from)
+		for stat, v in bath.stats do
+			from[stat] = (from[stat] or 0) + v
+		end
+	end
+	for stat, v in from do
 		if FLAT[stat] then
 			out[stat] = math.floor(v * math.sqrt(mult) * (1 + (level - 1) * 0.4) * (def.relic and 1 or 1 + 0.03 * def.tier) * 10 + 0.5) / 10
 		else

@@ -25,7 +25,7 @@ end
 
 local function describeItem(item: any): string
 	local def = Items.get(item.id)
-	return "<b>" .. def.name .. "</b>\n" .. item.r .. " " .. def.slot .. ((item.lv or 0) > 0 and " +" .. item.lv or "") .. (item.q and "\nCraft " .. item.q .. "/100" or "") .. "\n" .. Items.describe(item)
+	return "<b>" .. def.name .. "</b>\n" .. item.r .. " " .. def.slot .. ((item.lv or 0) > 0 and " +" .. item.lv or "") .. (item.q and "\nCraft " .. item.q .. "/100" or "") .. (item.b and "\nQuenched in " .. Items.bath[item.b].name:lower() or "") .. "\n" .. Items.describe(item)
 end
 
 -- Pick several items at once.

@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 27 December 2026. The last saved place version is 81. It has **not been published**.
+As of 27 December 2026. The last saved place version is 86. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -29,6 +29,7 @@ As of 27 December 2026. The last saved place version is 81. It has **not been pu
 18. Show "1 in X" for every hero that comes out of a case.
 19. 3x speed as a pass for 300 Robux, five more passes and seven packs of coins and gems with prices chosen by Claude, several profiles per
     account, and an ironman mode with its own icon. Built. The passes and packs still have to be created on Roblox.
+20. Better, more detailed crafting: smith levels, choosing what you forge, odds shown, a workbench for old gear, batches of supplies.
 
 ## Ideas that were offered but not approved
 

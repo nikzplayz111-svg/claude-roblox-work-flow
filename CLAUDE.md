@@ -58,6 +58,7 @@ sure it matches Studio: other people or sessions may have worked on the place si
 - Cases cost coins or tokens, never Robux directly. But the owner chose to sell coins and gems for Robux, so cases count as
   **paid random items**: the exact odds are shown before opening, `PolicyService` is asked for every player (no coin or gem sale
   where it is restricted, no trading where that is not allowed), and the owner declares it in the maturity questionnaire.
+  Crafting costs coins too, so its exact odds stand on the Craft screen before you pay.
 - Ironman profiles buy nothing, craft nothing, trade nothing and get half the prizes. Passes never count for them.
 - Passes and products on Roblox cannot be deleted once made. Look at the existing ones before creating any.
 - No heroes based on real famous people or brands without their permission, not even with a letter changed.
@@ -78,7 +79,7 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()` | 144, 60, 20, 5 and 49 checks, all passed. Not `run` and `profiles` at the same time |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()` | 144, 60, 20, 5, 49 and 51 checks, all passed. Not `run` and `profiles` at the same time, nor `more` and `guildRaid` |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
 | `tools/studio/client-check.luau` | 44 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |

@@ -39,4 +39,18 @@ function Rarity.index(name: string): number
 	return Rarity.get(name).i
 end
 
+-- How often gear of each rarity turns up, as { name, weight }. shift tilts the table towards
+-- rarer results; floor leaves out everything below it. Drops, the forge and the odds on the
+-- Craft screen all use this one table.
+local GEAR = { 50, 28, 14, 5.5, 1.8, 0.5, 0.15, 0.05, 0.012, 0.003 }
+function Rarity.gearWeights(shift: number, floor: string?): { { any } }
+	local out, low = {}, floor and Rarity.index(floor) or 1
+	for i, name in Rarity.order do
+		if i >= low then
+			table.insert(out, { name, GEAR[i] * 1.5 ^ (shift * (i - 1)) } :: { any })
+		end
+	end
+	return out
+end
+
 return Rarity

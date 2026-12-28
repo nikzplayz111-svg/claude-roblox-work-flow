@@ -3,7 +3,7 @@
 	Quests and achievements both count "stat" events raised by the server:
 		kills, bosses, runs, clears, cases, discover, levels, crafts, upgrades, evolves, coins,
 		rarity:<Rarity>, clear:<dungeon>, variation, fullset, stars, masterworks, duels, duelwins,
-		chstars (dungeon stars), dares (harder fights won), floors, weekhits
+		smithlevel, chstars (dungeon stars), dares (harder fights won), floors, weekhits
 	Reward keys: coins, gems, tokens, essence, or any Materials id.
 ]]
 local Quests = {}
@@ -70,6 +70,7 @@ for _, group in {
 	tiers("a_dare", "Troublemaker", "Win %d harder fights", "dares", { 5, 50, 250 }, { 10, 40, 120 }),
 	tiers("a_craft", "Artisan", "Craft %d things", "crafts", { 10, 60, 300 }, { 8, 25, 80 }),
 	tiers("a_master", "Master Smith", "Forge %d Masterworks", "masterworks", { 1, 10, 50 }, { 15, 40, 120 }),
+	tiers("a_smith", "Hammer and Tongs", "Reach smith level %d", "smithlevel", { 5, 10, 20 }, { 15, 40, 150 }),
 	tiers("a_duel", "Duelist", "Win %d duels", "duelwins", { 3, 25, 150 }, { 10, 40, 120 }),
 	tiers("a_evo", "Shapeshifter", "Evolve %d times", "evolves", { 3, 15, 60 }, { 15, 40, 120 }),
 	tiers("a_week", "Team Player", "Hit the boss of the week %d times", "weekhits", { 3, 30, 150 }, { 10, 40, 120 }),

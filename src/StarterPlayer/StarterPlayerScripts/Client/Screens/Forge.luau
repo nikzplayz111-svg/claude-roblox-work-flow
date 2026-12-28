@@ -2,7 +2,8 @@
 --[[
 	The forge: heat the metal, hammer it, quench it. Shared.Smithing holds the rules; this
 	screen shows them, records when you pressed, and the server works out the score itself.
-	params: { id = recipe id, seed, tier } from forge.begin (see Screen.start).
+	params: { ask, seed, tier } (see Screen.start). ask is what the server was asked for: a recipe
+	{ id, kind, power, bath, sigils }, or { uid } to hammer an old piece again.
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,8 +18,10 @@ local Sprite = require(Client.Sprite)
 local Cards = require(Client.Cards)
 local Items = require(RS.ItemData.Items)
 local Recipes = require(RS.ItemData.Recipes)
+local Dungeon = require(RS.DungeonData.Dungeons)
 local Rarity = require(RS.Shared.Rarity)
 local Smithing = require(RS.Shared.Smithing)
+local Crafting = require(RS.Shared.Crafting)
 local Stats = require(RS.Shared.Stats)
 
 local Screen = { title = "FORGE", bare = true, solid = true, song = "forge" }
@@ -36,18 +39,26 @@ local function glow(t: number): Color3
 	return hex(0xFFFFFF)
 end
 
--- Pays for the recipe and opens the forge.
-function Screen.start(id: string): boolean
-	local ok, r = State.request("forge.begin", { id = id })
+-- Pays for the work and opens the forge. ask: see above.
+function Screen.start(ask: any): boolean
+	local ok, r = State.request(ask.uid and "forge.again" or "forge.begin", ask)
 	if ok then
-		App.go("Forge", { id = id, seed = r.seed, tier = r.tier })
+		App.go("Forge", { ask = ask, seed = r.seed, tier = r.tier })
 	end
 	return ok
 end
 
 function Screen.build(ctx: any, params: any)
 	local W, H = ctx.W, ctx.H
-	local recipe = Recipes.byId[params.id]
+	-- what lies on the anvil
+	local ask = params.ask
+	local recipe = ask.id and Recipes.byId[ask.id]
+	local old = ask.uid and State.p.items[ask.uid]
+	local oldDef = old and Items.get(old.id)
+	local base = ask.kind and Items.bases[ask.kind]
+	local piece = oldDef and { name = oldDef.name, icon = oldDef.icon, color = oldDef.color } or { name = base and Dungeon.get(recipe.out.dungeon).name .. " " .. base[1] or recipe.name, icon = base and base[3] or recipe.icon, color = recipe.color }
+	local bath = ask.bath and Items.bath[ask.bath] or old and old.b and Items.bath[old.b]
+	local liquid = bath and bath.name:lower() or "water"
 	local plan = Smithing.plan(params.seed, params.tier)
 	UI.frame(ctx.root, { 0, 0, 0, 0 }, Theme.night)
 	local stage = UI.new("Frame", ctx.root, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, ClipsDescendants = true })
@@ -93,9 +104,10 @@ function Screen.build(ctx: any, params: any)
 
 	local tx = math.floor(W * 0.77)
 	local trough = UI.panel(world, { tx, floorY - 14, 170, 62 }, { color = hex(0x6B4A32), notch = 3, z = 8 })
-	local water = UI.frame(trough, { 10, 8, -10, 16 }, hex(0x3E8FD8), { ZIndex = 2 })
-	UI.frame(water, { 6, 3, 40, 3 }, hex(0x9FD8FF))
-	UI.frame(water, { 82, 8, 30, 3 }, hex(0x9FD8FF))
+	local wet = hex(bath and bath.color or 0x3E8FD8)
+	local water = UI.frame(trough, { 10, 8, -10, 16 }, wet, { ZIndex = 2 })
+	UI.frame(water, { 6, 3, 40, 3 }, Theme.lighter(wet, 0.5))
+	UI.frame(water, { 82, 8, 30, 3 }, Theme.lighter(wet, 0.5))
 
 	local cx = math.floor(W * 0.46)
 	local anvilS = 156
@@ -126,7 +138,7 @@ function Screen.build(ctx: any, params: any)
 
 	local metal = UI.frame(world, { 0, 0, 10, 10 }, glow(0), { ZIndex = 7 })
 	local shine = UI.frame(metal, { 0, 0, 0, 5 }, Theme.text, { BackgroundTransparency = 0.6 })
-	local shape = UI.icon(world, recipe.icon, 0xF0702A, { cx - 48, top - 74, 96, 96 }, { ZIndex = 8, ImageTransparency = 1 })
+	local shape = UI.icon(world, piece.icon, 0xF0702A, { cx - 48, top - 74, 96, 96 }, { ZIndex = 8, ImageTransparency = 1 })
 	shape.Visible = false
 	local function layMetal(x: number, y: number, w: number, h: number)
 		metal.Position, metal.Size = UDim2.fromOffset(math.floor(x - w / 2), math.floor(y - h)), UDim2.fromOffset(math.floor(w), math.floor(h))
@@ -192,7 +204,7 @@ function Screen.build(ctx: any, params: any)
 
 	-- top strip ---------------------------------------------------------------------------
 	local hud = UI.frame(stage, { 0, 0, 0, 0 }, nil, { ZIndex = 20 })
-	UI.text(hud, recipe.name:upper(), { 14, 48, W * 0.32, 16 }, { font = "title", size = 10, color = Theme.gold, stroke = 2 })
+	UI.text(hud, piece.name:upper(), { 14, 48, W * 0.32, 16 }, { font = "title", size = 10, color = Theme.gold, stroke = 2 })
 	local steps = {}
 	for i, name in { "HEAT", "HAMMER", "QUENCH" } do
 		local box, paint = UI.panel(hud, { W / 2 - 180 + (i - 1) * 122, 8, 116, 30 }, { color = Theme.panel, notch = 2, flat = true })
@@ -253,7 +265,7 @@ function Screen.build(ctx: any, params: any)
 			App.back()
 			return
 		end
-		if UI.confirm({ title = "WALK AWAY?", text = "The item is finished for you at plain quality. Nothing is lost.", yes = "WALK AWAY", no = "KEEP FORGING" }) and ctx.alive() and not finished then
+		if UI.confirm({ title = "WALK AWAY?", text = old and "The work is finished for you at quality " .. Crafting.quick((Crafting.level(State.p.smith))) .. ". If the old work was better, it stays." or "The item is finished for you at plain quality. Nothing is lost.", yes = "WALK AWAY", no = "KEEP FORGING" }) and ctx.alive() and not finished then
 			leaving = true
 			local ok, r = State.request("forge.finish", {}, true)
 			App.back({ got = ok and r.item or nil })
@@ -456,7 +468,7 @@ function Screen.build(ctx: any, params: any)
 
 	-- stage 3 ---------------------------------------------------------------------------------
 	local function quench(): (number?, number)
-		if not explain(3, "flask", 0x4FA4F7, "QUENCH IT", "The metal is cooling. Tap to plunge it into the water when the marker reaches the bright line.") then
+		if not explain(3, "flask", 0x4FA4F7, "QUENCH IT", "The metal is cooling. Tap to plunge it into the " .. liquid .. " when the marker reaches the bright line.") then
 			return nil, 0
 		end
 		clearMeter()
@@ -487,7 +499,7 @@ function Screen.build(ctx: any, params: any)
 			local tint = math.floor(now / q.time * 7)
 			if tint ~= shown then
 				shown = tint
-				Sprite.icon(shape, recipe.icon, glow(0.9 - tint * 0.1))
+				Sprite.icon(shape, piece.icon, glow(0.9 - tint * 0.1))
 			end
 			if pressed then
 				t = now
@@ -509,7 +521,7 @@ function Screen.build(ctx: any, params: any)
 		end
 		shout(score >= 0.99 and "PERFECT TEMPER!" or score > 0.6 and "GOOD TEMPER" or t >= q.time and "TOO COLD" or "UNEVEN", score >= 0.99 and Theme.gold or score > 0.6 and Theme.good or Theme.info, 1.2)
 		mark(3, score)
-		Sprite.icon(shape, recipe.icon, recipe.color)
+		Sprite.icon(shape, piece.icon, piece.color)
 		UI.tween(shape, 0.4, { Position = UDim2.fromOffset(math.floor(W / 2 - 48), math.floor(H * 0.3)) }, Enum.EasingStyle.Back)
 		task.wait(0.5)
 		return t, score
@@ -527,7 +539,9 @@ function Screen.build(ctx: any, params: any)
 		shape.Visible = false
 		local r = Rarity.get(item.r)
 		local def = Items.get(item.id)
-		local grade, gradeColor = Items.grade(item.q)
+		-- what the hammer earned this time; an old piece keeps its better work
+		local score = got.q
+		local grade, gradeColor = Items.grade(score)
 		local shade = UI.frame(stage, { 0, 0, 0, 0 }, Theme.ink, { ZIndex = 45, BackgroundTransparency = 1 })
 		UI.tween(shade, 0.25, { BackgroundTransparency = 0.35 })
 		local w, h = math.min(W - 30, 640), math.min(H - 60, 380)
@@ -536,7 +550,7 @@ function Screen.build(ctx: any, params: any)
 		UI.at(cell.gui, { 18, 18, 104, 104 })
 		cell.set({ uid = got.uid })
 		UI.text(box, def.name, { 136, 16, w - 290, 42 }, { size = 20, font = "bold", wrap = true, valign = "t", color = r.color })
-		UI.text(box, item.r .. " " .. def.slot, { 136, 60, 220, 18 }, { size = 16, color = Theme.muted })
+		UI.text(box, item.r .. " " .. def.slot .. (item.b and ", " .. Items.bath[item.b].name:lower() .. " bath" or ""), { 136, 60, 260, 18 }, { size = 16, color = Theme.muted, trunc = true })
 		local quality = UI.bar(box, { 136, 84, w - 290, 26 }, hex(gradeColor), 0, { text = "0", size = 17 })
 		-- the three stages
 		local names = { { "Heat", parts.heat }, { "Hammer", parts.hammer }, { "Quench", parts.quench } }
@@ -544,6 +558,17 @@ function Screen.build(ctx: any, params: any)
 			local y = 140 + (i - 1) * 25
 			UI.text(box, n[1], { 18, y, 66, 18 }, { size = 15, color = Theme.muted })
 			UI.bar(box, { 80, y, 130, 18 }, n[2] >= 0.9 and Theme.gold or Theme.info, n[2], { text = tostring(math.floor(n[2] * 100 + 0.5)), size = 13 })
+		end
+		-- what the smith learned
+		local level, into, need = Crafting.level(State.p.smith)
+		UI.text(box, "Smith level " .. level, { 18, 212, 110, 18 }, { size = 14, color = Theme.muted })
+		UI.text(box, "+" .. got.smith.gain .. " XP", { 120, 212, 90, 18 }, { size = 15, font = "bold", align = "r", color = Theme.good })
+		UI.bar(box, { 18, 230, 192, 9 }, Theme.gold, level >= Crafting.MAX_LEVEL and 1 or into / need)
+		if got.lifted and not got.again then
+			UI.text(box, "You hammered " .. got.lifted .. ". Your smith's skill lifts it to " .. got.q .. ".", { 18, h - 116, w - 36, 18 }, { size = 15, font = "bold", color = Theme.info })
+		elseif got.again then
+			local better = got.q > got.was
+			UI.text(box, better and "Before: " .. got.was .. ". The new work is better." or "The old work (" .. got.was .. ") was better, so it stays.", { 18, h - 116, w - 36, 18 }, { size = 15, font = "bold", color = better and Theme.good or Theme.info })
 		end
 		-- every stat between the worst and the best this item could have been
 		local lo, hi, mine = table.clone(item), table.clone(item), Items.stats(item)
@@ -571,8 +596,8 @@ function Screen.build(ctx: any, params: any)
 		-- count everything up, then stamp the grade
 		local t, lastStep = 0, 0
 		while t < 1 and ctx.alive() do
-			t = math.min(t + RunService.RenderStepped:Wait() / (0.5 + item.q / 100), 1)
-			local n = math.floor(item.q * t + 0.5)
+			t = math.min(t + RunService.RenderStepped:Wait() / (0.5 + score / 100), 1)
+			local n = math.floor(score * t + 0.5)
 			quality(n / 100, "Quality " .. n .. " / 100")
 			for _, row in rows do
 				local v = row.from + (row.to - row.from) * t
@@ -595,17 +620,17 @@ function Screen.build(ctx: any, params: any)
 		task.wait(0.16)
 		Sfx.play("land", 0.8, 1.5)
 		shake = 6
-		Sfx.fanfare(item.q >= 90 and 8 or item.q >= 50 and 4 or 2)
-		UI.burst(box, w - 80, 42, hex(gradeColor), item.q >= 90 and 40 or 14, 300)
-		local cost = table.clone(recipe.mats)
-		cost.coins, cost.essence = recipe.coins, recipe.essence
+		Sfx.fanfare(score >= 90 and 8 or score >= 50 and 4 or 2)
+		UI.burst(box, w - 80, 42, hex(gradeColor), score >= 90 and 40 or 14, 300)
+		App.screen("Craft").learned(got.smith)
+		local cost = got.again and Crafting.benchCost("reforge", item, level) or Crafting.cost(recipe, ask, level)
 		local bw = (w - 48) / 3
 		local shown = os.clock()
-		UI.button(box, { 16, h - 54, bw, 40 }, { text = "FORGE ANOTHER", size = 9, kind = "plain", disabled = not State.canPay(cost), why = "Not enough materials for another.", onClick = function()
+		UI.button(box, { 16, h - 54, bw, 40 }, { text = got.again and "TRY AGAIN" or "FORGE ANOTHER", name = "ForgeMore", size = 9, kind = "plain", disabled = not State.canPay(cost), why = "Not enough materials for another.", onClick = function()
 			if os.clock() - shown < 1.2 then
 				return -- a leftover tap from the quench must not spend materials
 			end
-			Screen.start(params.id)
+			Screen.start(ask)
 		end })
 		UI.button(box, { 24 + bw, h - 54, bw, 40 }, { text = "VIEW IN BAG", size = 9, kind = "quiet", onClick = function()
 			App.go("Bag", { uid = got.uid })

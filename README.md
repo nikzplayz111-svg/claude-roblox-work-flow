@@ -10,7 +10,8 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 - Automatic battles, dungeons, raids for up to four players, and an endless Infinity dungeon
 - A choice after every room: one of three blessings, and whether the next fight is a harder one for double loot
 - Three stars to earn on every difficulty of every dungeon
-- Loot, four item slots per hero, and a forge where your timing decides how good the item is
+- Loot, four item slots per hero, and a forge where your timing decides how good the item is. A smith with 20 levels learns to choose
+  the kind, effect and bath of a piece, and a workbench improves the gear you already have
 - Duels, trading from player level 10, and leaderboards
 - Hero pairs with team-up attacks, prestige for maxed heroes, and set bonuses from the collection book
 - A boss of the week that all players fight together, guilds with raids and weekly chests, and a base to decorate
@@ -64,6 +65,7 @@ print(require(game.ServerScriptService.Tools.Tests).run())
 print(require(game.ServerScriptService.Tools.Tests).more())
 print(require(game.ServerScriptService.Tools.Tests).guildRaid())
 print(require(game.ServerScriptService.Tools.Tests).profiles())
+print(require(game.ServerScriptService.Tools.Tests).crafting())
 print(require(game.ServerScriptService.Tools.Validate).report())
 ```
 

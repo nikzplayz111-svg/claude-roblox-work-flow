@@ -53,7 +53,7 @@ local function showing(side: any): any
 	for _, uid in side.items do
 		local item = p.items[uid]
 		if item then
-			table.insert(out.items, { uid = uid, id = item.id, r = item.r, lv = item.lv, q = item.q })
+			table.insert(out.items, { uid = uid, id = item.id, r = item.r, lv = item.lv, q = item.q, b = item.b })
 		end
 	end
 	return out

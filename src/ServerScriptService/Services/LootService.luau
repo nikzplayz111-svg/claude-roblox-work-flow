@@ -11,22 +11,15 @@ local Rng = require(RS.Shared.Rng)
 local Loot = { XP_SHARE = 0.1 }
 local rng = Random.new()
 
-local GEAR_WEIGHTS = { 50, 28, 14, 5.5, 1.8, 0.5, 0.15, 0.05, 0.012, 0.003 }
-
 -- shift tilts the table towards rarer results; floor removes tiers below it.
 function Loot.rarity(shift: number, floor: string?): string
-	local list, low = {}, floor and Rarity.index(floor) or 1
-	for i, name in Rarity.order do
-		if i >= low then
-			table.insert(list, { name, GEAR_WEIGHTS[i] * 1.5 ^ (shift * (i - 1)) })
-		end
-	end
-	return Rng.weighted(rng, list)
+	return Rng.weighted(rng, Rarity.gearWeights(shift, floor))
 end
 
-function Loot.gear(dungeonId: string, shift: number, slot: string?, floor: string?): any
+-- wish: { kind, power } a smith asked for; what is left open is drawn, all equally likely.
+function Loot.gear(dungeonId: string, shift: number, slot: string?, floor: string?, wish: any?): any
 	local s = slot or Rng.pick(rng, Items.slots)
-	local id = Rng.pick(rng, Items.basesBySlot[s]) .. "." .. Rng.pick(rng, Items.originsByDungeon[dungeonId]) .. "." .. Rng.pick(rng, Items.powersBySlot[s])
+	local id = (wish and wish.kind or Rng.pick(rng, Items.basesBySlot[s])) .. "." .. Rng.pick(rng, Items.originsByDungeon[dungeonId]) .. "." .. (wish and wish.power or Rng.pick(rng, Items.powersBySlot[s]))
 	return { id = id, r = Loot.rarity(shift, floor) }
 end
 

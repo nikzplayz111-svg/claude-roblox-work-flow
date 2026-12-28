@@ -231,8 +231,10 @@ function Screen.build(ctx: any, params: any)
 				end
 			end)
 		end })
-		local third = (dw - 8) / 3
-		UI.button(detail, { 0, -0.01, third, 36 }, { text = item.lk and "UNLOCK" or "LOCK", size = 9, kind = "quiet", onClick = function()
+		-- four buttons in a row; an ironman has no workbench
+		local slots = State.p.iron and 3 or 4
+		local third = (dw - 4 * (slots - 1)) / slots
+		UI.button(detail, { 0, -0.01, third, 36 }, { text = item.lk and "UNLOCK" or "LOCK", size = 8, kind = "quiet", onClick = function()
 			State.request("item.lock", { uid = uid })
 		end })
 		local value = Items.sellValue(item)
@@ -245,7 +247,12 @@ function Screen.build(ctx: any, params: any)
 				end
 			end
 		end })
-		UI.button(detail, { 2 * (third + 4), -0.01, third, 36 }, { text = "SEVERAL", size = 9, kind = "quiet", tip = "Sell several at once.", onClick = function()
+		if slots == 4 then
+			UI.button(detail, { 3 * (third + 4), -0.01, third, 36 }, { text = "IMPROVE", name = "Improve", size = 8, kind = "good", tip = "Reforge it, quench it, change its effect or merge it.", onClick = function()
+				App.go("Craft", { uid = uid })
+			end })
+		end
+		UI.button(detail, { 2 * (third + 4), -0.01, third, 36 }, { text = "SEVERAL", size = 8, kind = "quiet", tip = "Sell several at once.", onClick = function()
 			selling = true
 			draw()
 		end })

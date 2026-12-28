@@ -49,7 +49,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 
 - `Shared.Config`: every tunable number that is not content. Start here for balance.
 - `Shared.Stats`: the one formula for a hero's final numbers, used for fighting and for display.
-- `Shared.*`: rules that server and client both need (`Bulk`, `Duos`, `Collection`, `Guilds`, `Base`, `Arena`, `Smithing`,
+- `Shared.*`: rules that server and client both need (`Bulk`, `Duos`, `Collection`, `Guilds`, `Base`, `Arena`, `Smithing`, `Crafting`,
   `PlayerLevel`, `Progress`, `Synergy`, `Rarity`, `Variation`, `Rarest`, `SaveCodec`, `Rng`).
 - `CharacterData`: `Roster` (180 hand-written heroes), `Professions` + `Jobs` (real jobs), `People` (names), `Forge` (builds
   heroes from jobs, always the same for the same input), `Factory` (compiles a row), `Characters` (the database).
@@ -109,7 +109,17 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Prestige**: a hero at the last cap goes back to level 1 with a star, a new colour and +25% main stats, and keeps gear, skill
   levels and awakening.
 - **Base** (`Shared.Base`): 8 rooms, 9 pieces of furniture, 7 heroes, 8 shelf places, 34 trophies that must be won.
-- **Forge** (`Shared.Smithing`): heat, hammer, quench. The server works the score out again from the raw taps.
+- **Forge** (`Shared.Smithing`): heat, hammer, quench. The server works the score out again from the raw taps. Bad work is never worse than
+  quick craft.
+- **Crafting** (`Shared.Crafting`, both sides use it): smith levels 1 to 20 (`profile.smith` is the XP). Levels open, in this order: kind,
+  bath, reforge, effect, Boss Sigils (1, 2, 3), new effect on old gear, merging (to Legendary, later Mythic), better quick craft (40, 55,
+  70), and Epic as the lowest rarity at level 20. Each level takes 2% off the coins. Wishes cost extra materials. The screen shows the real
+  odds, the range of every number, and where each material is found.
+- **Baths** (`Items.baths`, field `b` on an item): oil attack, herbs skill power, brine defense and resistance, honey health, quicksilver
+  speed. They grow with the item.
+- **Workbench**: reforge (the better quality stays), quench, change the effect, merge (three spares of the same type and rarity go into a
+  fourth piece). Worn, locked, upgraded, relic and masterwork pieces are never used up.
+- Nothing can be crafted and sold for more than it cost. Keep it so when prices change: `Tests.crafting()` checks the materials.
 
 - **Profiles** (`Services.ProfileService`): three per account, six with the pass. `User_<id>` is the first, `User_<id>_2` the second and so
   on; `Slots_<id>` remembers which is open and which purchases were paid out. One is loaded at a time, four seconds between changes.

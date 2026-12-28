@@ -97,10 +97,10 @@ function Economy.reward(player: Player, reward: { [string]: number }): { [string
 	return reward
 end
 
-function Economy.addItem(player: Player, item: { id: string, r: string, q: number? }): string
+function Economy.addItem(player: Player, item: { id: string, r: string, q: number?, b: string? }): string
 	local p = Data.get(player)
 	local uid = Data.newUid(player, "i")
-	p.items[uid] = { id = item.id, r = item.r, lv = 0, q = item.q }
+	p.items[uid] = { id = item.id, r = item.r, lv = 0, q = item.q, b = item.b }
 	Data.mark(player, "items", uid)
 	return uid
 end

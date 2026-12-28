@@ -354,6 +354,12 @@ function Cards.itemText(parent: Instance, x: number, y: number, w: number, item:
 		local bar = UI.bar(parent, { x, cy, math.min(w, 200), 17 }, Theme.hex(color), item.q / 100, { text = grade .. " craft " .. item.q .. "/100", size = 13 })
 		cy += 24
 	end
+	local bath = item.b and Items.bath[item.b]
+	if bath then
+		UI.icon(parent, bath.icon, bath.color, { x, cy - 1, 18, 18 })
+		UI.text(parent, "Quenched in " .. bath.name:lower(), { x + 24, cy, w - 24, 16 }, { size = 14, color = Theme.muted })
+		cy += 20
+	end
 	local stats = Items.stats(item)
 	local before = against and Items.stats(against) or nil
 	for _, stat in Stats.order do
