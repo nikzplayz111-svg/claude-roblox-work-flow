@@ -45,7 +45,7 @@ end
 
 function Screen.build(ctx: any, params: any)
 	local root, W = ctx.root, ctx.W
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local tabs = { "TODAY", "TOKENS", "GEMS", "COINS" }
 	for _, list in { Config.PASSES, Config.PRODUCTS } do
 		for _, one in list do

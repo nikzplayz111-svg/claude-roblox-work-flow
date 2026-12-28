@@ -58,7 +58,7 @@ function Screen.build(ctx: any, params: any)
 	local bath = old and old.b and Items.bath[old.b]
 	local liquid = bath and bath.name:lower() or "water"
 	local plan = Smithing.plan(params.seed, params.tier)
-	UI.frame(ctx.root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(ctx.root)
 	local stage = UI.new("Frame", ctx.root, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, ClipsDescendants = true })
 	local stageScale = UI.new("UIScale", stage)
 	local function refit()

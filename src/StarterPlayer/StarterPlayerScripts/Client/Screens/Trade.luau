@@ -304,7 +304,7 @@ function Screen.build(ctx: any)
 		shown += 1
 		UI.clear(root)
 		UI.hideTip()
-		UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+		UI.wall(root)
 		if Social.trade then
 			drawTable(Social.trade)
 		elseif Social.result then

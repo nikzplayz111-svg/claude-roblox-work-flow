@@ -31,6 +31,8 @@ local GEAR_CHANCE = { battle = 0.22, elite = 0.55, treasure = 0.75, boss = 1 }
 function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 	local luck = 1 + math.clamp(mods.loot, 0, 150) / 100 + (difficulty.bonus or 0)
 	local out = { coins = 0, xp = 0, tokens = 0, essence = 0, mats = {}, items = {} }
+	-- hidden dungeons drop what their land drops, and more of one thing
+	local land, pay = dungeon.land or dungeon.id, dungeon.pay or {}
 	local function mat(id: string, n: number)
 		out.mats[id] = (out.mats[id] or 0) + n
 	end
@@ -38,26 +40,26 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 		return rng:NextNumber() < p * luck
 	end
 	local share = SHARE[kind]
-	out.coins = math.floor(dungeon.coins * difficulty.reward * share * (1 + mods.coins / 100) * (mods.coinsX or 1) * rng:NextNumber(0.9, 1.1))
+	out.coins = math.floor(dungeon.coins * difficulty.reward * share * (pay.coins or 1) * (1 + mods.coins / 100) * (mods.coinsX or 1) * rng:NextNumber(0.9, 1.1))
 	local level = dungeon.level + difficulty.levels
-	out.xp = kind ~= "treasure" and math.floor((14 + Config.xpForLevel(level) * Loot.XP_SHARE) * share * (1 + mods.xp / 100) * (mods.xpX or 1)) or 0
+	out.xp = kind ~= "treasure" and math.floor((14 + Config.xpBase(level) * Loot.XP_SHARE) * share * (pay.xp or 1) * (1 + mods.xp / 100) * (mods.xpX or 1)) or 0
 
-	mat(dungeon.mats[1], rng:NextInteger(1, 2) + (kind == "boss" and 2 or 0) + difficulty.i - 1)
+	mat(dungeon.mats[1], math.floor((rng:NextInteger(1, 2) + (kind == "boss" and 2 or 0) + difficulty.i - 1) * (pay.mats or 1)))
 	if chance(kind == "battle" and 0.2 or 0.55) then
-		mat(dungeon.mats[2], 1 + (kind == "boss" and 1 or 0))
+		mat(dungeon.mats[2], (1 + (kind == "boss" and 1 or 0)) * (pay.mats or 1))
 	end
 	if kind == "boss" or (kind == "elite" and chance(0.35)) then
 		mat(Rng.pick(rng, dungeon.evo), kind == "boss" and rng:NextInteger(1, 2) + math.floor(difficulty.i / 2) or 1)
 	end
 	-- exact copies of a hero are rare with this many people, so Essence has to come from play
 	if kind == "boss" or kind == "elite" then
-		out.essence = math.floor((kind == "boss" and 4 + dungeon.i * 1.5 or 1 + dungeon.i * 0.5) * (1 + 0.5 * (difficulty.i - 1)))
+		out.essence = math.floor((kind == "boss" and 4 + dungeon.i * 1.5 or 1 + dungeon.i * 0.5) * (1 + 0.5 * (difficulty.i - 1)) * (pay.essence or 1))
 	end
 	-- deep in the infinity dungeon the chance passes 100%, which means more than one drop
 	local drops = difficulty.bonus and GEAR_CHANCE[kind] * luck or chance(GEAR_CHANCE[kind]) and 1 or 0
 	while rng:NextNumber() < drops do
 		drops -= 1
-		local item = Loot.gear(dungeon.id, difficulty.rarityShift + (kind == "boss" and 0.9 or kind == "elite" and 0.4 or 0))
+		local item = Loot.gear(land, difficulty.rarityShift + (pay.shift or 0) + (kind == "boss" and 0.9 or kind == "elite" and 0.4 or 0), pay.slot)
 		-- lifted to the minimum afterwards, so a promise does not raise the odds of the very top
 		if kind == "boss" and difficulty.bossGear and Rarity.index(item.r) < Rarity.index(difficulty.bossGear) then
 			item.r = difficulty.bossGear
@@ -68,26 +70,32 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 		out.tokens = math.max(math.floor((1 + difficulty.i + math.floor(difficulty.bonus or 0)) * (mods.tokensX or 1)), 1)
 		mat("boss_sigil", difficulty.i >= 3 and 2 or 1)
 		-- what the best recipes ask for
-		if chance(0.1 * difficulty.i) then
-			mat("mark_" .. dungeon.id, 1)
+		if chance(0.1 * difficulty.i * (pay.marks or 1)) then
+			mat("mark_" .. land, 1)
 		end
 		if difficulty.i >= 4 then
 			mat("nightmare_shard", 1)
 		end
 		if chance(0.025 * difficulty.i) then
-			table.insert(out.items, { id = Items.relicByDungeon[dungeon.id], r = Loot.rarity(1 + difficulty.i, "Epic") })
+			table.insert(out.items, { id = Items.relicByDungeon[land], r = Loot.rarity(1 + difficulty.i, "Epic") })
 		end
 		if difficulty.i == 3 and chance(0.4) then
 			mat("rift_key", 1)
 		end
 	end
 	if kind == "treasure" or kind == "boss" then
-		if chance(0.35) then
-			local roll = rng:NextInteger(1, 4)
+		for _ = 1, pay.books or 0 do
+			mat(rng:NextNumber() < 0.12 * difficulty.i and "tome_large" or "tome_small", 1)
+		end
+		for i = 1, 1 + (pay.brews or 0) do
+			if i == 1 and not chance(0.35) then
+				continue
+			end
+			local roll = rng:NextInteger(i == 1 and 1 or 2, 4)
 			if roll == 1 then
 				mat("tome_small", 1)
 			elseif roll == 2 then
-				mat("meal_" .. dungeon.id .. "_" .. Rng.pick(rng, Brews.dishes).key, 1)
+				mat("meal_" .. land .. "_" .. Rng.pick(rng, Brews.dishes).key, 1)
 			else
 				-- a plain potion from this place or an earlier one
 				local kinds = {}

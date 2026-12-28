@@ -28,7 +28,7 @@ local GUIDE = {
 
 function Screen.build(ctx: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local half = (W - 28) / 2
 	local left = UI.panel(root, { 10, 10, half, -10 }, { soft = true })
 	local right = UI.panel(root, { half + 18, 10, half, -10 }, { soft = true })

@@ -1,5 +1,9 @@
 --!strict
--- Dungeons, difficulties and blessings. Each dungeon needs the previous one cleared.
+-- Dungeons, difficulties and blessings. Each land needs the previous one cleared. Behind every
+-- land are four hidden dungeons (see Hidden).
+local Ability = require(game:GetService("ReplicatedStorage").AbilityData.Ability)
+local Hidden = require(script.Parent.Hidden)
+
 local Dungeons = {}
 
 Dungeons.difficulties = {
@@ -39,10 +43,82 @@ for i, d in Dungeons.list do
 	d.i = i
 	Dungeons.byId[d.id] = d
 end
+-- hidden dungeons: d.land is the land they belong to, d.nr is 1 to 4, d.needs what opens them
+Dungeons.hidden = {} :: { any }
+for i, land in Dungeons.list do
+	land.hidden = Hidden.list[land.id]
+	for nr, d in land.hidden do
+		d.land, d.nr, d.i, d.level = land.id, nr, i, land.level + d.up
+		d.needs = nr == 1 and land.id or land.hidden[nr - 1].id
+		d.mats, d.evo, d.coins = land.mats, land.evo, math.floor(land.coins * (1 + 0.05 * nr))
+		d.seed = i * 10 + nr
+		Dungeons.byId[d.id] = d
+		table.insert(Dungeons.hidden, d)
+	end
+end
+
+-- The rooms of a run.
+function Dungeons.rooms(d: any, difficulty: any): { string }
+	return d.rooms or difficulty.rooms
+end
+
+-- What a hidden dungeon is best for, in words.
+function Dungeons.bestFor(d: any): string?
+	local pay, out = d.pay, {}
+	if not pay then
+		return nil
+	end
+	for _, w in { { "coins", "coins" }, { "xp", "XP" }, { "mats", "materials" }, { "essence", "essence" }, { "marks", "boss marks" } } do
+		if (pay[w[1]] or 1) > 1 then
+			table.insert(out, w[2] .. " x" .. pay[w[1]])
+		end
+	end
+	if pay.brews then
+		table.insert(out, "potions and food")
+	end
+	if pay.books then
+		table.insert(out, "XP books")
+	end
+	if pay.slot then
+		table.insert(out, "rarer " .. ({ Weapon = "weapons", Helmet = "helmets", Armor = "armor", Boots = "boots", Charm = "charms" })[pay.slot])
+	elseif pay.shift then
+		table.insert(out, "rarer gear")
+	end
+	return table.concat(out, ", ")
+end
+
+-- The rule in words, one line for each side it touches.
+function Dungeons.ruleText(d: any, describe: (any) -> string): { string }
+	local out = {}
+	for _, who in { { "all", "Everyone" }, { "team", "Your heroes" }, { "foes", "Enemies" } } do
+		if d.rule and d.rule[who[1]] then
+			table.insert(out, who[2] .. ": " .. describe(Ability.parseHooks(d.rule[who[1]])))
+		end
+	end
+	return out
+end
+
+-- Hooks a rule puts on a side: "team" or "foes". "" when there is none.
+function Dungeons.rule(d: any, side: string): string
+	local rule = d.rule
+	if not rule then
+		return ""
+	elseif rule.all and rule[side] then
+		return rule.all .. " & " .. rule[side]
+	end
+	return rule.all or rule[side] or ""
+end
+function Dungeons.ruleHooks(d: any, side: string): { any }
+	local text = Dungeons.rule(d, side)
+	return text ~= "" and Ability.parseHooks(text) or {}
+end
 
 -- Stars: three things to do on every difficulty of every dungeon. Saved as bits (1, 2, 4).
 Dungeons.STAR_SECONDS = 40
 Dungeons.STAR_GEMS = 3
+function Dungeons.starGems(d: any): number
+	return d.land and 1 or Dungeons.STAR_GEMS
+end
 Dungeons.stars = {
 	{ bit = 1, name = "Clear it", text = "Beat the boss." },
 	{ bit = 2, name = "No hero down", text = "Everyone still stands at the end of every fight." },
@@ -144,7 +220,11 @@ function Dungeons.isUnlocked(cleared: { [string]: number }, id: string, difficul
 	if not d or not diff then
 		return false
 	end
-	if d.i > 1 and (cleared[Dungeons.list[d.i - 1].id] or 0) < 1 then
+	if d.land then
+		if (cleared[d.needs] or 0) < 1 then
+			return false
+		end
+	elseif d.i > 1 and (cleared[Dungeons.list[d.i - 1].id] or 0) < 1 then
 		return false
 	end
 	return (cleared[id] or 0) >= diff.i - 1

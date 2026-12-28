@@ -25,6 +25,7 @@ local Cases = require(RS.CaseData.Cases)
 local Quests = require(RS.QuestData.Quests)
 local LookSpec = require(RS.UIAssets.LookSpec)
 local SpriteArt = require(RS.UIAssets.SpriteArt)
+local SceneArt = require(RS.UIAssets.SceneArt) :: any
 local Rarity = require(RS.Shared.Rarity)
 local Stats = require(RS.Shared.Stats)
 local Duos = require(RS.Shared.Duos)
@@ -340,7 +341,36 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 		end
 	end
 	info.enemies = enemies
-	for _, d in Dungeons.list do
+	local places = table.clone(Dungeons.list)
+	table.move(Dungeons.hidden, 1, #Dungeons.hidden, #places + 1, places)
+	info.dungeons = #places
+	local bossOf = {}
+	for _, d in places do
+		if bossOf[d.boss] then
+			bad("dungeon " .. d.id, "shares its boss with " .. bossOf[d.boss])
+		end
+		bossOf[d.boss] = d.id
+		if not SceneArt[d.scenery] or #d.palette ~= 5 then
+			bad("dungeon " .. d.id, "bad scenery or palette")
+		end
+		if d.land then
+			if not d.rule or Dungeons.bestFor(d) == "" then
+				bad("dungeon " .. d.id, "has no rule or no prize")
+			end
+			for _, side in { "team", "foes" } do
+				local text = Dungeons.rule(d, side)
+				local ok, hooks = pcall(Ability.parseHooks, text)
+				if text ~= "" and not ok then
+					bad("dungeon " .. d.id, "bad rule: " .. tostring(hooks))
+				elseif text ~= "" then
+					checkHooks("dungeon " .. d.id, hooks)
+				end
+			end
+			local rooms = d.rooms
+			if rooms and rooms[#rooms] ~= "boss" then
+				bad("dungeon " .. d.id, "does not end with a boss")
+			end
+		end
 		for _, id in d.foes do
 			if not Enemies.get(id) then
 				bad("dungeon " .. d.id, "unknown enemy " .. id)
@@ -357,7 +387,7 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 				end
 			end
 		end
-		if not Items.relicByDungeon[d.id] or #(Items.originsByDungeon[d.id] or {}) == 0 then
+		if not d.land and not Items.relicByDungeon[d.id] or not d.land and #(Items.originsByDungeon[d.id] or {}) == 0 then
 			bad("dungeon " .. d.id, "has no relic or gear origins")
 		end
 	end
@@ -453,7 +483,7 @@ end
 
 function Validate.report(echoes: number?): string
 	local problems, info = Validate.run(echoes)
-	local head = `{info.characters} characters ({info.sources.authored} authored, {info.sources.job} working people, {info.sources.echo} Echoes), {info.items} items, {info.enemies} enemies, {info.recipes} recipes`
+	local head = `{info.characters} characters ({info.sources.authored} authored, {info.sources.job} working people, {info.sources.echo} Echoes), {info.items} items, {info.enemies} enemies, {info.dungeons} dungeons, {info.recipes} recipes`
 	if info.echoStress then
 		head ..= `, {info.echoStress} generated in the stress test`
 	end

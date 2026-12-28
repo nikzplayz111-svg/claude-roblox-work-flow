@@ -74,7 +74,7 @@ end
 
 function Screen.build(ctx: any, params: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local r = params.results
 	local dungeon = Dungeons.get(r.dungeon)
 	local won = r.outcome == "won"
@@ -191,7 +191,7 @@ function Screen.build(ctx: any, params: any)
 	-- what next
 	local canGoOn = nil
 	if won and not r.mode then
-		canGoOn = Dungeons.list[dungeon.i + 1]
+		canGoOn = dungeon.land and Dungeons.byId[dungeon.land].hidden[dungeon.nr + 1] or not dungeon.land and Dungeons.list[dungeon.i + 1] or nil
 	end
 	local bw = math.min((W - 40) / 3, 230)
 	local x0 = W / 2 - (bw * 3 + 16) / 2
@@ -234,12 +234,17 @@ function Screen.build(ctx: any, params: any)
 				local pop = UI.new("UIScale", f.art, { Scale = 2 })
 				UI.tween(pop, 0.35, { Scale = 1 }, Enum.EasingStyle.Bounce)
 				Sfx.play("claim", 1.1)
-				UI.toast("New star: " .. f.star.name .. ". +" .. Dungeons.STAR_GEMS .. " gems", "gold", "star", 0xF2BE2E)
+				UI.toast("New star: " .. f.star.name .. ". +" .. Dungeons.starGems(dungeon) .. " gems", "gold", "star", 0xF2BE2E)
 				task.wait(0.3)
 			end
 			if not r.mode and r.firstClear and r.difficulty == "Normal" then
 				if canGoOn then
-					UI.toast("New dungeon: " .. canGoOn.name, "gold", "door", 0x8E99B0)
+					UI.toast((dungeon.land and "The way goes deeper: " or "New dungeon: ") .. canGoOn.name, "gold", "door", 0x8E99B0)
+				end
+				if dungeon.hidden then
+					UI.toast("You found a hidden dungeon: " .. dungeon.hidden[1].name, "gold", "map", 0xC9A66B)
+				elseif dungeon.deep then
+					UI.toast("You found everything behind the " .. Dungeons.byId[dungeon.land].name .. ".", "gold", "map", 0xC9A66B)
 				end
 				for _, case in CasesData.list do
 					if case.unlock == r.dungeon then

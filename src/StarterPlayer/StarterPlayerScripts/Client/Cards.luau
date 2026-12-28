@@ -185,7 +185,7 @@ function Cards.item(parent: Instance, onClick: ((data: any) -> ())?): any
 		else
 			base, edge = Theme.slot, Theme.ink
 			art.ImageTransparency = 0.45
-			Sprite.icon(art, Cards.slotIcon[data.slot] or "question", 0x55478A)
+			Sprite.icon(art, Cards.slotIcon[data.slot] or "question", 0x6A6472)
 		end
 		paint(base, edge)
 	end

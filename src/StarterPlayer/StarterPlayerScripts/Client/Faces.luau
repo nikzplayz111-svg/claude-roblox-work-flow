@@ -26,6 +26,13 @@ local RIGS: { [string]: any } = {
 	eye = { eyes = { { 12, 10, 2, 2 } }, skin = { 5, 10 }, iris = true },
 	snake = { eyes = { { 15, 6, 1, 2 } }, mouth = { 16, 9, 3, 1 }, skin = { 14, 6 }, profile = true },
 	spider = { eyes = { { 14, 16, 2, 2 }, { 17, 16, 2, 2 } }, mouth = { 15, 19, 3, 1 }, skin = { 13, 14 } },
+	shroom = { eyes = { { 9, 14, 2, 2 }, { 13, 14, 2, 2 } }, mouth = { 10, 17, 4, 1 }, skin = { 12, 15 } },
+	octopus = { eyes = { { 8, 9, 3, 2 }, { 13, 9, 3, 2 } }, mouth = { 10, 12, 4, 1 }, skin = { 11, 8 } },
+	owl = { eyes = { { 7, 9, 2, 2 }, { 14, 9, 2, 2 } }, skin = { 6, 8 } },
+	bell = { eyes = { { 9, 12, 2, 2 }, { 13, 12, 2, 2 } }, mouth = { 9, 15, 6, 1 }, skin = { 11, 13 } },
+	vault = { eyes = { { 8, 8, 2, 2 }, { 14, 8, 2, 2 } }, mouth = { 8, 14, 8, 1 }, skin = { 10, 8 } },
+	clock = { eyes = { { 8, 8, 2, 2 }, { 13, 8, 2, 2 } }, mouth = { 10, 12, 4, 1 }, skin = { 7, 8 } },
+	penguin = { eyes = { { 13, 6, 1, 1 } }, skin = { 12, 6 }, profile = true },
 	mimic = { eyes = { { 5, 13, 2, 2 }, { 14, 13, 2, 2 } }, skin = { 9, 13 }, ink = 0xFFE27A }, -- its whole front is the mouth
 }
 

@@ -1060,6 +1060,88 @@ function Tests.extras()
 	ok, r = call(pl, "run.leave", {})
 	check("leaving during the boss is no clear", r.results.outcome == "left" and p.stats["clear:forest"] == 2)
 
+	-- hidden dungeons
+	do
+		local Loot = require(Services.LootService)
+		local PlayerLevel = require(RS.Shared.PlayerLevel)
+		local normal = Dungeons.difficulties.Normal
+		local none = { loot = 0, coins = 0, xp = 0 }
+		check("four hidden dungeons behind every land", #Dungeons.hidden == 4 * #Dungeons.list and Dungeons.get("mushroom_cellar").land == "forest")
+		local open = Dungeons.isUnlocked
+		check("a hidden dungeon opens with its land", not open({}, "mushroom_cellar", "Normal") and open({ forest = 1 }, "mushroom_cellar", "Normal") and not open({ forest = 1 }, "wolf_den", "Normal")
+			and open({ mushroom_cellar = 1 }, "wolf_den", "Normal") and not open({ forest = 1 }, "mushroom_cellar", "Advanced"))
+		check("a land does not need its hidden dungeons", open({ forest = 1 }, "castle", "Normal"))
+		check("the server refuses a locked one", not call(pl, "run.start", { dungeon = "giant_beehive", difficulty = "Normal" }))
+		local wins, coins = p.stats.hidden or 0, nil
+		local ok, first = call(pl, "run.start", { dungeon = "mushroom_cellar", difficulty = "Normal" })
+		local run = Dungeon._runs[pl]
+		local ruled = 0
+		for _, h in run and run.extra or {} do
+			ruled += h.kind == "trigger" and h.on == "every" and h.every == 8 and 1 or 0
+		end
+		check("its rule works on the team", ok and first.dungeon == "mushroom_cellar" and ruled == 1, ruled)
+		local r
+		repeat
+			r = go({})
+		until r.results
+		r = r.results
+		check("the first clear counts once and pays", r.outcome == "won" and r.firstClear and p.cleared.mushroom_cellar == 1 and p.stats.hidden == wins + 1 and p.stats.hiddenruns == 1 and r.loot.gems >= 5 and r.loot.gems <= 8, r.loot.gems)
+		check("and opens the next one", (call(pl, "run.start", { dungeon = "wolf_den", difficulty = "Normal" })) and #Dungeon._runs[pl].rooms == 6)
+		call(pl, "run.leave", {})
+		-- the foes get their part of the rule, the lands get none
+		local function hooks(id: string): number
+			local foe = Dungeon.enemies(Dungeons.get(id), normal, "boss", 5, Random.new(1))[1]
+			return #foe.hooks
+		end
+		local Enemies = require(RS.DungeonData.Enemies)
+		check("its rule works on the enemies", hooks("wolf_den") == #Enemies.get("greyback").hooks + 1 and hooks("forest") == #Enemies.get("oldroot").hooks, hooks("wolf_den"))
+		-- the prizes
+		local function sum(id: string, what: (any) -> number): number
+			local n = 0
+			for _ = 1, 400 do
+				n += what(Loot.room(Dungeons.get(id), normal, "boss", none))
+			end
+			return n
+		end
+		local moss = function(l) return l.mats.mossbark or 0 end
+		local gold = function(l) return l.coins end
+		check("a mill gives twice the materials", math.abs(sum("flooded_mill", moss) / sum("forest", moss) - 2) < 0.25)
+		coins = sum("rat_sewers", gold) / sum("castle", gold)
+		check("the sewers give more coins", coins > 1.5 and coins < 1.9, coins)
+		local kind = true
+		for _ = 1, 200 do
+			for _, item in Loot.room(Dungeons.get("old_prison"), normal, "boss", none).items do
+				local def = Items.get(item.id)
+				kind = kind and (def.slot == "Armor" or def.relic ~= nil)
+			end
+		end
+		check("the prison only gives armor", kind)
+		for _, d in Dungeons.hidden do
+			for _, name in Dungeons.difficultyOrder do
+				for _, room in { "battle", "elite", "treasure", "boss" } do
+					for id in Loot.room(d, Dungeons.difficulties[name], room, none).mats do
+						assert(require(RS.ItemData.Materials).get(id), d.id .. " drops unknown " .. id)
+					end
+				end
+			end
+		end
+		-- levels take longer and longer
+		local slower = true
+		for l = 1, 98 do
+			slower = slower and Config.xpForLevel(l + 1) / Config.xpBase(l + 1) >= Config.xpForLevel(l) / Config.xpBase(l) - 0.01 and PlayerLevel.need(l + 1) > PlayerLevel.need(l)
+		end
+		check("every level takes longer", slower and Config.xpForLevel(10) == Config.xpBase(10) and Config.xpForLevel(60) > 2.5 * Config.xpBase(60))
+		check("trading still opens after half an hour", PlayerLevel.minutesToTrade(0) >= 25 and PlayerLevel.minutesToTrade(0) <= 35, PlayerLevel.minutesToTrade(0))
+		local books = p.mats.tome_large or 0
+		local from = PlayerLevel.of(p.pxp)
+		local need = 0
+		for l = from, 29 do
+			need += PlayerLevel.need(l)
+		end
+		require(Services.LevelService).add(pl, need)
+		check("round levels give books", PlayerLevel.of(p.pxp) >= 29 and (p.mats.tome_large or 0) > books, p.mats.tome_large)
+	end
+
 	-- twice the loot: the same room many times
 	do
 		local sum = { 0, 0 }

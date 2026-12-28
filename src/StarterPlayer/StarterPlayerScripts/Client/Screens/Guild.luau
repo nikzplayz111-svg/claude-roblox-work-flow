@@ -28,7 +28,7 @@ end
 
 function Screen.build(ctx: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local leftW = math.floor(W * 0.47)
 	local left = UI.frame(UI.panel(root, { 10, 8, leftW - 14, -8 }, { soft = true }), { 14, 12, -12, -12 })
 	local right = UI.frame(UI.panel(root, { leftW + 6, 8, -10, -8 }, { soft = true }), { 14, 12, -10, -12 })

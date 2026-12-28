@@ -3,7 +3,8 @@
 	Quests and achievements both count "stat" events raised by the server:
 		kills, bosses, runs, clears, cases, discover, levels, crafts, upgrades, evolves, coins,
 		rarity:<Rarity>, clear:<dungeon>, variation, fullset, stars, masterworks, duels, duelwins,
-		smithlevel, chstars (dungeon stars), dares (harder fights won), floors, weekhits
+		smithlevel, chstars (dungeon stars), dares (harder fights won), floors, weekhits,
+		hidden (different hidden dungeons cleared), hiddenruns (all clears of hidden dungeons)
 	Reward keys: coins, gems, tokens, essence, or any Materials id.
 ]]
 local Quests = {}
@@ -18,6 +19,7 @@ Quests.daily = {
 	{ id = "d_upgrade", name = "Sharpen Up", desc = "Upgrade equipment 4 times", stat = "upgrades", goal = 4, reward = { coins = 160, tokens = 2 } },
 	{ id = "d_levels", name = "Study Group", desc = "Gain 8 character levels", stat = "levels", goal = 8, reward = { tome_large = 1, coins = 80 } },
 	{ id = "d_dare", name = "Ask for Trouble", desc = "Win 2 harder fights", stat = "dares", goal = 2, reward = { gems = 8, coins = 100 } },
+	{ id = "d_hidden", name = "Take a Detour", desc = "Clear a hidden dungeon", stat = "hiddenruns", goal = 1, reward = { gems = 6, essence = 12 } },
 } :: { any }
 -- For claiming all three of a day.
 Quests.dailyAll = { id = "d_all", name = "All Three", desc = "Claim all of today's quests", goal = 3, reward = { gems = 10, coins = 200, tokens = 3 } } :: any
@@ -32,6 +34,7 @@ Quests.journey = {
 	{ id = "j6", name = "Practice", desc = "Upgrade a skill", stat = "skillups", goal = 1, reward = { coins = 250, essence = 10 }, go = "Characters" },
 	{ id = "j7", name = "Full House", desc = "Discover 15 characters", stat = "discover", goal = 15, reward = { gems = 20, coins = 200 }, go = "Cases" },
 	{ id = "j8", name = "Regicide", desc = "Clear the Ancient Castle", stat = "clear:castle", goal = 1, reward = { gems = 20, tokens = 6 }, go = "Dungeons" },
+	{ id = "j27", name = "Off the Path", desc = "Clear a hidden dungeon", stat = "hidden", goal = 1, reward = { gems = 15, essence = 20 }, go = "Dungeons" },
 	{ id = "j9", name = "Becoming", desc = "Evolve a character", stat = "evolves", goal = 1, reward = { gems = 30, tome_large = 2 }, go = "Characters" },
 	{ id = "j10", name = "Night Shift", desc = "Clear the Haunted Crypt", stat = "clear:crypt", goal = 1, reward = { gems = 30, rift_key = 1 }, go = "Dungeons" },
 	{ id = "j11", name = "Not Hard Enough", desc = "Win a harder fight in a dungeon", stat = "dares", goal = 1, reward = { gems = 15, coins = 300 }, go = "Dungeons" },
@@ -41,6 +44,7 @@ Quests.journey = {
 	{ id = "j15", name = "Gold Stars", desc = "Earn 12 dungeon stars", stat = "chstars", goal = 12, reward = { gems = 25, essence = 40 }, go = "Dungeons" },
 	{ id = "j16", name = "Sharp Edges", desc = "Upgrade equipment 20 times", stat = "upgrades", goal = 20, reward = { gems = 20, tokens = 8 }, go = "Bag" },
 	{ id = "j17", name = "Bring a Coat", desc = "Clear the Frozen Kingdom", stat = "clear:frozen", goal = 1, reward = { gems = 40, tome_large = 3 }, go = "Dungeons" },
+	{ id = "j28", name = "No Map Needed", desc = "Clear 6 different hidden dungeons", stat = "hidden", goal = 6, reward = { gems = 35, tome_large = 3 }, go = "Dungeons" },
 	{ id = "j18", name = "Gloves Off", desc = "Win 3 duels", stat = "duelwins", goal = 3, reward = { gems = 20, coins = 500 }, go = "Arena" },
 	{ id = "j19", name = "Bring Water", desc = "Clear the Lava Caverns", stat = "clear:lava", goal = 1, reward = { gems = 45, rift_key = 1 }, go = "Dungeons" },
 	{ id = "j20", name = "Know Everyone", desc = "Discover 80 characters", stat = "discover", goal = 80, reward = { gems = 50, coins = 800 }, go = "Cases" },
@@ -68,6 +72,7 @@ for _, group in {
 	tiers("a_disc", "Collector", "Discover %d characters", "discover", { 30, 120, 350, 1000, 3000, 10000, 25000 }, { 15, 50, 200, 400, 1000, 2500, 6000 }),
 	tiers("a_star", "Star Hunter", "Earn %d dungeon stars", "chstars", { 10, 30, 60, 120 }, { 15, 40, 90, 250 }),
 	tiers("a_dare", "Troublemaker", "Win %d harder fights", "dares", { 5, 50, 250 }, { 10, 40, 120 }),
+	tiers("a_hidden", "Explorer", "Clear %d different hidden dungeons", "hidden", { 3, 12, 25, 40 }, { 15, 50, 120, 400 }),
 	tiers("a_craft", "Artisan", "Craft %d things", "crafts", { 10, 60, 300 }, { 8, 25, 80 }),
 	tiers("a_recipe", "By the Book", "Make %d different recipes", "recipes", { 10, 50, 250, 1000 }, { 10, 40, 120, 400 }),
 	tiers("a_master", "Master Smith", "Forge %d Masterworks", "masterworks", { 1, 10, 50 }, { 15, 40, 120 }),

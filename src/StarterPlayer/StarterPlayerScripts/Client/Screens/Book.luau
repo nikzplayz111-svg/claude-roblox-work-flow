@@ -251,7 +251,7 @@ end
 
 function Screen.build(ctx: any)
 	local root, W = ctx.root, ctx.W
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local total = #Characters.list
 	local head = UI.panel(root, { 10, 8, -10, 46 }, {})
 	local progress = UI.bar(head, { 14, "c", W - 416, 22 }, Theme.gold, 0, { text = "", size = 15 })

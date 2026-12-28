@@ -23,7 +23,7 @@ LookSpec.legs = set("pants shorts robe")
 LookSpec.face = set("none beard mustache glasses shades mask eyepatch paint bigbeard")
 LookSpec.back = set("none cape wings pack quiver tank")
 LookSpec.held = set("none basketball soccer football bat stick racket sword greatsword dagger katana axe hammer spear staff wand bow blaster book camera phone mic guitar pan wrench flask gavel shield torch flag briefcase clipboard drill hose sign orb scythe trident brush coin cutlass gloves baton controller whip syringe cards puck tennis scissors broom saw shovel rake pickaxe plate mug laptop microscope stetho letter box globe ruler scale magnifier bouquet basket fish rod megaphone yarn wheel paper telescope bucket lantern trumpet clapper bone pizza cake bread key vase quill")
-LookSpec.beast = set("wolf cat bear bird frog turtle snake robot mech slime ghost golem eye spider bat skeleton dragon treant shark flame crystal mimic")
+LookSpec.beast = set("wolf cat bear bird frog turtle snake robot mech slime ghost golem eye spider bat skeleton dragon treant shark flame crystal mimic rat crab shroom bee octopus worm scorpion penguin owl bell train vault clock page")
 
 LookSpec.colors = {
 	red = 0xD9404A, crimson = 0x9E2138, orange = 0xF0833A, amber = 0xF2A73B, yellow = 0xF7D94C, lime = 0xA5DB4B, green = 0x4BB35A, teal = 0x2F9E8F,

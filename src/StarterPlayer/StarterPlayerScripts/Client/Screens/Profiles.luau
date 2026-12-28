@@ -69,7 +69,7 @@ end
 
 function Screen.build(ctx: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	UI.text(root, "Each profile has its own heroes, items, coins and progress. You play one at a time.", { 14, 10, -14, 20 }, { size = 16, color = Theme.muted, trunc = true })
 	local grid = UI.frame(root, { 10, 38, -10, -10 })
 	local cw, ch = (W - 20) / 3, (H - 48) / 2

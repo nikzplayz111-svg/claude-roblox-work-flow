@@ -111,6 +111,15 @@ local weekly: { [string]: { any } } = {
 		{ { 14, "Missing Receipts", "all:dmg 0.7,mark 15/6", "always: atk 15" }, { 30, "Penalty Interest", "all:dmg 0.8,bleed 0.12/5", "always: atk 20, spd 15" }, { 45, "Assets Frozen", "all:dmg 1.2,freeze 0.8", "always: atk 40, spd 15" } } },
 }
 
+-- the hidden dungeons
+local HiddenFoes = require(script.Parent.HiddenFoes)
+for id, r in HiddenFoes.rows do
+	rows[id] = r
+end
+for id, r in HiddenFoes.bosses do
+	bosses[id] = r
+end
+
 local Enemies = { byId = {} :: { [string]: any }, errors = {} :: { string } }
 
 local function build(id: string, r: { any }, boss: boolean, giant: boolean?): any

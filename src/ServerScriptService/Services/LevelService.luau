@@ -23,7 +23,7 @@ function LevelService.add(player: Player, xp: number)
 		local reward = { coins = 0, gems = 0 }
 		for level = before + 1, after do
 			for key, n in Level.reward(level) do
-				reward[key] += n
+				reward[key] = (reward[key] or 0) + n
 			end
 		end
 		reward = Economy.reward(player, reward) :: any

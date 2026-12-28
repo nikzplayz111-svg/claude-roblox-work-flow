@@ -19,7 +19,7 @@ filter.teamFirst = true
 
 function Screen.build(ctx: any)
 	local root, W = ctx.root, ctx.W
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local releasing = false
 	local picked: { [string]: boolean } = {}
 	local refresh: (boolean?) -> ()

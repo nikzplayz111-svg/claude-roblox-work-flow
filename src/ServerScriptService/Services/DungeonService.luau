@@ -95,7 +95,13 @@ function DungeonService.enemies(dungeon: any, difficulty: any, kind: string, roo
 	local level = dungeon.level + difficulty.levels + math.floor((roomIndex - 1) / 2)
 	local out = {}
 	local function place(id: string, row: number, y: number, tough: number?)
-		table.insert(out, UnitBuilder.enemy(id, level, 22 - row * 2.6, y, (tough or 1) * (raid and raid.tough or 1)))
+		local foe = UnitBuilder.enemy(id, level, 22 - row * 2.6, y, (tough or 1) * (raid and raid.tough or 1) * (dungeon.tough or 1))
+		if dungeon.rule then
+			for _, h in Dungeons.ruleHooks(dungeon, "foes") do
+				table.insert(foe.hooks, h)
+			end
+		end
+		table.insert(out, foe)
 	end
 	if kind == "boss" then
 		place(dungeon.boss, 1, 3, 1 + 0.12 * (difficulty.i - 1))
@@ -309,11 +315,17 @@ local function finish(player: Player, outcome: string, rate: number): any
 		Data.mark(player, "grit", run.grit)
 		QuestService.bump(player, "clears")
 		QuestService.bump(player, "clear:" .. run.dungeon.id)
+		if run.dungeon.land then
+			QuestService.bump(player, "hiddenruns")
+		end
 		if (p.cleared[run.dungeon.id] or 0) < run.difficulty.i then
 			p.cleared[run.dungeon.id] = run.difficulty.i
 			Data.mark(player, "cleared", run.dungeon.id)
 			firstClear = true
-			loot.gems = 8 + 4 * run.difficulty.i + 2 * run.dungeon.i
+			loot.gems = run.dungeon.land and 3 + 2 * run.difficulty.i or 8 + 4 * run.difficulty.i + 2 * run.dungeon.i
+			if run.dungeon.land and run.difficulty.i == 1 then
+				QuestService.bump(player, "hidden")
+			end
 		end
 		-- stars stay once earned, and each new one pays
 		local had = p.stars[run.grit] or 0
@@ -324,7 +336,7 @@ local function finish(player: Player, outcome: string, rate: number): any
 			p.stars[run.grit] = now
 			Data.mark(player, "stars", run.grit)
 			QuestService.bump(player, "chstars", new)
-			loot.gems += new * Dungeons.STAR_GEMS
+			loot.gems += new * Dungeons.starGems(run.dungeon)
 		end
 	end
 	if run.grit and outcome == "lost" then
@@ -449,7 +461,12 @@ H["run.start"] = function(player: Player, a: any)
 	if not ok then
 		return false, err
 	end
-	run.dungeon, run.difficulty, run.difficultyName, run.rooms = dungeon, difficulty, a.difficulty, difficulty.rooms
+	run.dungeon, run.difficulty, run.difficultyName, run.rooms = dungeon, difficulty, a.difficulty, Dungeons.rooms(dungeon, difficulty)
+	if dungeon.rule then
+		for _, h in Dungeons.ruleHooks(dungeon, "team") do
+			table.insert(extra, h)
+		end
+	end
 	-- losing makes the next try at the same place easier, so nobody can get stuck
 	run.grit = dungeon.id .. ":" .. a.difficulty
 	local grit = (p.grit[run.grit] or 0) * Config.GRIT_BONUS
@@ -462,7 +479,7 @@ H["run.start"] = function(player: Player, a: any)
 	if not started then
 		return false, room
 	end
-	return true, { dungeon = dungeon.id, difficulty = a.difficulty, rooms = difficulty.rooms, room = room }
+	return true, { dungeon = dungeon.id, difficulty = a.difficulty, rooms = run.rooms, room = room }
 end
 
 -- The infinity dungeon. from: 1, or any floor just after a boss already beaten.

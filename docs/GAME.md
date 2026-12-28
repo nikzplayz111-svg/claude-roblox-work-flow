@@ -63,6 +63,8 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - `App`: goes between screens. A screen in `Screens/` returns `{ title, song, bare, solid, build(ctx, params) }`.
 - `UI`: the kit all screens are built from. Places are `{ x, y, w, h }`: negative x or y counts from the right or bottom
   edge, `"c"` is centred, and w or h of 0 or less stretches to the far edge minus that margin.
+- The look is a stone dungeon: colours in `Theme`, and in `UI` the parts `wall`, `torch`, `chain` and `rivet`. A new screen starts with
+  `UI.wall(root)`; panels with `soft = true` get rivets, windows hang on chains, plain buttons are wood.
 - `State`: the profile copy. `State.request(action, args)` asks the server.
 - `Cards`: hero cards, item slots, reward chips, guild signs. `Sprite` draws the pixel art.
 - `Effects` + `Films`: everything that flies and flashes. Films are frame-by-frame pixel animations. `Effects` lowers its own
@@ -76,15 +78,26 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 ## Content and numbers
 
 - 27,289 heroes: 180 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
-- 13,686 items, 66 enemies, 15,331 recipes.
+- 13,686 items, 156 enemies, 50 dungeons, 15,331 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
 - Ten finishes: Normal, Gold, Shadow, Neon, Ancient, Corrupted, Diamond, Rainbow, Galaxy, Cosmic.
-- Ten dungeons in order: forest, castle, crypt, desert, frozen, lava, cyber, sky, shadow, cosmic. Four difficulties each.
+- Ten lands in order: forest, castle, crypt, desert, frozen, lava, cyber, sky, shadow, cosmic. Four hidden dungeons behind each. All 50 have
+  four difficulties.
 - Hero growth: level caps 20, 40, 60 by evolution; five awakening stars; five prestiges at +25% each.
 - Player level 10 opens trading, after roughly half an hour of play.
+- Levels get slower on purpose. Heroes: `Config.xpForLevel` rises faster from level 15 (x1.5 at 30, x3 at 60). What dungeons pay follows
+  `Config.xpBase`, the old curve; if both used the same one, the change would cancel itself out. The player's own level: `PlayerLevel.need`
+  (about 16 minutes for a level at 20, over an hour at 50), with bigger gifts later on. In bot runs heroes went from about one level per
+  run early on to one per five runs from level 50.
 
 ## The larger systems
+
+- **Hidden dungeons** (`DungeonData.Hidden`, their enemies in `HiddenFoes`): 40, four per land (`d.land`, `d.nr`). The first opens when the land is
+  cleared, each next one when the one before it is. They are never needed to go on. Each has its own boss, scenery, order of rooms,
+  one rule for the whole run (`rule`, written in the ability language) and one thing it is best for (`pay`: more materials, more coins,
+  only boots and so on). `tough` sets how hard its enemies are. Teams that just cleared the land won about 85, 65, 45 and 20 of 100 tries
+  at the first to fourth. After changing a rule, a foe or `tough`, measure again with many fights; small rules can matter a lot.
 
 - **Blessings** (`Dungeons.boons`): 26, in three tiers (common, rare, epic; weights in `Dungeons.boonTiers`). Three to choose from after
   every room, treasure included. Three other ones once per run (`run.reroll`).
@@ -95,8 +108,8 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   one rare blessing. Only in normal dungeons, never on treasure, and not offered in the very first run. Bots win 72% (elites 87%, bosses 68%);
   normal fights about 96%. At +40% HP there was no risk, bots that always took it did best.
 - **Stars** (`Dungeons.stars`, profile `stars`): win, no hero down after any fight, boss within 40 seconds of fight time. Saved as bits
-  per dungeon and difficulty, 3 gems each, 120 in all.
-- **Goals** (`Quests.journey`): 26 steps, from the free cases to the first prestige. The Home screen always shows the next one.
+  per dungeon and difficulty. 3 gems each in the ten lands, 1 in hidden dungeons.
+- **Goals** (`Quests.journey`): 28 steps, from the free cases to the first prestige. The Home screen always shows the next one.
 - **Daily gifts** wait for a player who was away; nothing starts over. Claiming all three daily quests pays a bonus (`Quests.dailyAll`).
 - **Infinity dungeon** (`DungeonData.Endless`): deeper floors give more and rarer loot. A spin gives one blessing every three
   floors. Boss every tenth floor.

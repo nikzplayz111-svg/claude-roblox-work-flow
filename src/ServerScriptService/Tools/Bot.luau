@@ -261,6 +261,15 @@ function Bot.play(n, id)
 			end
 		end
 		local d = Dungeons.list[math.max(reach - back, 1)]
+		-- after a loss, or now and then: a hidden dungeon that is open and not cleared yet
+		if back > 0 or i % 4 == 0 then
+			for _, h in Dungeons.hidden do
+				if (p.cleared[h.id] or 0) == 0 and Dungeons.isUnlocked(p.cleared, h.id, "Normal") and h.level <= Dungeons.list[reach].level and (p.grit[h.id .. ":Normal"] or 0) < 2 then
+					d = h
+					break
+				end
+			end
+		end
 		local res, time = Bot.runDungeon(player, d.id, "Normal", i % 3 + 1)
 		assert(res, time)
 		clock += time
@@ -274,9 +283,9 @@ function Bot.play(n, id)
 			end
 		end
 		if i <= 6 or i % math.max(math.floor(n / 25), 1) == 0 or res.firstClear then
-			table.insert(log, ("%3d %-8s %-4s rooms %d/%d fight %3ds avgLv %.1f power %d coins %d gems %d chars %d items %d"):format(i, d.id, res.outcome, res.rooms, res.total, time, lv / k, pow, p.coins, p.gems, Economy.count(p.book), Economy.count(p.items)))
+			table.insert(log, ("%3d %-15s %-4s rooms %d/%d fight %3ds avgLv %.1f power %d coins %d gems %d chars %d items %d"):format(i, d.id, res.outcome, res.rooms, res.total, time, lv / k, pow, p.coins, p.gems, Economy.count(p.book), Economy.count(p.items)))
 		end
-		if res.firstClear then
+		if res.firstClear and not d.land then
 			table.insert(firsts, d.id .. "@" .. i)
 		end
 		if res.outcome == "won" then

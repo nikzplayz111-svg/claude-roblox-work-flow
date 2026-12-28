@@ -158,7 +158,95 @@ function UI.panel(parent: Instance, at: { any }, o: any?): (Frame, (fill: Color3
 		hi.BackgroundColor3, lo.BackgroundColor3 = Theme.lighter(fill, o.flat and 0 or 0.16), Theme.darker(fill, o.flat and 0 or 0.3)
 	end
 	paint(o.color or Theme.panel)
+	if o.soft and not o.bare then
+		-- big panels are bolted to the wall
+		for i = 0, 3 do
+			UI.rivet(root, n * 2 + 1, n * 2 + 1, i % 2 == 1, i > 1)
+		end
+	end
 	return root, paint
+end
+
+-- the dungeon itself ---------------------------------------------------------------
+--[[ A stone wall that fills its parent. o: w, h (its size), bw, bh (size of a stone),
+	stone and mortar (colours), seed ]]
+function UI.wall(parent: Instance, o: any?): Frame
+	o = o or {}
+	local w, h, bw, bh = o.w or UI.W, o.h or UI.H, o.bw or 116, o.bh or 50
+	local stone = o.stone or Theme.night
+	local wall = UI.frame(parent, { 0, 0, 0, 0 }, o.mortar or Theme.mortar, { Name = "Wall", ClipsDescendants = true, ZIndex = 0 })
+	local r = Random.new(o.seed or 7)
+	for row = 0, math.ceil(h / bh) do
+		local x = -(row % 2) * bw / 2 - r:NextInteger(0, 2) * 4
+		while x < w do
+			local long = bw + r:NextInteger(-3, 3) * 6
+			local shade = r:NextNumber()
+			local fill = shade < 0.3 and Theme.darker(stone, 0.14) or shade > 0.86 and Theme.lighter(stone, 0.05) or stone
+			local b = UI.frame(wall, { 0, 0, 1, 1 }, fill)
+			b.Position, b.Size = UDim2.fromOffset(x, row * bh), UDim2.fromOffset(long - 3, bh - 3)
+			if shade > 0.55 then
+				-- light on the upper edge
+				UI.frame(b, { 0, 0, 0, 2 }, Theme.lighter(fill, 0.07))
+			end
+			x += long
+		end
+	end
+	return wall
+end
+
+-- A burning torch, 14 by 34, with its light on the wall around it.
+function UI.torch(parent: Instance, x: number, y: number, z: number?): Frame
+	local t = UI.frame(parent, { x, y, 14, 34 }, nil, { Name = "Torch", ZIndex = z or 2 })
+	local function bit(bx: number, by: number, w: number, h: number, color: number, clear: number?): Frame
+		local f = UI.new("Frame", t, { Position = UDim2.fromOffset(bx, by), Size = UDim2.fromOffset(w, h), BackgroundColor3 = Theme.hex(color), BackgroundTransparency = clear or 0 })
+		return f
+	end
+	local glow = bit(-14, -14, 42, 40, 0xF0833A, 0.92)
+	local near = bit(-6, -8, 26, 28, 0xF7B84C, 0.9)
+	bit(5, 14, 4, 20, 0x6E4A30)
+	bit(5, 14, 2, 20, 0x8C6242)
+	bit(2, 14, 10, 4, 0x8C7A5C)
+	local flames = { bit(2, 6, 10, 8, 0xE0503A), bit(4, 2, 6, 10, 0xF0833A), bit(5, 6, 4, 7, 0xF7D94C) }
+	if UI.motion then
+		task.spawn(function()
+			local r = Random.new()
+			while t.Parent and task.wait(0.14) do
+				local up = r:NextInteger(0, 2) * 2
+				flames[2].Position, flames[2].Size = UDim2.fromOffset(3 + r:NextInteger(0, 1) * 2, 2 - up), UDim2.fromOffset(6, 10 + up)
+				flames[3].Position = UDim2.fromOffset(4 + r:NextInteger(0, 1) * 2, 6 - up / 2)
+				glow.BackgroundTransparency, near.BackgroundTransparency = 0.91 + r:NextNumber() * 0.03, 0.88 + r:NextNumber() * 0.05
+			end
+		end)
+	end
+	return t
+end
+
+-- An iron chain hanging down from y to y + h.
+function UI.chain(parent: Instance, x: number, y: number, h: number, z: number?)
+	local chain = UI.frame(parent, { 0, 0, 1, 1 }, nil, { Name = "Chain", ZIndex = z or 1 })
+	chain.Position, chain.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(10, h)
+	local iron, dark = Theme.hex(0x8A8791), Theme.hex(0x55525E)
+	local at, side = h, false
+	while at > 0 do
+		-- from the bottom up, so the last link always sits on what it holds
+		if side then
+			UI.new("Frame", chain, { Position = UDim2.fromOffset(4, at - 10), Size = UDim2.fromOffset(3, 12), BackgroundColor3 = iron })
+			at -= 8
+		else
+			local link = UI.new("Frame", chain, { Position = UDim2.fromOffset(1, at - 12), Size = UDim2.fromOffset(9, 12), BackgroundColor3 = dark })
+			UI.new("Frame", link, { Position = UDim2.fromOffset(2, 2), Size = UDim2.fromOffset(5, 8), BackgroundColor3 = Theme.ink })
+			UI.new("Frame", link, { Size = UDim2.fromOffset(2, 12), BackgroundColor3 = iron })
+			at -= 10
+		end
+		side = not side
+	end
+end
+
+-- An iron rivet, 6 by 6.
+function UI.rivet(parent: Instance, x: number, y: number, right: boolean?, bottom: boolean?)
+	local f = UI.new("Frame", parent, { Name = "_", Position = UDim2.new(right and 1 or 0, right and -x - 6 or x, bottom and 1 or 0, bottom and -y - 6 or y), Size = UDim2.fromOffset(6, 6), BackgroundColor3 = Theme.ink, ZIndex = 0 })
+	UI.new("Frame", f, { Size = UDim2.fromOffset(5, 5), BackgroundColor3 = Theme.trim })
+	UI.new("Frame", f, { Position = UDim2.fromOffset(1, 1), Size = UDim2.fromOffset(2, 2), BackgroundColor3 = Theme.lighter(Theme.trim, 0.5) })
 end
 
 -- buttons -----------------------------------------------------------------------
@@ -166,7 +254,7 @@ local KINDS = {
 	primary = { Theme.gold, Theme.ink },
 	good = { Theme.hex(0x4BB35A), Theme.text },
 	danger = { Theme.hex(0xC23B4E), Theme.text },
-	plain = { Theme.hex(0x55478A), Theme.text },
+	plain = { Theme.hex(0x6E4A30), Theme.text }, -- wood
 	quiet = { Theme.raised, Theme.text },
 }
 
@@ -182,6 +270,13 @@ function UI.button(parent: Instance, at: { any }, o: any): any
 	local hovered, pressed = false, false
 	local label: TextLabel? = nil
 	local icon: ImageLabel? = nil
+	local grain: { Frame } = {}
+	if kind == "plain" then
+		-- two joints between planks
+		for i = 1, 2 do
+			grain[i] = new("Frame", body, { Name = "_", Position = UDim2.new(0, 6, i / 3, 0), Size = UDim2.new(1, -12, 0, 1), ZIndex = 0 })
+		end
+	end
 
 	local function look()
 		local k = (KINDS :: any)[kind]
@@ -192,6 +287,9 @@ function UI.button(parent: Instance, at: { any }, o: any): any
 			fill = Theme.lighter(fill, 0.22)
 		end
 		paint(fill)
+		for _, g in grain do
+			g.BackgroundColor3, g.Visible = Theme.darker(fill, 0.3), kind == "plain"
+		end
 		if label then
 			label.TextColor3 = self.disabled and Theme.muted or o.textColor or k[2]
 		end
@@ -673,6 +771,12 @@ function UI.modal(o: any, build: (body: Frame, close: () -> ()) -> ()): () -> ()
 	UI.tween(shade, 0.15, { BackgroundTransparency = 0.3 })
 	local w, h = math.min(o.w or 420, UI.W - 20), math.min(o.h or 260, UI.H - 20)
 	local block = new("TextButton", shade, { At = { "c", "c", w, h }, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = false })
+	-- it hangs from the ceiling
+	local room = math.floor((UI.H - h) / 2)
+	if room > 14 then
+		UI.chain(block, math.floor(w * 0.18), -room, room + 4, 0)
+		UI.chain(block, math.floor(w * 0.82) - 10, -room, room + 4, 0)
+	end
 	local box = UI.panel(block, { 0, 0, 0, 0 }, { color = o.color or Theme.panel, edge = o.edge or Theme.trim, soft = true })
 	local pop = new("UIScale", block, { Scale = UI.motion and 0.86 or 1 })
 	UI.tween(pop, 0.16, { Scale = 1 }, Enum.EasingStyle.Back)

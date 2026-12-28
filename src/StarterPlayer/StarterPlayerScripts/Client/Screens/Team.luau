@@ -143,7 +143,7 @@ end
 
 function Screen.build(ctx: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local sideW = 290
 	local fieldW = W - sideW - 28
 	local main = UI.frame(root, { 10, 8, fieldW, -8 })

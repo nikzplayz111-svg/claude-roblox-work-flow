@@ -241,7 +241,7 @@ function Screen.build(ctx: any, params: any)
 		params.id = nil
 	end
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local small = H < 390 -- a phone
 	local RAIL = 104
 	local left = RAIL + 18 -- where the rest starts
@@ -305,6 +305,11 @@ function Screen.build(ctx: any, params: any)
 		for _, d in Dungeons.list do
 			if table.find(d.mats, key) or table.find(d.evo, key) or key == "mark_" .. d.id or key == "nightmare_shard" and (State.p.cleared[d.id] or 0) >= 3 or key == "boss_sigil" and (State.p.cleared[d.id] or 0) >= 1 then
 				table.insert(places, d)
+				for _, h in d.hidden do
+					if h.pay.mats and table.find(d.mats, key) or h.pay.marks and key == "mark_" .. d.id then
+						table.insert(places, h)
+					end
+				end
 			end
 		end
 		-- the hardest one that is open pays best
@@ -488,7 +493,7 @@ function Screen.build(ctx: any, params: any)
 		end
 		countText.Text = UI.short(#list) .. (#list == 1 and " recipe" or " recipes") .. (done > 0 and ", " .. UI.short(done) .. " made" or "")
 		empty.Visible = #list == 0
-		empty.Text = view.tab == "Pins" and #view.text < 2 and "Tap the star on a recipe to keep it here." or view.ready and "Nothing you can make right now. Turn off CAN MAKE to see the rest." or "No recipe like that."
+		empty.Text = view.tab == "Pins" and #view.text < 2 and "Tap the star on a recipe to keep it here." or view.ready and "Nothing you can make here right now. Pick another place, or turn off CAN MAKE." or "No recipe like that."
 		setGrid(list, keep)
 		drawDetail()
 	end
@@ -841,7 +846,7 @@ function Screen.build(ctx: any, params: any)
 			local key = placeKey()
 			local d = Dungeons.get(key)
 			local mat = d and Materials.get(d.mats[1])
-			filter("Place", mat and mat.icon or "compass", mat and mat.color or 0xF2BE2E, d and d.name or "All places", d ~= nil, function()
+			filter("Place", mat and mat.icon or "compass", mat and mat.color or 0xF2BE2E, d and d.name:match("^%S+") or "All places", d ~= nil, function()
 				local rows: { any } = { { key = "all", icon = "compass", color = 0xF2BE2E, name = "All places" } }
 				for _, other in Dungeons.list do
 					local m = Materials.get(other.mats[1])

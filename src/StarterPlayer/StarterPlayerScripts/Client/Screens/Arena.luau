@@ -78,7 +78,7 @@ end
 
 function Screen.build(ctx: any, params: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	if params.result then
 		local result = params.result
 		params.result = nil

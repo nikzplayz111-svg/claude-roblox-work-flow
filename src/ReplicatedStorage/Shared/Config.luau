@@ -38,8 +38,14 @@ Config.SKILL_LEVEL_BONUS = 0.05
 Config.MAX_ITEM_LEVEL = 15
 Config.ITEM_LEVEL_BONUS = 0.08
 
-function Config.xpForLevel(level: number): number
+-- What dungeons pay goes by this gentler curve, so the later levels really take longer.
+function Config.xpBase(level: number): number
 	return math.floor(24 * level ^ 1.55)
+end
+
+function Config.xpForLevel(level: number): number
+	-- from level 15 on every level is harder than the curve alone: x1.5 at 30, x2.2 at 45, x3 at 60
+	return math.floor(24 * level ^ 1.55 * (1 + 1.2 * (math.max(level - 15, 0) / 30) ^ 1.2))
 end
 
 function Config.skillCost(level: number): (number, number) -- coins, essence

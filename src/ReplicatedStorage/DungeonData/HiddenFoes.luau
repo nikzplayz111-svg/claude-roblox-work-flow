@@ -1,0 +1,161 @@
+--!strict
+--[[
+	Who lives in the hidden dungeons (DungeonData.Hidden). Same row format as Enemies, which
+	reads these rows in: one foe and one boss for each hidden dungeon, one elite for each land.
+]]
+local rows: { [string]: { any } } = {
+	-- Forgotten Forest
+	cap_walker = { "Cap Walker", "beast=shroom c=red/cream", "0.9 0.95 0.8 92", "orb", "Puff|8|splash:mag 0.6,poison 0.12/4", "", "caster" },
+	grey_wolf = { "Grey Wolf", "beast=wolf c=slate/silver", "0.8 1.1 0.7 122", "bite", "Go for the Legs|8|weak:leap,dmg 1.2,slow 20/3", "", "hunter" },
+	mill_frog = { "Mill Frog", "beast=frog c=teal/lime", "0.95 1 0.8 100", "smash", "Belly Flop|9|splash:dmg 0.9,slow 20/3", "", "brute" },
+	guard_bee = { "Guard Bee", "beast=bee c=yellow/white", "0.6 1.15 0.6 128", "stab", "Sting|7|enemy:dmg 1.2,poison 0.14/4", "", "hunter" },
+	old_bear = { "Old Bear", "beast=bear c=brown/tan", "2.7 1.25 1.2 92", "claw", "Swat|9|splash:dmg 1.3,knock 2", "lowhp: dmg 20", "brute" },
+	-- Ancient Castle
+	sewer_rat = { "Sewer Rat", "beast=rat c=brown/tan", "0.65 1.1 0.6 126", "bite", "Gnaw|7|enemy:dmg 1,bleed 0.12/4", "", "hunter" },
+	angry_cook = { "Angry Cook", "s2 hat=chef face=mustache top=apron held=pan c=white/red", "1.05 1 0.9 98", "smash", "Hot Oil|8|splash:mag 0.7,burn 0.14/4", "", "brute" },
+	coin_chest = { "Biting Chest", "beast=mimic c=brown/gold", "1.2 1.1 1.2 90", "bite", "Snap Shut|9|enemy:dmg 1.4,root 1.2", "", "brute" },
+	escaped_prisoner = { "Escaped Prisoner", "s3 hair=long:brown face=bigbeard top=tee held=bat c=orange/slate", "1 1.1 0.8 104", "smash", "Chain Swing|8|splash:dmg 1,slow 15/3", "", "brute" },
+	castle_armor = { "Empty Armor", "s1 hat=knight top=armor held=axe c=silver/crimson", "2.9 1.2 1.7 84", "slash", "Wide Swing|9|splash:dmg 1.4,sunder 18/4", "", "guard" },
+	-- Haunted Crypt
+	wax_man = { "Wax Man", "beast=flame c=cream/amber", "0.8 1.05 0.7 100", "flame", "Drip|8|rand*2:mag 0.6,burn 0.13/3", "", "caster" },
+	bone_reader = { "Bone Reader", "beast=skeleton c=cream/navy", "0.85 1.05 0.8 96", "orb", "Long Chapter|9|all:mag 0.4,silence 1.2", "", "caster" },
+	plague_rat = { "Plague Rat", "beast=rat c=olive/lime", "0.7 1.05 0.6 124", "bite", "Dirty Bite|7|enemy:dmg 0.9,poison 0.2/4", "", "hunter" },
+	cellar_bat = { "Cellar Bat", "beast=bat c=crimson/black", "0.75 1.1 0.7 122", "bite", "Drink|7|weak:dmg 1.1,leech 60", "", "hunter" },
+	coffin = { "Walking Coffin", "beast=mimic c=black/purple", "2.8 1.2 1.6 82", "smash", "Lid Slam|9|enemy:dmg 1.8,stun 1.1", "onlow > self:summon skeleton 1", "guard" },
+	-- Desert Ruins
+	young_cobra = { "Young Cobra", "beast=snake c=olive/yellow", "0.75 1.1 0.6 118", "bite", "Spit|8|far:mag 1,blind 18/3", "", "hunter" },
+	camp_bandit = { "Camp Bandit", "s3 hair=short:black hat=bandana face=beard top=vest held=dagger c=crimson/tan", "0.9 1.15 0.8 116", "stab", "Pickpocket|8|strong:dmg 1,drain 15", "", "hunter" },
+	sand_crab = { "Sand Crab", "beast=crab c=orange/cream", "1.2 0.95 1.6 86", "claw", "Pinch|8|enemy:dmg 1.1,root 1", "", "guard" },
+	tomb_scorpion = { "Tomb Scorpion", "beast=scorpion c=black/amber", "0.85 1.15 1 110", "stab", "Tail|8|weak:dmg 1,poison 0.18/4", "", "hunter" },
+	sand_worm = { "Sand Worm", "beast=worm c=tan/brown", "2.8 1.3 1.2 86", "bite", "From Below|9|far:dmg 1.7,knock 2", "", "hunter" },
+	-- Frozen Kingdom
+	dock_penguin = { "Dock Penguin", "beast=penguin c=navy/white", "0.85 1.05 0.9 108", "smash", "Belly Slide|8|splash:dmg 0.8,knock 2", "perally: dmg 3", "brute" },
+	ice_miner = { "Ice Miner", "s2 hat=miner face=beard top=overalls held=pickaxe c=blue/cyan", "1.05 1.1 1 96", "smash", "Chip Away|8|enemy:dmg 1.1,sunder 18/4", "", "brute" },
+	bear_cub = { "Bear Cub", "beast=bear c=brown/cream", "0.95 1.1 0.8 112", "claw", "Little Roar|8|enemy:dmg 1.1,weaken 12/3", "", "brute" },
+	mirror_ghost = { "Mirror Ghost", "beast=ghost c=silver/cyan", "0.75 1.15 0.6 112", "ice", "Cold Look|9|rand*2:mag 0.6,freeze 0.7", "", "caster" },
+	snow_crab = { "Giant Snow Crab", "beast=crab c=cyan/white", "2.9 1.25 1.8 82", "claw", "Crush|9|enemy:dmg 1.9,sunder 20/5", "onhurt cd4 > self:shield 0.5", "guard" },
+	-- Lava Caverns
+	coal_miner = { "Coal Ghost", "beast=ghost c=black/amber", "0.85 1.1 0.7 104", "orb", "Black Dust|8|splash:mag 0.7,blind 18/4", "", "caster" },
+	smelter = { "Smelter", "s5 hat=hardhat face=mask top=apron held=torch c=orange/black", "1.05 1.05 1 94", "flame", "Pour|8|splash:mag 0.8,burn 0.15/4", "", "caster" },
+	bath_crab = { "Steamed Crab", "beast=crab c=red/orange", "1.2 1 1.5 88", "claw", "Hot Claws|8|enemy:dmg 1.1,burn 0.14/4", "", "guard" },
+	dragon_chick = { "Baby Dragon", "beast=dragon c=lime/yellow", "0.9 1.15 0.9 110", "flame", "Hiccup|7|rand*2:mag 0.7,burn 0.12/3", "", "caster" },
+	lava_worm = { "Lava Worm", "beast=worm c=crimson/amber", "3 1.3 1.4 86", "flame", "Boil Over|9|all:mag 0.7,burn 0.15/4", "", "brute" },
+	-- Cyber City
+	track_rat = { "Subway Rat", "beast=rat c=slate/magenta", "0.8 0.95 0.7 126", "bite", "Short Circuit|7|enemy:dmg 1.1,stun 0.4", "", "hunter" },
+	loose_cable = { "Loose Cable", "beast=snake c=black/lime", "0.8 1.2 0.7 116", "spark", "Live Wire|8|rand*3:mag 0.55", "", "caster" },
+	half_robot = { "Unfinished Robot", "beast=robot c=silver/orange", "1 0.95 1.3 94", "smash", "No Brakes|8|enemy:dmg 1.3,knock 2", "onlow > self:atkup 25/6", "brute" },
+	club_guest = { "Club Guest", "s4 hair=mohawk:lime face=shades top=vest held=lantern c=magenta/cyan", "0.9 1.15 0.8 118", "note", "Glow Stick|8|splash:mag 0.7,blind 18/3", "", "caster" },
+	security_gate = { "Security Gate", "beast=mech c=navy/cyan", "3 1.25 1.9 82", "laser", "Ticket, Please|9|enemy:mag 1.8,root 1.5", "", "guard" },
+	-- Sky Temple
+	young_owl = { "Night Owl", "beast=owl c=brown/cream", "0.8 1.05 0.7 120", "claw", "Silent Dive|8|weak:leap,dmg 1.3,silence 1", "", "hunter" },
+	bell_ringer = { "Bell Ringer", "s4 hat=hood top=robe legs=robe held=hammer c=amber/brown", "1.05 1.05 1 94", "smash", "Dong|9|splash:dmg 0.9,stun 0.6", "", "brute" },
+	cloud_guard = { "Cloud Guard", "s2 hat=police top=uniform held=baton c=sky/navy", "1.2 1.05 1.4 96", "smash", "Stop Right There|9|enemy:dmg 1,root 1.4", "", "guard" },
+	spark_bug = { "Spark Bug", "beast=bee c=cyan/yellow", "0.7 1.25 0.6 130", "spark", "Static|7|rand*2:mag 0.7", "", "caster" },
+	storm_ram = { "Storm Dragon", "beast=dragon c=sky/yellow", "3.1 1.35 1.5 94", "spark", "Forked Breath|9|rand*4:mag 0.6", "", "caster" },
+	-- Shadow Realm
+	coat_rack = { "Coat Rack", "beast=treant c=black/purple", "1.1 1.15 1.1 96", "smash", "Hang Around|9|enemy:dmg 1.1,root 1.3", "", "brute" },
+	late_student = { "Late Student", "s1 hair=bob:black top=uniform held=book c=navy/violet", "0.85 1.25 0.8 108", "orb", "Wrong Page|8|splash:mag 0.7,weaken 14/4", "", "caster" },
+	wooden_puppet = { "Wooden Puppet", "s2 hair=short:red hat=cap face=paint top=vest held=scissors c=red/yellow", "0.95 1.1 0.9 112", "stab", "Cut the Strings|8|weak:dmg 1.1,bleed 0.13/4", "", "hunter" },
+	well_hand = { "Well Squid", "beast=octopus c=violet/magenta", "1 1.2 0.9 102", "orb", "Pull Under|8|far:mag 1.1,slow 25/4", "", "caster" },
+	grandfather_clock = { "Late Clock", "beast=clock c=brown/cream", "3.1 1.4 1.6 88", "smash", "Midnight|10|all:dmg 0.7,stun 0.6", "late: dmg 25", "guard" },
+	-- Cosmic Dimension
+	stray_astronaut = { "Lost Astronaut", "s3 hat=space top=space back=tank held=blaster c=white/orange", "1 1.25 1 104", "laser", "Low on Air|8|enemy:mag 1.4,sunder 18/4", "", "hunter" },
+	moon_digger = { "Moon Digger", "beast=worm c=silver/slate", "1.2 1.2 1.3 92", "bite", "Dig In|9|far:dmg 1.4,knock 2", "", "hunter" },
+	space_squid = { "Space Squid", "beast=octopus c=pink/cyan", "0.95 1.25 0.9 108", "star", "Ink Cloud|9|all:mag 0.35,blind 18/4", "", "caster" },
+	blank_one = { "Blank", "beast=ghost c=white/silver", "0.95 1.3 0.8 112", "orb", "Rub Out|8|strong:mag 1.2,dispel 1", "", "caster" },
+	broken_satellite = { "Broken Satellite", "beast=mech c=white/gold", "3.3 1.4 1.7 90", "laser", "Lost Signal|9|rand*5:mag 0.55", "", "caster" },
+}
+
+local bosses: { [string]: { any } } = {
+	big_cap = { "The Big Cap", "beast=shroom c=crimson/cream", "7.2 1.35 1.1 86", "smash", "Spore Storm|8|all:mag 0.7,poison 0.12/4", "every 9 > all:poison 0.08/4",
+		{ { 0.6, "Little Caps", "self:summon sprout 2", "always: def 15" }, { 0.3, "Bad Trip", "all:mag 0.9,blind 25/5", "always: atk 15, sp 20" } } },
+	greyback = { "Old Greyback", "beast=wolf c=slate/white", "7 1.5 1 118", "bite", "Throat Bite|7|weak:leap,dmg 1.9,bleed 0.16/4", "vslow: dmg 25",
+		{ { 0.7, "Howl", "self:summon wolf_pup 2", "always: spd 15" }, { 0.35, "Last Hunt", "all:dmg 0.8,weaken 15/5", "always: atk 25, spd 15" } } },
+	pond_eel = { "The Millpond Eel", "beast=snake c=teal/lime", "7.4 1.45 1.1 102", "spark", "Eel Shock|8|rand*3:mag 0.7,stun 0.5", "onhurt 12% cd3 > rand:mag 0.6",
+		{ { 0.6, "Muddy Water", "all:slow 25/6,blind 20/5", "always: eva 8" }, { 0.3, "Full Current", "all:mag 1.1,stun 0.8", "always: sp 25" } } },
+	queen_bee = { "The Queen Bee", "beast=bee c=gold/white", "7.4 1.5 1 112", "stab", "Royal Sting|8|strong:dmg 1.7,poison 0.2/5", "every 10 > self:summon bee 1",
+		{ { 0.65, "Protect the Queen", "self:summon bee 3", "always: def 15" }, { 0.3, "Swarm", "all:dmg 0.9,poison 0.14/5", "always: atk 20, spd 25" } } },
+
+	rat_king = { "The Rat King", "beast=rat c=slate/crimson", "7.4 1.45 1.1 114", "bite", "Tail Whip|7|splash:dmg 1.4,bleed 0.14/4", "every 9 > self:summon rat 1",
+		{ { 0.7, "All My Children", "self:summon rat 3", "always: spd 10" }, { 0.3, "Cornered", "all:dmg 1,bleed 0.14/5", "always: atk 30, spd 20" } } },
+	head_cook = { "The Head Cook", "s2 hat=chef face=bigbeard top=apron held=pan c=white/crimson", "7.6 1.45 1.2 94", "smash", "Order Up|8|strong:dmg 1.7,burn 0.16/4", "onhit 15% > enemy:burn 0.12/3",
+		{ { 0.65, "Kitchen Fire", "all:mag 0.9,burn 0.15/5", "always: atk 12" }, { 0.3, "Special of the Day", "self:heal 4; all:dmg 0.9", "always: atk 25, spd 15" } } },
+	vault_door = { "The Vault Door", "beast=vault c=slate/gold", "8.4 1.3 1.9 74", "smash", "Slam Shut|9|splash:dmg 1.5,stun 0.8", "every 10 > self:shield 1.5",
+		{ { 0.6, "Alarm", "all:silence 2; self:summon golem_shard 2", "always: def 25" }, { 0.25, "Combination Lost", "all:dmg 1.2,sunder 25/6", "always: atk 30" } } },
+	jailer = { "The Jailer", "s3 hat=hood face=bigbeard top=vest held=axe c=black/crimson", "8 1.55 1.3 94", "slash", "Lock Up|8|strong:dmg 1.4,root 2,silence 2", "vsdebuff: dmg 20",
+		{ { 0.65, "Open Every Cell", "self:summon crew 3", "always: atk 12" }, { 0.3, "Last Day", "all:dmg 1.2,root 1.2", "always: atk 25, spd 15" } } },
+
+	father_wick = { "Father Wick", "beast=flame c=amber/cream", "7.4 1.55 1 98", "flame", "Burning Sermon|8|all:mag 0.8,burn 0.14/4", "every 8 > self:heal 1",
+		{ { 0.65, "Light Them All", "self:summon imp 3", "always: sp 12" }, { 0.3, "Burned Down", "all:mag 1.2,burn 0.2/5", "always: sp 30, spd 15" } } },
+	the_librarian = { "The Librarian", "s1 hair=bun:silver face=glasses top=sweater legs=robe held=book c=olive/cream", "7.4 1.55 1.2 98", "orb", "Quiet, Please|8|all:mag 0.7,silence 2", "every 9 > strong:drain 25",
+		{ { 0.65, "Overdue", "all:mark 20/8", "always: sp 15" }, { 0.3, "Closing Time", "all:mag 1.3,stun 0.8", "always: sp 25, spd 20" } } },
+	doctor_beak = { "Doctor Beak", "beast=bird c=black/cream", "7.6 1.5 1.1 106", "stab", "The Cure|8|weak:mag 1.6,poison 0.22/5", "onhit 20% > enemy:poison 0.12/4",
+		{ { 0.65, "Bad Medicine", "all:poison 0.16/6; self:heal 2", "always: sp 12, atk 12" }, { 0.3, "No Hope Left", "all:mag 1.1,wound 40/8", "always: sp 25, atk 25" } } },
+	count_morrow = { "Count Morrow", "s1 hair=swept:black top=suit back=cape held=mug c=black/crimson", "8 1.6 1.2 112", "claw", "A Little Sip|7|strong:leap,dmg 1.7,leech 80", "onhit 20% > self:heal 0.6",
+		{ { 0.65, "Into Bats", "self:summon imp 3,evaup 30/6", "always: spd 12" }, { 0.3, "Very Thirsty", "all:dmg 1,leech 60,bleed 0.16/5", "always: atk 30, spd 15" } } },
+
+	mother_cobra = { "Mother Cobra", "beast=snake c=crimson/gold", "7.6 1.55 1.1 108", "bite", "Two Fangs|7|strong*2:dmg 0.9,poison 0.18/5", "vsdebuff: dmg 20",
+		{ { 0.65, "The Nest Wakes", "all:poison 0.14/6", "always: spd 15" }, { 0.3, "Shed Skin", "self:heal 3,cleanse 5; all:mag 1", "always: atk 30, spd 15" } } },
+	red_salma = { "Red Salma", "s4 hair=long:red hat=bandana top=vest back=quiver held=cutlass c=crimson/gold", "7.6 1.6 1.2 118", "slash", "Your Purse|7|enemy*3:dmg 0.6,drain 10", "ondodge cd1 > self:satk 6/8",
+		{ { 0.7, "Everybody Up", "self:summon crew 3", "always: eva 8" }, { 0.3, "Nothing to Lose", "all:dmg 1.1,blind 25/5", "always: atk 30, spd 20" } } },
+	captain_barnacle = { "Captain Barnacle", "beast=crab c=crimson/navy", "8.2 1.5 1.7 88", "claw", "Big Claw|8|strong:dmg 2,sunder 25/5", "onhurt 15% cd3 > self:shield 0.8",
+		{ { 0.65, "Man the Ship", "self:summon crew 3", "always: def 25" }, { 0.3, "Going Down With It", "all:dmg 1.2,slow 25/6", "always: atk 30" } } },
+	sun_scorpion = { "The Sun Scorpion", "beast=scorpion c=gold/crimson", "8 1.6 1.4 104", "stab", "Sunstroke|8|rand*3:mag 0.8,burn 0.16/4", "every 8 > weak:dmg 1,poison 0.16/4",
+		{ { 0.65, "High Noon", "all:mag 1,burn 0.16/5", "always: sp 15, atk 10" }, { 0.3, "Eclipse", "all:blind 30/6,mag 0.9", "always: atk 30, spd 20" } } },
+
+	frozen_octopus = { "The Harbor Octopus", "beast=octopus c=sky/white", "8 1.55 1.2 98", "ice", "Eight at Once|8|rand*8:dmg 0.35", "every 9 > rand*2:slow 30/4",
+		{ { 0.65, "Cold Grip", "rand*3:root 2,mag 0.7", "always: sp 15, atk 10" }, { 0.3, "Dark Water", "all:mag 1.1,blind 25/6", "always: atk 25, sp 25, spd 15" } } },
+	foreman_frost = { "Foreman Frost", "s2 hat=miner face=bigbeard top=overalls held=pickaxe c=navy/cyan", "8 1.6 1.5 92", "smash", "Dynamite|8|splash:mag 1.5,stun 0.8", "oncrit cd2 > self:sdef 8/6",
+		{ { 0.65, "Double Shift", "self:summon golem_shard 2", "always: atk 15" }, { 0.3, "Roof Fall", "all:dmg 1.3,stun 0.8", "always: atk 30, spd 15" } } },
+	mother_bear = { "Mother Bear", "beast=bear c=brown/amber", "8.6 1.65 1.3 100", "claw", "Bear Hug|8|enemy:dmg 2,stun 1", "onallydeath > self:satk 12/10",
+		{ { 0.65, "Where Are My Cubs?", "all:weaken 20/6; self:atkup 25/8", "always: spd 12" }, { 0.3, "Standing Up", "all:dmg 1.3,knock 3", "always: atk 30, spd 20" } } },
+	your_reflection = { "Your Reflection", "beast=ghost c=cyan/white", "8 1.65 1.2 114", "ice", "Copy That|8|strong:mag 1.7; self:spup 20/6", "ondodge > self:energy 10",
+		{ { 0.7, "Two of You", "self:summon clone 2", "always: eva 8" }, { 0.35, "Broken Glass", "all:mag 1.1,bleed 0.16/5", "always: sp 30, spd 20" } } },
+
+	cave_in = { "The Cave-In", "beast=golem c=slate/orange", "8.8 1.55 1.8 78", "smash", "Falling Rocks|8|rand*4:dmg 0.8", "onhurt 12% cd3 > splash:dmg 0.6",
+		{ { 0.6, "No Way Back", "all:dmg 0.9,root 1.2", "always: def 25" }, { 0.3, "Everything Falls", "all:dmg 1.5,stun 0.7", "always: atk 30, spd 15" } } },
+	the_crucible = { "The Crucible", "beast=mech c=black/amber", "8.6 1.6 1.6 90", "flame", "Molten Pour|8|splash:mag 1.5,burn 0.2/4,sunder 20/5", "every 8 > rand:burn 0.2/4",
+		{ { 0.65, "More Heat", "all:burn 0.18/6; self:spup 20/10", "always: sp 12" }, { 0.3, "Cracked Pot", "all:mag 1.4,sunder 25/6", "always: sp 30, spd 15" } } },
+	old_boiler = { "The Old Boiler", "beast=robot c=rust/amber", "8.6 1.55 1.6 88", "flame", "Let Off Steam|8|all:mag 0.9,blind 18/4", "every 7 > self:heal 1",
+		{ { 0.65, "Pressure Rising", "self:shield 3,spup 20/12", "always: sp 15" }, { 0.3, "Safety Valve Gone", "all:mag 1.5,knock 3", "always: sp 30, spd 20" } } },
+	nest_mother = { "The Nest Mother", "beast=dragon c=green/gold", "9 1.7 1.5 100", "flame", "Not My Eggs|8|all:mag 0.9,burn 0.18/4", "onallydeath > self:energy 20,heal 1",
+		{ { 0.65, "Feeding Time", "strong:dmg 2.2; self:heal 3", "always: atk 15, sp 15" }, { 0.3, "Leave Now", "all:mag 1.4,burn 0.2/5", "always: atk 25, sp 25, spd 20" } } },
+
+	last_train = { "The Last Train", "beast=train c=red/silver", "9 1.65 1.8 100", "smash", "No Stop Here|7|splash:dmg 1.7,knock 4", "every 11 > all:dmg 0.6",
+		{ { 0.65, "Mind the Gap", "all:dmg 0.9,slow 25/5", "always: spd 20" }, { 0.3, "End of the Line", "all:dmg 1.5,stun 0.8", "always: atk 30, spd 20" } } },
+	the_backup = { "The Backup", "beast=robot c=navy/lime", "8.8 1.65 1.6 104", "laser", "Restore Point|8|strong*3:mag 0.7; self:heal 1.5", "every 10 > self:cleanse 3,shield 0.8",
+		{ { 0.6, "Copy of a Copy", "self:summon drone 3", "always: regen 40" }, { 0.3, "Overwrite", "all:mag 1.4,dispel 3", "always: sp 30, spd 20" } } },
+	assembly_line = { "The Assembly Line", "beast=mech c=amber/navy", "9 1.6 1.7 92", "laser", "Rivet Gun|7|rand*5:dmg 0.55", "every 9 > self:summon turret 1",
+		{ { 0.65, "Overtime", "self:summon drone 2,summon turret 1", "always: atk 15" }, { 0.3, "Recall Everything", "all:dmg 1.4,sunder 25/6", "always: atk 30, spd 25" } } },
+	dj_overload = { "DJ Overload", "s5 hair=afro:magenta hat=headphones face=shades top=coat held=mic c=magenta/lime", "8.8 1.7 1.3 118", "note", "Drop the Bass|8|all:mag 1,knock 2", "every 8 > allies:spdup 15/5",
+		{ { 0.65, "Louder", "all:mag 0.9,silence 2; self:summon fan 2", "always: spd 20" }, { 0.3, "Last Song", "all:mag 1.4,stun 1", "always: sp 30, spd 25" } } },
+
+	great_owl = { "The Great Owl", "beast=owl c=brown/gold", "8.8 1.7 1.3 122", "claw", "Head First|7|weak:leap,dmg 2,bleed 0.18/4", "always: eva 8",
+		{ { 0.65, "Wide Awake", "all:mark 25/8,slow 15/5", "always: spd 15" }, { 0.3, "Feathers Everywhere", "all:dmg 1.3,blind 25/6", "always: atk 30, eva 8" } } },
+	cracked_bell = { "The Cracked Bell", "beast=bell c=amber/brown", "9.2 1.6 1.8 82", "note", "Ring|8|all:mag 0.9,stun 0.5", "every 12 > all:silence 1",
+		{ { 0.6, "Twelve O'Clock", "all:mag 1.1,stun 0.8", "always: sp 15" }, { 0.3, "Off Its Rope", "splash:dmg 2.5,stun 1; all:mag 0.8", "always: sp 30, spd 25" } } },
+	warden_thunderhead = { "Warden Thunderhead", "s2 hat=police face=mustache top=uniform back=cape held=baton c=navy/gold", "9 1.7 1.5 104", "spark", "You Are Under Arrest|8|strong:mag 1.6,root 2,silence 2", "vsdebuff: dmg 25",
+		{ { 0.65, "Call the Guards", "self:summon crew 3,shield 2", "always: def 20" }, { 0.3, "Life Sentence", "all:mag 1.3,root 1.5", "always: sp 30, atk 25, spd 15" } } },
+	the_generator = { "The Generator", "beast=mech c=yellow/black", "9.2 1.7 1.7 96", "spark", "Ten Thousand Volts|8|rand*5:mag 0.7", "onhurt 18% cd2 > rand:mag 0.8",
+		{ { 0.65, "Fully Charged", "self:spup 30/12,shield 2.5", "always: sp 15" }, { 0.3, "Blackout", "all:mag 1.5,blind 30/6", "always: sp 30, spd 25" } } },
+
+	the_caretaker = { "The Caretaker", "s1 hair=none face=mustache top=overalls held=key c=black/slate", "9 1.75 1.4 104", "orb", "Lights Out|8|all:mag 1,blind 25/4", "every 10 > self:evaup 30/3",
+		{ { 0.65, "You Live Here Now", "all:root 1.5,mag 0.8", "always: sp 15, eva 6" }, { 0.3, "There Never Was a Door", "all:mag 1.5,silence 2", "always: sp 30, spd 20" } } },
+	headmistress_grey = { "Headmistress Grey", "s1 hair=bun:silver face=glasses top=coat legs=robe held=ruler c=black/violet", "9 1.8 1.4 108", "orb", "Pop Quiz|8|rand*3:mag 0.9,stun 0.6", "every 9 > strong:weaken 25/5",
+		{ { 0.65, "Detention", "all:silence 2.5,mag 0.8", "always: sp 15" }, { 0.3, "Final Exam", "all:mag 1.5,weaken 25/6", "always: sp 30, spd 20" } } },
+	the_puppeteer = { "The Puppeteer", "s1 hair=swept:white hat=tophat face=paint top=suit held=yarn c=crimson/black", "9 1.75 1.3 112", "orb", "Dance|8|rand*2:mag 1.1,taunt 2", "every 8 > self:summon puppet 1",
+		{ { 0.7, "Curtain Up", "self:summon puppet 3", "always: sp 15" }, { 0.3, "Nobody Claps", "all:mag 1.5,wound 40/8", "always: sp 30, spd 25" } } },
+	well_thing = { "What Lives Below", "beast=octopus c=black/violet", "9.8 1.8 1.4 102", "orb", "Down You Go|8|far:mag 1.8,stun 0.8; all:slow 20/4", "late: dmg 15",
+		{ { 0.7, "Many Arms", "rand*8:dmg 0.45,slow 20/4", "always: atk 15, sp 15" }, { 0.35, "No Bottom", "all:mag 1.5,blind 30/6", "always: sp 30, atk 30, spd 20" } } },
+
+	station_computer = { "The Station Computer", "beast=eye c=white/red", "9.4 1.8 1.6 106", "laser", "Cannot Allow That|8|strong:mag 2,silence 2", "every 9 > rand*2:mag 0.6",
+		{ { 0.65, "Opening the Airlock", "all:dmg 0.9,knock 4", "always: sp 15" }, { 0.3, "Shutting Down", "all:mag 1.6,drain 30", "always: sp 35, spd 20" } } },
+	moon_worm = { "The Moon Worm", "beast=worm c=white/slate", "10 1.75 1.8 96", "bite", "Swallow the Ground|8|splash:dmg 1.9,knock 3", "onhurt 12% cd3 > self:sdef 8/8",
+		{ { 0.65, "Tunnels", "self:evaup 40/5; far:dmg 2,stun 1", "always: atk 15" }, { 0.3, "Hungry Again", "all:dmg 1.5,sunder 25/6", "always: atk 35, spd 20" } } },
+	exhibit_nine = { "Exhibit Nine", "beast=mimic c=violet/lime", "9.6 1.85 1.5 110", "bite", "Out of the Cage|7|strong:leap,dmg 2,leech 50", "vshigh: dmg 20",
+		{ { 0.7, "Open the Others", "self:summon spider 2,summon wolf_pup 2", "always: spd 15" }, { 0.3, "Do Not Feed", "all:dmg 1.4,poison 0.2/6", "always: atk 35, spd 20" } } },
+	blank_page = { "The Blank Page", "beast=page c=white/silver", "10.5 1.9 1.6 112", "star", "Erase|8|all:mag 1.1,dispel 2,sunder 20/5", "every 10 > strong:mag 1.3",
+		{ { 0.7, "Never Drawn", "self:summon clone 3", "always: sp 15" }, { 0.4, "Off the Edge", "all:mag 1.2,knock 4,mark 25/8", "always: spd 20, sp 20" }, { 0.15, "Start Again", "self:heal 3,shield 3", "always: dmg 25" } } },
+}
+
+return { rows = rows, bosses = bosses }

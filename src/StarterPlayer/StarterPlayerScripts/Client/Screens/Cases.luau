@@ -546,7 +546,7 @@ end
 -- shelf ---------------------------------------------------------------------------
 function Screen.build(ctx: any, params: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local selected = params.id and CasesData.byId[params.id] or CasesData.list[1]
 	local listW = 196
 	local list = UI.scroll(root, { 10, 8, listW, -8 }, { list = 6 })

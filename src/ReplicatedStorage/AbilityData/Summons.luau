@@ -13,5 +13,9 @@ return {
 	clone = { name = "Clone", look = "beast=ghost c=purple/violet", hp = 0.3, atk = 0.6, def = 0.5, spd = 130, range = 1.6, style = "slash", life = 10 },
 	wisp = { name = "Wisp", look = "beast=flame c=cyan/white", hp = 0.18, atk = 0.5, def = 0.3, spd = 120, range = 8, style = "spark", life = 12 },
 	sprout = { name = "Sprout", look = "beast=treant c=green/brown", hp = 0.55, atk = 0.35, def = 0.9, spd = 85, range = 1.6, style = "smash", life = 16, threat = 2 },
+	rat = { name = "Rat", look = "beast=rat c=slate/tan", hp = 0.25, atk = 0.5, def = 0.5, spd = 130, range = 1.6, style = "bite", life = 13 },
+	bee = { name = "Bee", look = "beast=bee c=yellow/white", hp = 0.18, atk = 0.55, def = 0.4, spd = 132, range = 1.6, style = "stab", life = 12 },
+	spider = { name = "Spider", look = "beast=spider c=lime/violet", hp = 0.3, atk = 0.55, def = 0.6, spd = 122, range = 1.6, style = "bite", life = 13 },
+	puppet = { name = "Puppet", look = "s2 hair=short:red hat=cap face=paint top=vest held=scissors c=red/yellow", hp = 0.35, atk = 0.55, def = 0.6, spd = 116, range = 1.6, style = "stab", life = 14 },
 	crew = { name = "Deckhand", look = "s3 hair=short:black hat=bandana top=vest held=cutlass c=navy/red", hp = 0.4, atk = 0.5, def = 0.7, spd = 105, range = 1.6, style = "slash", life = 14 },
 } :: { [string]: any }

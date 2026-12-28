@@ -4,7 +4,8 @@
 local Level = { TRADE = 10, PER_MINUTE = 10, PER_ROOM = 5 }
 
 function Level.need(level: number): number
-	return 20 + 8 * (level - 1)
+	-- quick up to level 10, then each one takes longer: 16 minutes at 20, half an hour at 30, over an hour at 50
+	return math.floor(20 + 8 * (level - 1) + 0.5 * math.max(level - 10, 0) ^ 2)
 end
 
 -- level, XP into it, XP it needs
@@ -18,7 +19,7 @@ function Level.of(xp: number): (number, number, number)
 end
 
 function Level.reward(level: number): { [string]: number }
-	return { coins = 60 + 30 * level, gems = level % 5 == 0 and 15 or 3 }
+	return { coins = 60 + 30 * level, gems = level % 5 == 0 and 15 + level // 2 or 3 + level // 10, tome_large = level % 10 == 0 and 2 or nil }
 end
 
 -- Rough minutes of play left until trading opens.

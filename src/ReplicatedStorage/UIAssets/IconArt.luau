@@ -81,6 +81,7 @@ return {
 	flask = "...bbbb\n...XxxX\n....xX\n....xX\n...xxXX\n..xppppX\n.xPPpppqX\nxPxpppppqX\nxPppPpppqX\nxppppppqqX\n.XXXXXXXX",
 	torch = ".....o\n....ooo\n...ooYo.o\n...oYYoo\n..ooYxYoo\n..ooYxYo\n...ooYoo\n...bbbb\n....bB\n....bB\n....bB\n....bn\n.....n",
 	trident = "p...p...p\npp..p..pp\n.p..p..p\n.pp.p.pp\n..ppppp\n....P\n....P\n....b\n....b\n....b\n....b\n....b\n....n",
+	map = "..............\npppp..pppp.ppp\npPPpppPPPpppPp\npPPPqPPPPPqPPp\npPPkqPPPrPqPPp\npPkPqPPrrrqPPp\npkPPqkPPrPqPPp\npPPPqPkPPPkPPp\npPPPqPPkkkPPPp\npPPPqPPPPPqPPp\npPpppPPppppPPp\nppp..pppp..ppp",
 	-- things for the odd crafts
 	chair = "pp\npPp\n.pPpppp\n.pPPPPpq\n.pPPPPpq\n.pPppppq\n.pp...qqp\n.pPppppppp\n.qqqqqqqqq\n..gg...gg\n...gg.gg\n....ggg\n...gg.gg\n..gg...gg",
 	fish = "....pppp\n..ppPPPppp..pp\n.pPPPPPpppppPp\npPkPPppppqqpq\nppPPppppqq.qpq\n.qqpppqqq..qq\n...qqqq",

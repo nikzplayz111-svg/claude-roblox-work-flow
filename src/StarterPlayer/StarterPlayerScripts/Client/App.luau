@@ -38,7 +38,9 @@ local function buildTop(def: any)
 	end
 	local h = UI.topHeight
 	local bar = UI.frame(UI.topLayer, { 0, 0, 0, h }, Theme.ink)
-	UI.frame(bar, { 0, -0.01, 0, 3 }, Theme.trim)
+	UI.wall(bar, { h = h, bw = 84, bh = 21, stone = Theme.hex(0x2A2731), seed = 3 })
+	UI.frame(bar, { 0, -0.01, 0, 5 }, Theme.ink)
+	UI.frame(bar, { 0, -2, 0, 3 }, Theme.trim)
 	local x = UI.topLeft + 8
 	local cy = math.floor((h - 3) / 2)
 	if App.current ~= "Home" then
@@ -47,7 +49,9 @@ local function buildTop(def: any)
 		end })
 		x += 54
 	end
-	UI.text(bar, def.title, { x, 0, 300, h - 3 }, { font = "title", size = 12, color = Theme.gold })
+	UI.torch(bar, x + 4, 7)
+	UI.text(bar, def.title, { x + 30, 0, 300, h - 3 }, { font = "title", size = 12, color = Theme.gold, stroke = 2, z = 3 })
+	UI.torch(bar, x + 38 + #def.title * (UI.scale < 0.96 and 9 or 7), 7)
 	local right = UI.topRight + 8
 	for i = #Theme.currencyOrder, 1, -1 do
 		local key = Theme.currencyOrder[i]

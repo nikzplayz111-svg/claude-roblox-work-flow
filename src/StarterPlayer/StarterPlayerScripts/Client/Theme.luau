@@ -1,19 +1,20 @@
 --!strict
--- Colours and fonts for the whole interface.
+-- Colours and fonts for the whole interface: stone, old bronze, wood and torchlight.
 local function hex(n: number): Color3
 	return Color3.fromRGB(bit32.rshift(n, 16), bit32.band(bit32.rshift(n, 8), 255), bit32.band(n, 255))
 end
 
 local Theme = {
 	hex = hex,
-	ink = hex(0x120D22), -- outlines, deepest shade
-	night = hex(0x1B1530), -- screen background
-	panel = hex(0x2D2547),
-	raised = hex(0x3D3360),
-	slot = hex(0x221B38),
-	trim = hex(0x6A5A9C),
+	ink = hex(0x0F0D12), -- outlines, deepest shade
+	night = hex(0x1B1922), -- screen background
+	mortar = hex(0x131118), -- between the stones of a wall
+	panel = hex(0x302C38),
+	raised = hex(0x494453),
+	slot = hex(0x1F1C25),
+	trim = hex(0x8C7A5C),
 	text = hex(0xF6F0DE),
-	muted = hex(0xB3A8CF),
+	muted = hex(0xBFB4A6),
 	gold = hex(0xF2BE2E),
 	good = hex(0x74DB74),
 	bad = hex(0xFF7272),

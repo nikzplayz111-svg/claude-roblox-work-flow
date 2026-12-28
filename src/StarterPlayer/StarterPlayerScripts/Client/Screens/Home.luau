@@ -191,6 +191,7 @@ function Home.build(ctx: any)
 
 	-- navigation
 	local bar = UI.frame(root, { 0, -0.01, 0, navH }, Theme.ink, { ZIndex = 6 })
+	UI.wall(bar, { h = navH, bw = 84, bh = 21, stone = Theme.hex(0x2A2731), seed = 5 })
 	UI.frame(bar, { 0, 0, 0, 3 }, Theme.trim)
 	local badges = {}
 	for i, n in NAV do

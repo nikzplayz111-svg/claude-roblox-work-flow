@@ -242,8 +242,13 @@ if game:GetService("RunService"):IsStudio() then
 			if unlock and i <= unlock then
 				Data.get(player).cleared[d.id] = 1
 				Data.mark(player, "cleared", d.id)
+				for _, h in give.hidden and d.hidden or {} do
+					Data.get(player).cleared[h.id] = 1
+					Data.mark(player, "cleared", h.id)
+				end
 			end
 		end
+		give.hidden = nil
 		Economy.grant(player, give)
 		RS.Remotes.Push:FireClient(player, "patch", Data.takePatch(player))
 	end

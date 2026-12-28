@@ -29,7 +29,7 @@ function Scene.build(parent: Instance, w: number, h: number, dungeon: any, horiz
 	for i = 1, 4 do
 		UI.frame(root, { 0, floorY - (5 - i) * floorY * 0.17, 0, floorY * 0.17 + 1 }, hex(pal[1]):Lerp(hex(pal[2]), i * 0.22))
 	end
-	local rng = Random.new(dungeon.i * 77)
+	local rng = Random.new((dungeon.seed or dungeon.i) * 77)
 	-- far silhouettes, then near scenery
 	local layers = {}
 	local function row(size: number, y: number, step: number, c1: any, c2: any, fade: number, z: number)

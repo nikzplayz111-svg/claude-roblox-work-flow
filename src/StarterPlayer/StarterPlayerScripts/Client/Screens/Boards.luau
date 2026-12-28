@@ -25,7 +25,7 @@ local NOTE = {
 
 function Screen.build(ctx: any, params: any)
 	local root, W = ctx.root, ctx.W
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	params.tab = params.tab or "infinity"
 	local data: any = nil
 	local note = UI.text(root, "", { 14, 50, -14, 20 }, { size = 15, color = Theme.muted, trunc = true })

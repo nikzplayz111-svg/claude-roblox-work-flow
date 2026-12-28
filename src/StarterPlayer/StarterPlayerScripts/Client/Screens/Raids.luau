@@ -16,7 +16,7 @@ local Screen = { title = "RAIDS", song = "menu" }
 
 function Screen.build(ctx: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	local groups: { any } = {}
 	local topH = math.floor((H - 28) * 0.56)
 	local top = UI.frame(root, { 10, 8, -10, topH })

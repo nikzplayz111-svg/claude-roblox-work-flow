@@ -16,7 +16,7 @@ local view = { tab = "DAILY" }
 
 function Screen.build(ctx: any, params: any)
 	local root, W = ctx.root, ctx.W
-	UI.frame(root, { 0, 0, 0, 0 }, Theme.night)
+	UI.wall(root)
 	if params.tab then
 		view.tab = params.tab
 	end

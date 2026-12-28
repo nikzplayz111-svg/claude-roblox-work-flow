@@ -143,6 +143,12 @@ function Battle.build(ctx: any, params: any)
 		UI.tip(cell, "<b>" .. boon.name .. "</b>\n" .. (boon.text or Describe.hooks(Ability.parseHooks(boon.hooks))))
 		blessed += 1
 	end
+	if not duel and not raid and not infinity and dungeon.rule then
+		local cell = UI.panel(hud, { left + 96 + #run.rooms * 27, 25, 23, 22 }, { color = Theme.slot, edge = Theme.bad, notch = 2, flat = true })
+		UI.icon(cell, "scroll", 0xFF7272, { "c", "c", 18, 18 })
+		UI.tip(cell, "<b>Rule of this place</b>\n" .. table.concat(Dungeons.ruleText(dungeon, Describe.hooks), "\n"))
+		blessed = 1
+	end
 	local right = UI.topRight + 10
 	local leaveBtn: any, speedBtn: any
 	speedBtn = UI.button(hud, { -(right + 48), 8, 56, 34 }, { text = speed .. "x", kind = "plain", size = 12, name = "Speed", tip = raid and "A raid runs at one speed for everyone" or State.topSpeed() < Config.MAX_PLAYBACK_SPEED and not State.p.iron and "Playback speed. 3x is in the shop." or "Playback speed", disabled = raid ~= nil, why = "A raid runs at one speed for everyone.", onClick = function()
@@ -1795,7 +1801,7 @@ function Battle.build(ctx: any, params: any)
 		elseif room.index > 1 and pips[room.index - 1] then
 			UI.frame(pips[room.index - 1], { 0, 0, 0, 0 }, Theme.ink, { BackgroundTransparency = 0.5, ZIndex = 5 })
 		end
-		curtain(weekly and duel.foe:upper() or duel and "YOU  VS  " .. duel.foe:upper() or infinity and "FLOOR " .. room.index or "ROOM " .. room.index .. " OF " .. #run.rooms, weekly and "One minute. Hit it as hard as you can!" or (ROOM_NAME :: any)[room.kind] .. (room.dared and ", HARDER: DOUBLE LOOT" or ""), room.kind == "boss" and Theme.bad or room.kind == "elite" and Theme.hex(0xB36BF2) or Theme.gold)
+		curtain(weekly and duel.foe:upper() or duel and "YOU  VS  " .. duel.foe:upper() or infinity and "FLOOR " .. room.index or "ROOM " .. room.index .. " OF " .. #run.rooms, weekly and "One minute. Hit it as hard as you can!" or room.index == 1 and not duel and not raid and not infinity and dungeon.rule and Dungeons.ruleText(dungeon, Describe.hooks)[1] or (ROOM_NAME :: any)[room.kind] .. (room.dared and ", HARDER: DOUBLE LOOT" or ""), room.kind == "boss" and Theme.bad or room.kind == "elite" and Theme.hex(0xB36BF2) or Theme.gold)
 		Sfx.play("step")
 		Sfx.song(duel and not weekly and "duel" or room.kind == "boss" and "boss" or "battle")
 		for _, u in units do

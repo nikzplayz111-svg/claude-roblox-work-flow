@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 28 December 2026. The last saved place version is 98. It has **not been published**.
+As of 28 December 2026. The last saved place version is 105. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -37,6 +37,11 @@ As of 28 December 2026. The last saved place version is 98. It has **not been pu
     with 10,291 fixed recipes, ingots, boss marks and Nightmare Shards, potions, mixes and meals, and a new screen.
 23. "5,000 to 10,000 craftable items, creative ones, joke crafts and some really overpowered ones." So: 5,000 jokes and 36 wonders, with 40
     new icons, on two new tabs of the crafting screen.
+
+24. "A lot of dungeons, grindy but not too grindy, be creative, harder to get levels as you go on, a more dungeon-like look." So: 40 hidden
+    dungeons with their own bosses and rules, 90 new enemies, slower late levels with bigger gifts, three new goals and a daily quest for them, and stone walls,
+    torches, chains and wood on every screen. The owner also said "use Figma for UI". Figma was not connected, so the look was made
+    directly in the game.
 
 ## Ideas that were offered but not approved
 
