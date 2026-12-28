@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Crafting. Left: what kind of thing. Middle: the recipe book, about 10,000 recipes, to search and
+	Crafting. Left: what kind of thing. Middle: the recipe book, about 15,000 recipes, to search and
 	filter. Right: the recipe itself, what it needs and what comes out. IMPROVE is the workbench for
 	gear you already have. The rules and prices are in Shared.Crafting, the recipes in ItemData.Recipes.
 	A recipe always makes the same item; good work at the forge only makes its stats higher.

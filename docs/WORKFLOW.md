@@ -70,6 +70,9 @@ On that phone add 47 to every x (the notch). Afterwards always `:StopSimulationA
 Movement: record with `video_capture`, then `tools/contact-sheet.ps1` makes one picture out of many frames. A fight ends within seconds, so
 the boss of the week (it lasts up to a minute) is the best place to look at effects and the camera.
 
+Videos for the game page: use the simulated device `hd_1080`, one recording lasts at most 30 seconds. Record one boss fight with the sound effects off for clean
+music and lay it under the muted clips. Roblox wants real gameplay, no spoken words, no advertising text, and gives 3 uploads a month.
+
 At the end read the console. These lines are normal in Studio: the DataStore ones ("Saving is off in this Studio session") and
 "EditableImage is not accessible". Anything else is a bug. Then stop the playtest you started.
 

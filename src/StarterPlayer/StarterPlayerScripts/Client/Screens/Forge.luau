@@ -466,7 +466,7 @@ function Screen.build(ctx: any, params: any)
 
 	-- stage 3 ---------------------------------------------------------------------------------
 	local function quench(): (number?, number)
-		if not explain(3, "flask", 0x4FA4F7, "QUENCH IT", "The metal is cooling. Tap to plunge it into the " .. liquid .. " when the marker reaches the bright line.") then
+		if not explain(3, "flask", 0x4FA4F7, "QUENCH IT", "Tap to plunge it into the " .. liquid .. " when the marker reaches the bright line.") then
 			return nil, 0
 		end
 		clearMeter()
