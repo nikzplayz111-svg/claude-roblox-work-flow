@@ -131,11 +131,11 @@ function Crafting.benchWhy(op: string, item: any, level: number): string?
 	local def, i = Items.get(item.id), Rarity.index(item.r)
 	if op == "reforge" and Items.qualityOf(item) >= 100 then
 		return "This piece is already perfect."
-	elseif op == "effect" and def.relic then
-		return "A relic keeps its own effect."
+	elseif op == "effect" and def.fixed then
+		return "This piece keeps its own effect."
 	elseif op == "merge" then
-		if def.relic then
-			return "Relics do not merge."
+		if def.fixed then
+			return "There is only one kind of this. It does not merge."
 		elseif i >= 5 then
 			return "Merging goes up to Legendary."
 		elseif i == 4 and not Crafting.can(level, "top") then
@@ -146,7 +146,7 @@ function Crafting.benchWhy(op: string, item: any, level: number): string?
 end
 
 --[[ The pieces a merge uses up: the weakest spares of the same type and rarity. Worn, locked,
-	upgraded, relic and masterwork pieces are never taken. The screen shows this list and the
+	upgraded, relic, odd and masterwork pieces are never taken. The screen shows this list and the
 	server picks it again, so what you see is what goes. ]]
 function Crafting.feed(p: any, uid: string): { string }
 	local target = p.items[uid]
@@ -161,7 +161,7 @@ function Crafting.feed(p: any, uid: string): { string }
 	for other, item in p.items do
 		if other ~= uid and item.r == target.r and item.lv == 0 and not item.lk and not worn[other] and (item.q or 0) < Bulk.MASTERWORK then
 			local def = Items.get(item.id)
-			if def.slot == slot and not def.relic then
+			if def.slot == slot and not def.fixed then
 				table.insert(list, { uid = other, score = Items.sellValue(item) * Items.quality(item.q) })
 			end
 		end

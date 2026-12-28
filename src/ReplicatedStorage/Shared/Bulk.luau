@@ -51,7 +51,7 @@ function Bulk.pick(p: any, limit: number, keepBest: boolean?): any
 			local item = e.item
 			if Rarity.index(item.r) > math.min(limit, Bulk.MAX_RARITY) then
 				continue
-			elseif item.lk or item.lv > 0 or e.def.relic or (item.q or 0) >= Bulk.MASTERWORK or keepBest and i <= Bulk.KEEP then
+			elseif item.lk or item.lv > 0 or e.def.fixed or (item.q or 0) >= Bulk.MASTERWORK or keepBest and i <= Bulk.KEEP then
 				out.kept += 1
 				continue
 			end

@@ -16,6 +16,8 @@ local Forge = require(RS.CharacterData.Forge)
 local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
 local Recipes = require(RS.ItemData.Recipes)
+local Oddities = require(RS.ItemData.Oddities)
+local IconArt = require(RS.UIAssets.IconArt) :: any
 local Shop = require(RS.ItemData.Shop)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Enemies = require(RS.DungeonData.Enemies)
@@ -220,6 +222,41 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 				checkHooks("power " .. key, e)
 			end
 		end
+	end
+	for _, thing in Oddities.things do
+		if not Items.basesBySlot[thing.slot] or not LookSpec.colors[thing.color] or not IconArt[thing.icon] then
+			bad("odd " .. thing.key, "bad slot, colour or icon")
+		end
+		for _, version in Oddities.versions do
+			local id = Oddities.id(thing, version)
+			local ok, e = pcall(Items.hooks, { id = id, r = version.rarity })
+			local def = Items.get(id)
+			if not ok then
+				bad("item " .. id, tostring(e))
+			elseif version.color and not LookSpec.colors[version.color] then
+				bad("item " .. id, "bad colour")
+			elseif seen[def.name] then
+				bad("item " .. id, "same name as " .. seen[def.name])
+			else
+				seen[def.name] = id
+				checkHooks("item " .. id, e)
+			end
+			count += 1
+		end
+		task.wait()
+	end
+	for _, w in Oddities.wonders do
+		local ok, e = pcall(Items.hooks, { id = w.id, r = w.rarity })
+		if not ok then
+			bad(w.id, tostring(e))
+		else
+			checkHooks(w.id, e)
+		end
+		if not Items.basesBySlot[w.slot] or not LookSpec.colors[w.color] or not IconArt[w.icon] or seen[w.name] then
+			bad(w.id, "bad slot, colour, icon or name")
+		end
+		seen[w.name] = w.id
+		count += 1
 	end
 	for key in Items.relics do
 		local ok, e = pcall(Items.hooks, { id = key, r = "Legendary" })

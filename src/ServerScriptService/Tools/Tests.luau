@@ -1622,6 +1622,53 @@ function Tests.crafting()
 	check("a sold piece cannot be finished", not call(pl, "forge.finish", {}) and not p.items[blade])
 	check("one session, one result", not call(pl, "forge.finish", {}))
 
+	-- jokes and wonders
+	local Oddities = require(RS.ItemData.Oddities)
+	local Bulk = require(RS.Shared.Bulk)
+	rich()
+	atLevel(20)
+	p.items = {}
+	local jokes = {}
+	for i, w in Oddities.wonders do
+		rich()
+		ok, r = call(pl, "craft", { id = w.id })
+		local item = ok and p.items[r.item.uid]
+		if not item or item.id ~= w.id or item.r ~= w.rarity or next(Items.stats(item)) == nil or #Items.describe(item) < 5 then
+			table.insert(jokes, w.id)
+		end
+	end
+	check("every wonder can be made once you have it all", #jokes == 0 and bag() == #Oddities.wonders, jokes)
+	jokes = {}
+	for i, thing in Oddities.things do
+		local version = Oddities.versions[(i * 7) % #Oddities.versions + 1]
+		rich()
+		p.items = {}
+		ok, r = call(pl, "craft", { id = Oddities.id(thing, version) })
+		local item = ok and p.items[r.item.uid]
+		if not item or item.r ~= version.rarity or Items.get(item.id).slot ~= thing.slot then
+			table.insert(jokes, thing.key)
+		end
+	end
+	check("the version decides the rarity", #jokes == 0, jokes)
+	coins = p.coins
+	check("no made-up jokes", not call(pl, "craft", { id = "odd.rubber_duck.shiny" }) and not call(pl, "craft", { id = "odd.duck.haunted" }) and not call(pl, "craft", { id = "wonder.nothing" }) and not call(pl, "craft", { id = "odd.rubber_duck" }) and p.coins == coins)
+	p.items = {}
+	local duck = give("odd.rubber_duck.haunted", "Rare")
+	for _ = 1, 3 do
+		give("odd.rubber_duck.haunted", "Rare")
+	end
+	check("a joke keeps its effect, never merges and is never fed", not call(pl, "craft.effect", { uid = duck, power = "dawn" }) and not call(pl, "craft.merge", { uid = duck, feed = {} }) and #Crafting.feed(p, give("ring.mossbound." .. Items.powersBySlot.Charm[1], "Rare")) == 0 and p.items[duck].id == "odd.rubber_duck.haunted" and p.coins == coins)
+	check("clearing the bag leaves them alone", #Bulk.pick(p, 3, false).uids <= 1)
+	check("the strong ones need bad ideas and Nightmare shards", (function()
+		for _, w in Oddities.wonders do
+			local mats = Recipes.get(w.id).mats
+			if w.strong and (not mats.bad_idea or Rarity.index(w.rarity) >= 7 and (mats.nightmare_shard or 0) < 2 * (Recipes.get(of[w.rarity]).mats.nightmare_shard or 0)) then
+				return false
+			end
+		end
+		return true
+	end)())
+
 	-- everything a hero can be given stays sane with a bath
 	check("a bath is a small bonus on every item", (function()
 		for _, slot in Items.slots do

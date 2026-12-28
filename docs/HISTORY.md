@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 28 December 2026. The last saved place version is 95. It has **not been published**.
+As of 28 December 2026. The last saved place version is 98. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -35,6 +35,8 @@ As of 28 December 2026. The last saved place version is 95. It has **not been pu
 22. "Too easy to get anything above Rare when crafting. No rarity from quality, quality only boosts the stats. A fixed item when crafting,
     10,000 craftable items, potions and more, some really hard to craft, and a crafting screen ten times better." So: a recipe book
     with 10,291 fixed recipes, ingots, boss marks and Nightmare Shards, potions, mixes and meals, and a new screen.
+23. "5,000 to 10,000 craftable items, creative ones, joke crafts and some really overpowered ones." So: 5,000 jokes and 36 wonders, with 40
+    new icons, on two new tabs of the crafting screen.
 
 ## Ideas that were offered but not approved
 

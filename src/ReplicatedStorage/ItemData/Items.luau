@@ -4,7 +4,8 @@
 		base   (36) sets type, main stats, playstyle and who can use it
 		origin (30) sets the dungeon it drops in, its tier and a secondary stat
 		power  (6 per type, 12 for charms) sets the special effect
-	That makes 8,640 definitions that differ in numbers and effect, plus boss relics.
+	That makes 8,640 definitions that differ in numbers and effect, plus boss relics, plus
+	5,036 odd pieces that can only be crafted (Oddities).
 	Definitions are built on demand, so the catalogue costs nothing until used.
 
 	A hero carries four items: one weapon, two different pieces of gear and one charm.
@@ -18,6 +19,7 @@ local Ability = require(RS.AbilityData.Ability)
 local Describe = require(RS.AbilityData.Describe)
 local Config = require(RS.Shared.Config)
 local Rarity = require(RS.Shared.Rarity)
+local Oddities = require(script.Parent.Oddities)
 
 local Items = {}
 
@@ -28,6 +30,7 @@ Items.isGear = { Helmet = true, Armor = true, Boots = true } :: { [string]: bool
 local STRENGTH = { Weapon = 1.15, Helmet = 1.5, Armor = 1.5, Boots = 1.5, Charm = 1.35 } :: { [string]: number }
 -- What a one-stat charm gives at tier 1, Common.
 local ONE = { hp = 50, atk = 10, sp = 10, def = 12, res = 12, crit = 5, cdmg = 13, eva = 3.5, acc = 7, spd = 7, regen = 0.8 } :: { [string]: number }
+local PLACES = { "forest", "castle", "crypt", "desert", "frozen", "lava", "cyber", "sky", "shadow", "cosmic" }
 local CHARM_WAKES = Rarity.index("Legendary")
 
 local CASTER = { "Mage", "Support", "Summoner", "Controller", "Specialist" }
@@ -164,9 +167,18 @@ function Items.get(id: string): any
 	if def then
 		return def
 	end
-	local relic = Items.relics[id]
-	if relic then
-		def = { id = id, name = relic[1], slot = "Charm", dungeon = relic[2], tier = relic[3], stats = relic[4], template = relic[5], icon = relic[6], color = relic[7], flavor = relic[8], relic = true }
+	local relic, wonder = Items.relics[id], Oddities.wonder[id]
+	local thing, version = Oddities.split(id)
+	if thing or wonder then
+		-- fixed: it keeps its own effect, and never merges
+		local from, stats = wonder or thing, {}
+		for stat, v in from.stats do
+			stats[stat] = v * STRENGTH[from.slot]
+		end
+		def = { id = id, name = wonder and wonder.name or version.name .. " " .. thing.name, slot = from.slot, dungeon = PLACES[from.place], tier = from.place, stats = stats,
+			template = wonder and wonder.effect or thing.effect .. " & " .. version.effect, icon = from.icon, color = version and version.color or from.color, flavor = from.line, fixed = true, odd = true }
+	elseif relic then
+		def = { fixed = true, id = id, name = relic[1], slot = "Charm", dungeon = relic[2], tier = relic[3], stats = relic[4], template = relic[5], icon = relic[6], color = relic[7], flavor = relic[8], relic = true }
 	else
 		local b, o, p = id:match("^([%a_]+)%.([%a_]+)%.([%a_]+)$")
 		local base, origin, power = Items.bases[b or ""], Items.origins[o or ""], Items.powers[p or ""]
@@ -345,7 +357,7 @@ function Items.count(): number
 	for _ in Items.relics do
 		n += 1
 	end
-	return n
+	return n + Oddities.count()
 end
 
 return Items

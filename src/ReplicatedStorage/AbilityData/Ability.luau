@@ -128,7 +128,7 @@ function Ability.parseHooks(text: string): { Hook }
 			local hook: Hook = { kind = "trigger", on = words[1], chance = 100, cd = 0, segs = Ability.parse(body) }
 			for i = 2, #words do
 				local w = words[i]
-				if w:match("^%d+%%$") then
+				if w:match("^[%d%.]+%%$") then
 					hook.chance = tonumber(w:sub(1, -2))
 				elseif w:match("^cd[%d%.]+$") then
 					hook.cd = tonumber(w:sub(3))

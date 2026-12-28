@@ -403,7 +403,7 @@ H["craft.effect"] = function(player: Player, a: any)
 	local item = type(a.uid) == "string" and Data.get(player).items[a.uid]
 	local def = item and Items.get(item.id)
 	local power = type(a.power) == "string" and Items.powers[a.power]
-	if def and not def.relic and (not power or power[2] ~= def.slot) then
+	if def and not def.fixed and (not power or power[2] ~= def.slot) then
 		return false, "That effect does not fit."
 	elseif def and def.power == a.power then
 		return false, "It already has that effect."

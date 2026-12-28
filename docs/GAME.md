@@ -76,7 +76,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 ## Content and numbers
 
 - 27,289 heroes: 180 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
-- 8,650 items, 66 enemies, 10,291 recipes.
+- 13,686 items, 66 enemies, 15,331 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
 - Ten finishes: Normal, Gold, Shadow, Neon, Ancient, Corrupted, Diamond, Rainbow, Galaxy, Cosmic.
@@ -114,10 +114,14 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Base** (`Shared.Base`): 8 rooms, 9 pieces of furniture, 7 heroes, 8 shelf places, 34 trophies that must be won.
 - **Forge** (`Shared.Smithing`): heat, hammer, quench. The server works the score out again from the raw taps. Bad work is never worse than
   quick craft.
-- **Recipes** (`ItemData.Recipes`): 10,291. One recipe, one fixed thing. Every one of the 8,640 pieces of gear has its own, at a rarity that
+- **Recipes** (`ItemData.Recipes`): 15,331. One recipe, one fixed thing. Every one of the 8,640 pieces of gear has its own, at a rarity that
   only depends on its id: in each place 210 Common, 210 Uncommon, 190 Rare, 120 Epic, 70 Legendary, 35 Mythic, 17 Divine, 8 Celestial,
-  3 Transcendent and 1 Secret. Ten relics from Legendary to Secret, 1,500 potions, 40 meals, 46 parts, 5 books and keys. `get(id)` builds a
+  3 Transcendent and 1 Secret. Ten relics from Legendary to Secret, 1,500 potions, 40 meals, 50 parts, 5 books and keys. `get(id)` builds a
   recipe, `book(tab)` lists them for the screen, `maker(material)` finds what makes an ingredient.
+- **Jokes and wonders** (`ItemData.Oddities`): 100 everyday things (ten per place) in 50 versions, so 5,000 jokes; the version adds a second effect
+  and fixes the rarity. 36 wonders are one of a kind: 14 only for laughs, 22 far too strong. They take Bad Ideas, a made part. Nothing here
+  ever drops, merges, changes its effect or goes in a bulk sale (`def.fixed`). Measured with five heroes wearing the same piece against a
+  cosmic Nightmare boss: strong wonders hold 1.1 to 1.9 times what gear of their own rarity does, the best Secret ones 2.3 to 3.1 times.
 - **What a rarity costs**, in runs of its dungeon: Rare about 2, Epic 4 to 8, Legendary 10 to 30, Mythic 25 to 110, Divine 40 and more,
   Transcendent about 200 Nightmare runs, Secret more still. Epic needs fine ingots, Legendary a perfect ingot and a boss mark (10% per boss on Normal, 40% on
   Nightmare), Divine and up Nightmare Shards (one per Nightmare boss), Secret perfect ingots from all ten places. The bill is `BILL`.
