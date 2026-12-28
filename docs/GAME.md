@@ -78,7 +78,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 ## Content and numbers
 
 - 27,289 heroes: 180 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
-- 13,686 items, 156 enemies, 50 dungeons, 15,331 recipes.
+- 13,702 items, 156 enemies, 50 dungeons, 15,347 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
 - Ten finishes: Normal, Gold, Shadow, Neon, Ancient, Corrupted, Diamond, Rainbow, Galaxy, Cosmic.
@@ -127,12 +127,14 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Base** (`Shared.Base`): 8 rooms, 9 pieces of furniture, 7 heroes, 8 shelf places, 34 trophies that must be won.
 - **Forge** (`Shared.Smithing`): heat, hammer, quench. The server works the score out again from the raw taps. Bad work is never worse than
   quick craft.
-- **Recipes** (`ItemData.Recipes`): 15,331. One recipe, one fixed thing. Every one of the 8,640 pieces of gear has its own, at a rarity that
+- **Recipes** (`ItemData.Recipes`): 15,347. One recipe, one fixed thing. Every one of the 8,640 pieces of gear has its own, at a rarity that
   only depends on its id: in each place 210 Common, 210 Uncommon, 190 Rare, 120 Epic, 70 Legendary, 35 Mythic, 17 Divine, 8 Celestial,
   3 Transcendent and 1 Secret. Ten relics from Legendary to Secret, 1,500 potions, 40 meals, 50 parts, 5 books and keys. `get(id)` builds a
   recipe, `book(tab)` lists them for the screen, `maker(material)` finds what makes an ingredient.
-- **Jokes and wonders** (`ItemData.Oddities`): 100 everyday things (ten per place) in 50 versions, so 5,000 jokes; the version adds a second effect
-  and fixes the rarity. 36 wonders are one of a kind: 14 only for laughs, 22 far too strong. They take Bad Ideas, a made part. Nothing here
+- **Special pieces, wonders and jokes** (`ItemData.Specials`): 100 special pieces (ten per place: a flail, a harpoon, a chainsaw) in 50 versions, so
+  5,000; the version adds a second effect, fixes the rarity, and wants a fitting potion worked into the metal (a Venomous one takes Thorn
+  Potions), or an easier one while the place of that potion is still ahead. 22 wonders are one of a kind and far too strong; they are built
+  around Wonder Cores, a made part. 30 jokes, most of them weak, three as strong as wonders. Nothing here
   ever drops, merges, changes its effect or goes in a bulk sale (`def.fixed`). Measured with five heroes wearing the same piece against a
   cosmic Nightmare boss: strong wonders hold 1.1 to 1.9 times what gear of their own rarity does, the best Secret ones 2.3 to 3.1 times.
 - **What a rarity costs**, in runs of its dungeon: Rare about 2, Epic 4 to 8, Legendary 10 to 30, Mythic 25 to 110, Divine 40 and more,

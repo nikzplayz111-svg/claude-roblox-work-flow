@@ -5,7 +5,7 @@
 		origin (30) sets the dungeon it drops in, its tier and a secondary stat
 		power  (6 per type, 12 for charms) sets the special effect
 	That makes 8,640 definitions that differ in numbers and effect, plus boss relics, plus
-	5,036 odd pieces that can only be crafted (Oddities).
+	5,052 pieces that can only be crafted (Specials).
 	Definitions are built on demand, so the catalogue costs nothing until used.
 
 	A hero carries four items: one weapon, two different pieces of gear and one charm.
@@ -19,7 +19,7 @@ local Ability = require(RS.AbilityData.Ability)
 local Describe = require(RS.AbilityData.Describe)
 local Config = require(RS.Shared.Config)
 local Rarity = require(RS.Shared.Rarity)
-local Oddities = require(script.Parent.Oddities)
+local Specials = require(script.Parent.Specials)
 
 local Items = {}
 
@@ -167,16 +167,16 @@ function Items.get(id: string): any
 	if def then
 		return def
 	end
-	local relic, wonder = Items.relics[id], Oddities.wonder[id]
-	local thing, version = Oddities.split(id)
-	if thing or wonder then
+	local relic, single = Items.relics[id], Specials.single[id]
+	local thing, version = Specials.split(id)
+	if thing or single then
 		-- fixed: it keeps its own effect, and never merges
-		local from, stats = wonder or thing, {}
+		local from, stats = single or thing, {}
 		for stat, v in from.stats do
 			stats[stat] = v * STRENGTH[from.slot]
 		end
-		def = { id = id, name = wonder and wonder.name or version.name .. " " .. thing.name, slot = from.slot, dungeon = PLACES[from.place], tier = from.place, stats = stats,
-			template = wonder and wonder.effect or thing.effect .. " & " .. version.effect, icon = from.icon, color = version and version.color or from.color, flavor = from.line, fixed = true, odd = true }
+		def = { id = id, name = single and single.name or version.name .. " " .. thing.name, slot = from.slot, dungeon = PLACES[from.place], tier = from.place, stats = stats,
+			template = single and single.effect or thing.effect .. " & " .. version.effect, icon = from.icon, color = version and version.color or from.color, flavor = from.line, fixed = true, special = true }
 	elseif relic then
 		def = { fixed = true, id = id, name = relic[1], slot = "Charm", dungeon = relic[2], tier = relic[3], stats = relic[4], template = relic[5], icon = relic[6], color = relic[7], flavor = relic[8], relic = true }
 	else
@@ -357,7 +357,7 @@ function Items.count(): number
 	for _ in Items.relics do
 		n += 1
 	end
-	return n + Oddities.count()
+	return n + Specials.count()
 end
 
 return Items

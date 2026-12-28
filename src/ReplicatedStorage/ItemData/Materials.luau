@@ -46,10 +46,11 @@ local list: { [string]: { any } } = {
 	rift_key = { "Rift Key", "key", "Epic", "key", "violet", "Opens one Nightmare dungeon run. Dropped by Expert bosses, or crafted.", 100 },
 	nightmare_shard = { "Nightmare Shard", "material", "Mythic", "shard", "magenta", "Only Nightmare bosses drop it. The best gear cannot be made without.", 400 },
 	-- what jokes are made of
-	duct_tape = { "Duct Tape", "material", "Common", "tape", "silver", "Fixes anything once. Holds the sillier things together.", 1 },
+	duct_tape = { "Duct Tape", "material", "Common", "tape", "silver", "Fixes anything once. Holds joke items together.", 1 },
 	googly_eyes = { "Googly Eyes", "material", "Rare", "eyes", "white", "Now it looks back at you.", 12 },
 	glitter = { "Glitter", "material", "Epic", "dust", "pink", "It never comes off. Never.", 60 },
-	bad_idea = { "Bad Idea", "material", "Mythic", "question", "magenta", "Somebody should have said no. Goes into things that are far too strong.", 900 },
+	-- what wonders are built around
+	wonder_core = { "Wonder Core", "material", "Mythic", "spark", "magenta", "It is warm, and it hums. Every wonder is built around these.", 900 },
 	-- treasures: made to be sold, or kept for the shelf
 	cracked_teacup = { "Cracked Teacup", "treasure", "Common", "cup", "white", "The set is complete, except for all the others.", 40 },
 	brass_compass = { "Brass Compass", "treasure", "Uncommon", "compass", "gold", "Points at regret.", 90 },

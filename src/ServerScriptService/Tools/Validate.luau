@@ -16,7 +16,7 @@ local Forge = require(RS.CharacterData.Forge)
 local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
 local Recipes = require(RS.ItemData.Recipes)
-local Oddities = require(RS.ItemData.Oddities)
+local Specials = require(RS.ItemData.Specials)
 local IconArt = require(RS.UIAssets.IconArt) :: any
 local Shop = require(RS.ItemData.Shop)
 local Dungeons = require(RS.DungeonData.Dungeons)
@@ -224,12 +224,12 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 			end
 		end
 	end
-	for _, thing in Oddities.things do
+	for _, thing in Specials.things do
 		if not Items.basesBySlot[thing.slot] or not LookSpec.colors[thing.color] or not IconArt[thing.icon] then
-			bad("odd " .. thing.key, "bad slot, colour or icon")
+			bad("special " .. thing.key, "bad slot, colour or icon")
 		end
-		for _, version in Oddities.versions do
-			local id = Oddities.id(thing, version)
+		for _, version in Specials.versions do
+			local id = Specials.id(thing, version)
 			local ok, e = pcall(Items.hooks, { id = id, r = version.rarity })
 			local def = Items.get(id)
 			if not ok then
@@ -246,7 +246,7 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 		end
 		task.wait()
 	end
-	for _, w in Oddities.wonders do
+	for _, w in Specials.single do
 		local ok, e = pcall(Items.hooks, { id = w.id, r = w.rarity })
 		if not ok then
 			bad(w.id, tostring(e))

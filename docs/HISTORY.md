@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 28 December 2026. The last saved place version is 105. It has **not been published**.
+As of 28 December 2026. The last saved place version is 107. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -42,6 +42,8 @@ As of 28 December 2026. The last saved place version is 105. It has **not been p
     dungeons with their own bosses and rules, 90 new enemies, slower late levels with bigger gifts, three new goals and a daily quest for them, and stone walls,
     torches, chains and wood on every screen. The owner also said "use Figma for UI". Figma was not connected, so the look was made
     directly in the game.
+25. "Not 5,000 joke crafts, only a small amount. At least 8,000 usable crafts, from not good to overpowered." So: the jokes went down to 30, and
+    5,000 real special pieces with 54 new icons took their place. The wonders got serious names. Weapons, potions and all: 15,317 crafts that are no joke.
 
 ## Ideas that were offered but not approved
 

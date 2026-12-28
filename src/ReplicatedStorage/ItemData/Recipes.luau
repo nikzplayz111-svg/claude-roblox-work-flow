@@ -3,8 +3,9 @@
 	The recipe book. Every recipe makes one fixed thing: what you see is what you get.
 		gear     every weapon, helmet, armor, boots and charm there is, each at one fixed rarity (8,640)
 		relics   the ten boss relics, from Legendary up to Secret
-		odd      100 silly things in 50 versions each (Oddities)
-		wonders  36 one-of-a-kind pieces, some only jokes and some far too strong
+		special  100 special pieces in 50 versions each (Specials)
+		wonders  22 one-of-a-kind pieces, the strongest gear there is
+		jokes    30 silly pieces
 		potions  24 kinds in 5 strengths, and every mix of two
 		food     four dishes from every place
 		parts    ingots, refined finds, evolution materials
@@ -23,9 +24,9 @@ local Rarity = require(RS.Shared.Rarity)
 local Items = require(script.Parent.Items)
 local Materials = require(script.Parent.Materials)
 local Brews = require(script.Parent.Brews)
-local Oddities = require(script.Parent.Oddities)
+local Specials = require(script.Parent.Specials)
 
-local Recipes = { tabs = { "Weapon", "Helmet", "Armor", "Boots", "Charm", "Relic", "Odd", "Wonder", "Potion", "Food", "Part", "Book" } }
+local Recipes = { tabs = { "Weapon", "Helmet", "Armor", "Boots", "Charm", "Special", "Relic", "Wonder", "Potion", "Food", "Part", "Book", "Joke" } }
 
 -- Smith level a rarity takes.
 Recipes.SMITH = { Common = 1, Uncommon = 1, Rare = 4, Epic = 8, Legendary = 12, Mythic = 15, Divine = 17, Celestial = 18, Transcendent = 19, Secret = 20 } :: { [string]: number }
@@ -133,8 +134,8 @@ end
 function Recipes.rarityOf(itemId: string): string?
 	if rarities[itemId] then
 		return rarities[itemId]
-	elseif Oddities.rarityOf(itemId) then
-		return Oddities.rarityOf(itemId)
+	elseif Specials.rarityOf(itemId) then
+		return Specials.rarityOf(itemId)
 	end
 	local origin = Items.origins[itemId:match("^[%a_]+%.([%a_]+)%.") or ""]
 	if origin and not ranked[origin[2] ] then
@@ -145,7 +146,7 @@ end
 
 -- everything that is not gear --------------------------------------------------------------
 local byId: { [string]: any } = {}
-local rest: { [string]: { any } } = { Relic = {}, Wonder = {}, Potion = {}, Food = {}, Part = {}, Book = {} }
+local rest: { [string]: { any } } = { Relic = {}, Wonder = {}, Joke = {}, Potion = {}, Food = {}, Part = {}, Book = {} }
 local makers: { [string]: any } = {}
 
 local function add(tab: string, r: any)
@@ -193,17 +194,19 @@ for i, d in Dungeons.list do
 	end
 end
 
--- What holds the jokes together, and what makes a wonder a wonder.
+-- What holds the jokes together, and what a wonder is built around.
 make("Part", "duct_tape", 1, { mossbark = 3 }, 20, { smith = 1, out = { mat = "duct_tape", n = 2 } })
 make("Part", "googly_eyes", 1, { duct_tape = 2, heartwood = 1 }, 80, { smith = 3, xp = 4 })
 make("Part", "glitter", 1, { googly_eyes = 2, boss_sigil = 1 }, 400, { smith = 7, xp = 12, essence = 8 })
-make("Part", "bad_idea", 1, { glitter = 5, nightmare_shard = 1 }, 10000, { smith = 14, xp = 80, essence = 100 })
+make("Part", "wonder_core", 2, { ingot_castle_2 = 4, boss_sigil = 6, nightmare_shard = 1 }, 12000, { smith = 14, xp = 80, essence = 140 })
 
--- What an odd piece takes on top of the usual price of its rarity.
-local SILLY = { Common = { duct_tape = 1 }, Uncommon = { duct_tape = 3 }, Rare = { googly_eyes = 1 }, Epic = { googly_eyes = 3 }, Legendary = { glitter = 2 }, Mythic = { glitter = 5 }, Divine = { bad_idea = 1 }, Celestial = { bad_idea = 2 }, Transcendent = { bad_idea = 4 }, Secret = { bad_idea = 8 } } :: { [string]: { [string]: number } }
--- The strong wonders cost twice the usual, and this many bad ideas.
-local IDEAS = { Mythic = 2, Divine = 5, Celestial = 9, Transcendent = 14, Secret = 25 } :: { [string]: number }
-for _, w in Oddities.wonders do
+-- What a joke takes on top of the usual price of its rarity.
+local SILLY = { Common = { duct_tape = 1 }, Uncommon = { duct_tape = 3 }, Rare = { googly_eyes = 1 }, Epic = { googly_eyes = 3 }, Legendary = { glitter = 2 }, Mythic = { glitter = 5 } } :: { [string]: { [string]: number } }
+-- The potion worked into a special piece: { strength, how many }.
+local BREW = { Uncommon = { 1, 1 }, Rare = { 2, 1 }, Epic = { 2, 2 }, Legendary = { 3, 2 }, Mythic = { 4, 2 }, Divine = { 5, 2 }, Celestial = { 5, 3 }, Transcendent = { 5, 5 }, Secret = { 5, 10 } } :: { [string]: { number } }
+-- Wonders cost twice the usual, and this many cores.
+local CORES = { Mythic = 2, Divine = 5, Celestial = 9, Transcendent = 14, Secret = 25 } :: { [string]: number }
+for _, w in Specials.single do
 	local mats, coins, essence = bill(w.rarity, w.place)
 	if w.strong then
 		for key, n in mats do
@@ -211,7 +214,7 @@ for _, w in Oddities.wonders do
 		end
 		coins *= 2
 		essence = (essence or 0) * 2
-		mats.bad_idea = IDEAS[w.rarity]
+		mats.wonder_core = CORES[w.rarity]
 	else
 		for key, n in SILLY[w.rarity] do
 			mats[key] = n
@@ -220,14 +223,14 @@ for _, w in Oddities.wonders do
 	for key, n in w.extra do
 		mats[key] = (mats[key] or 0) + n
 	end
-	if w.key == "everything_sandwich" then
+	if w.key == "endless_feast" then
 		for _, d in Dungeons.list do
 			for _, dish in Brews.dishes do
 				mats["meal_" .. d.id .. "_" .. dish.key] = 5
 			end
 		end
 	end
-	add("Wonder", { id = w.id, name = w.name, icon = w.icon, color = w.color, rarity = w.rarity, place = w.place, unlock = Dungeons.list[w.place].id, mats = mats, coins = coins, essence = essence, out = { item = w.id, r = w.rarity } })
+	add(w.id:match("^joke") and "Joke" or "Wonder", { id = w.id, name = w.name, icon = w.icon, color = w.color, rarity = w.rarity, place = w.place, unlock = Dungeons.list[w.place].id, mats = mats, coins = coins, essence = essence, out = { item = w.id, r = w.rarity } })
 end
 
 -- Potions. A stronger one takes two of the strength below; a mix takes one of each.
@@ -275,12 +278,13 @@ function Recipes.get(id: any): any
 	local def = Items.get(id)
 	local place = Dungeons.get(def.dungeon).i
 	local mats, coins, essence = bill(rarity, place)
-	if def.odd then
-		for key, n in SILLY[rarity] do
-			mats[key] = n
-		end
+	local _, version = Specials.split(id)
+	local brew = version and BREW[rarity]
+	if brew then
+		local kind = Brews.byKey[version.brew]
+		mats[Brews.id(if kind.place <= place then kind.key else version.brew2, nil, brew[1])] = brew[2]
 	end
-	local r = { id = id, name = def.name, tab = def.odd and "Odd" or def.slot, icon = def.icon, color = def.color, rarity = rarity, place = place, unlock = def.dungeon, smith = Recipes.SMITH[rarity], mats = mats, coins = coins, essence = essence, out = { item = id, r = rarity } }
+	local r = { id = id, name = def.name, tab = version and "Special" or def.slot, icon = def.icon, color = def.color, rarity = rarity, place = place, unlock = def.dungeon, smith = Recipes.SMITH[rarity], mats = mats, coins = coins, essence = essence, out = { item = id, r = rarity } }
 	byId[id] = r
 	return r
 end
@@ -298,13 +302,14 @@ function Recipes.book(tab: string): { any }
 		return books[tab]
 	end
 	local list = rest[tab]
-	if tab == "Odd" then
+	if tab == "Special" then
 		list = {}
-		for _, thing in Oddities.things do
-			for _, version in Oddities.versions do
+		for i, thing in Specials.things do
+			for j, version in Specials.versions do
 				local name = version.name .. " " .. thing.name
-				table.insert(list, { id = Oddities.id(thing, version), name = name, first = version.name, second = thing.name, low = name:lower() .. " " .. thing.slot:lower(), tab = tab, rarity = version.rarity, place = thing.place,
-					unlock = Dungeons.list[thing.place].id, smith = Recipes.SMITH[version.rarity], icon = thing.icon, color = version.color or thing.color, power = version.key })
+				table.insert(list, { id = Specials.id(thing, version), name = name, first = version.name, second = thing.name, low = name:lower() .. " " .. thing.slot:lower(), tab = tab, rarity = version.rarity, place = thing.place,
+					unlock = Dungeons.list[thing.place].id, smith = Recipes.SMITH[version.rarity], icon = thing.icon, color = version.color or thing.color, power = version.key,
+					mix = (j - i) % #Specials.versions * 1000 + i }) -- the order to show them in, so neighbours differ
 			end
 		end
 	elseif not list then
@@ -329,7 +334,7 @@ function Recipes.book(tab: string): { any }
 end
 
 function Recipes.count(): number
-	local n = #Oddities.things * #Oddities.versions
+	local n = #Specials.things * #Specials.versions
 	for _, list in rest do
 		n += #list
 	end

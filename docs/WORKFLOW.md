@@ -29,7 +29,7 @@ return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 
 return require(game.ServerScriptService.Tools.Tests).extras()     -- 41 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
 return require(game.ServerScriptService.Tools.Tests).profiles()   -- 49 checks; not at the same time as run()
-return require(game.ServerScriptService.Tools.Tests).crafting()   -- 54 checks, a few seconds
+return require(game.ServerScriptService.Tools.Tests).crafting()   -- 55 checks, a few seconds
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
 ```

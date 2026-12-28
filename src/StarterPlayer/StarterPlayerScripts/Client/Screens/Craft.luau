@@ -20,7 +20,7 @@ local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
 local Recipes = require(RS.ItemData.Recipes)
 local Brews = require(RS.ItemData.Brews)
-local Oddities = require(RS.ItemData.Oddities)
+local Specials = require(RS.ItemData.Specials)
 local Crafting = require(RS.Shared.Crafting)
 local Rarity = require(RS.Shared.Rarity)
 local Stats = require(RS.Shared.Stats)
@@ -32,9 +32,9 @@ local Screen = { title = "CRAFT", song = "menu" }
 -- { tab, words on the button, icon, colour }
 local TABS = {
 	{ "Pins", "Pinned", "star", 0xF2BE2E }, { "Weapon", "Weapons", "sword", 0xCBD7E6 }, { "Helmet", "Helmets", "helm", 0x8FB4E0 }, { "Armor", "Armor", "plate", 0x9AA7C8 },
-	{ "Boots", "Boots", "boots", 0xC98F55 }, { "Charm", "Charms", "ring", 0xF2BE2E }, { "Relic", "Relics", "heart", 0xE0506A }, { "Odd", "Jokes", "duck", 0xF7D94C }, { "Wonder", "Wonders", "button", 0xE0506A },
+	{ "Boots", "Boots", "boots", 0xC98F55 }, { "Charm", "Charms", "ring", 0xF2BE2E }, { "Special", "Special", "katana", 0xA878F0 }, { "Relic", "Relics", "heart", 0xE0506A }, { "Wonder", "Wonders", "sun", 0xF2A73B },
 	{ "Potion", "Potions", "potion", 0xE86AD0 },
-	{ "Food", "Food", "meat", 0xE08A3A }, { "Part", "Parts", "ingot", 0xCBD7E6 }, { "Book", "Books", "book", 0x4FA4F7 },
+	{ "Food", "Food", "meat", 0xE08A3A }, { "Part", "Parts", "ingot", 0xCBD7E6 }, { "Book", "Books", "book", 0x4FA4F7 }, { "Joke", "Jokes", "duck", 0xF7D94C },
 } :: { { any } }
 local SORTS = { "Ready first", "Easiest first", "Rarest first" }
 local view = { tab = "Weapon", place = nil :: any, rarity = nil :: string?, effect = nil :: string?, text = "", ready = false, sort = 1, id = nil :: string?, n = 1, item = nil :: string?, filter = "All", trail = {} :: { string } }
@@ -353,10 +353,10 @@ function Screen.build(ctx: any, params: any)
 	end
 	-- Potions, books, relics and pins are few enough to show from everywhere at once.
 	local function hasPlaces(): boolean
-		return view.tab ~= "Pins" and view.tab ~= "Book" and view.tab ~= "Relic" and view.tab ~= "Potion" and view.tab ~= "Wonder"
+		return view.tab ~= "Pins" and view.tab ~= "Book" and view.tab ~= "Relic" and view.tab ~= "Potion" and view.tab ~= "Wonder" and view.tab ~= "Joke"
 	end
 	local function hasEffects(): boolean
-		return Items.powersBySlot[view.tab] ~= nil or view.tab == "Potion" or view.tab == "Odd"
+		return Items.powersBySlot[view.tab] ~= nil or view.tab == "Potion" or view.tab == "Special"
 	end
 
 	local function gather()
@@ -405,6 +405,8 @@ function Screen.build(ctx: any, params: any)
 		table.sort(out, function(a, b)
 			if rank[a] ~= rank[b] then
 				return rank[a] < rank[b]
+			elseif a.mix and b.mix then
+				return a.mix < b.mix
 			end
 			return a.name < b.name
 		end)
@@ -570,7 +572,7 @@ function Screen.build(ctx: any, params: any)
 		local nx = sh + 10
 		UI.text(stage, r.name, { nx, 5, -36, small and 32 or 38 }, { size = (small or #r.name > 28) and 14.5 or 17, font = "bold", wrap = true, valign = "c", color = rar.color })
 		local kind = gear and Items.get(r.out.item).slot or r.tab == "Part" and "Part" or r.tab == "Book" and (r.id == "rift_key" and "Key" or "Book") or r.tab
-		UI.text(stage, r.rarity .. " " .. (r.tab == "Relic" and "relic" or r.tab == "Wonder" and "wonder, " .. kind:lower() or kind:lower()), { nx, small and 37 or 45, -8, 16 }, { size = 14.5, font = "bold" })
+		UI.text(stage, r.rarity .. " " .. (r.tab == "Relic" and "relic" or (r.tab == "Wonder" or r.tab == "Joke") and r.tab:lower() .. ", " .. kind:lower() or kind:lower()), { nx, small and 37 or 45, -8, 16 }, { size = 14.5, font = "bold" })
 		local made = State.p.made[r.id]
 		UI.text(stage, made and "Made " .. UI.short(made) .. (made == 1 and " time" or " times") or "First time: double XP", { nx, small and 52 or 63, -8, 15 }, { size = 13.5, color = made and Theme.muted or Theme.gold })
 		local pinned = State.p.pins[r.id] == true
@@ -641,7 +643,7 @@ function Screen.build(ctx: any, params: any)
 		local quick = Crafting.quick(level)
 		if gear then
 			local id, rarity = r.out.item, r.out.r
-			local line = Items.get(id).odd and Items.get(id).flavor
+			local line = Items.get(id).special and Items.get(id).flavor
 			if line then
 				local rows = math.ceil(#line * 7.6 / (iw - 14))
 				UI.text(info, line, { 0, iy, -12, rows * 16 + 2 }, { size = 14.5, wrap = true, valign = "t", color = Theme.text })
@@ -870,13 +872,13 @@ function Screen.build(ctx: any, params: any)
 			end)
 		end)
 		if hasEffects() then
-			local potion, odd = view.tab == "Potion", view.tab == "Odd"
-			local name = view.effect and (odd and Oddities.version[view.effect].name or potion and Brews.byKey[view.effect].name or capital(Items.powers[view.effect][1]))
-			filter("Effect", "spark", view.effect and 0xC08CFF or 0x8E99B0, name or odd and "All versions" or "All effects", view.effect ~= nil, function()
+			local potion, special = view.tab == "Potion", view.tab == "Special"
+			local name = view.effect and (special and Specials.version[view.effect].name or potion and Brews.byKey[view.effect].name or capital(Items.powers[view.effect][1]))
+			filter("Effect", "spark", view.effect and 0xC08CFF or 0x8E99B0, name or special and "All versions" or "All effects", view.effect ~= nil, function()
 				local rows: { any } = { { icon = "spark", color = 0x8E99B0, name = "All effects", text = "Show everything." } }
-				if odd then
+				if special then
 					rows[1].name = "All versions"
-					for _, v in Oddities.versions do
+					for _, v in Specials.versions do
 						table.insert(rows, { key = v.key, icon = "spark", color = Rarity.get(v.rarity).color, name = v.name, nameColor = Rarity.get(v.rarity).color, note = v.rarity, text = Describe.hooks(Ability.parseHooks(v.effect)) })
 					end
 				elseif potion then
@@ -889,7 +891,7 @@ function Screen.build(ctx: any, params: any)
 						table.insert(rows, { key = key, icon = "spark", color = 0xC08CFF, name = capital(Items.powers[key][1]), text = Items.describe({ id = Items.basesBySlot[view.tab][1] .. ".mossbound." .. key, r = r }) })
 					end
 				end
-				choose(odd and "WHICH VERSION?" or "WHICH EFFECT?", odd and "Every thing can be made in every version. The version adds a second effect and decides the rarity." or potion and "A mix has two of these at once." or view.tab == "Charm" and "A charm's effect wakes up at Legendary. The numbers are for a Legendary charm." or "The numbers are for an Epic piece. They grow with the rarity.", rows, view.effect, function(pick)
+				choose(special and "WHICH VERSION?" or "WHICH EFFECT?", special and "Every special piece can be made in every version. The version adds a second effect and decides the rarity." or potion and "A mix has two of these at once." or view.tab == "Charm" and "A charm's effect wakes up at Legendary. The numbers are for a Legendary charm." or "The numbers are for an Epic piece. They grow with the rarity.", rows, view.effect, function(pick)
 					view.effect = pick
 					drawTab()
 				end)
