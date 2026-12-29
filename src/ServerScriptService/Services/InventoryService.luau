@@ -248,12 +248,25 @@ local function payFor(player: Player, a: any, n: number?): (any, string?)
 	local why = Crafting.why(p, r, level)
 	if why then
 		return nil, why
-	elseif r.out.item and Economy.count(p.items) >= Economy.itemCapacity(player) then
+	end
+	-- finished pieces that go in: only spare ones, the least good first
+	local uids: { string }, all = {}, true
+	if r.pieces then
+		uids, all = Crafting.pieces(r, Crafting.spares(p))
+		if not all then
+			return nil, "You need the finished pieces first. Worn, locked and upgraded ones are not used."
+		end
+	end
+	if r.out.item and Economy.count(p.items) - #uids >= Economy.itemCapacity(player) then
 		return nil, "Your bag is full. Sell some gear first."
 	end
 	local ok, err = Economy.spend(player, Crafting.cost(r, level, n))
 	if not ok then
 		return nil, err
+	end
+	for _, uid in uids do
+		p.items[uid] = nil
+		Data.mark(player, "items", uid)
 	end
 	return r
 end

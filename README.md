@@ -7,15 +7,17 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 
 - Cases with listed odds, opened one, ten, a hundred or as many as you can afford at a time
 - Over 27,000 heroes from real jobs and hobbies, with their own looks, skills and finishes
-- Automatic battles and 110 dungeons, all the way to level 530, plus an endless Infinity dungeon
+- Automatic battles and 50 dungeons (28 of them hidden), all the way to level 530, plus an endless Infinity dungeon
 - 45 raids for up to four players, with 12 to 20 enemies in every fight and invitations for friends
-- A list for every dungeon and raid of what it can drop, with rarities and chances
+- A list for every dungeon and raid of what it can drop, with rarities and chances. Most loot has its own two or three dungeons, most drops
+  suit your heroes, and the farther you go, the stronger and rarer it gets
 - A choice after every room: one of three blessings (or let the game pick), and whether the next fight is a harder one for double loot
 - Three stars to earn on every difficulty of every dungeon
-- Loot, four item slots per hero, and a recipe book with more than 25,000 recipes: gear, relics, potions, food and the ingots they need.
+- Loot, four item slots per hero, and a searchable recipe book with more than 25,000 recipes: gear, relics, potions, food and the ingots they need.
+  Thousands of them take things you crafted before, and a recipe tree shows every step.
   Every recipe always makes the same thing; your timing at the forge decides how high its stats are
 - A smith with 20 levels who learns rarer recipes, and a workbench that improves the gear you already have
-- Duels, trading from player level 10, and leaderboards
+- Duels, trading from player level 10, chat, and leaderboards across all servers
 - Hero pairs with team-up attacks, prestige for maxed heroes, and set bonuses from the collection book
 - A boss of the week that all players fight together, guilds with raids and weekly chests, and a base to decorate
 - A battle camera that follows the action, and a low effects mode for weak devices
@@ -66,6 +68,7 @@ In the Studio command bar:
 ```lua
 print(require(game.ServerScriptService.Tools.Tests).run())
 print(require(game.ServerScriptService.Tools.Tests).more())
+print(require(game.ServerScriptService.Tools.Tests).extras())
 print(require(game.ServerScriptService.Tools.Tests).guildRaid())
 print(require(game.ServerScriptService.Tools.Tests).profiles())
 print(require(game.ServerScriptService.Tools.Tests).crafting())

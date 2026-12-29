@@ -65,6 +65,11 @@ sure it matches Studio: other people or sessions may have worked on the place si
 - Joke items stay few (30). At least 8,000 crafts must be real, usable things, from weak to overpowered, the strong ones much harder to make.
 - Raids: four heroes per player, 12 to 20 enemies in every fight, 40 to 50 raids that follow the levels up to 530, each one its own. The owner set all of that.
 - The LOOT window shows exactly what drops. Loot chances live in `ItemData.Drops` only; the server rolls with the same numbers.
+- There are exactly 50 dungeons (22 lands, 28 hidden), as the owner asked. Closed hidden dungeons stay in the data: raids and old saves use them.
+- Most loot belongs to two or three dungeons, the rarest to one. Only what everybody always needs drops widely. Loot should mostly be useful to
+  the player's own heroes, and the farther a dungeon is, the stronger and rarer its loot.
+- The game should be slightly grindy: a beginner must not be able to craft much. Nothing may ask for something that opens later than itself.
+- Roblox's own chat stays on. It starts closed; the button at the top left opens it.
 - Ironman profiles buy nothing, craft nothing, trade nothing and get half the prizes. Passes never count for them.
 - Passes and products on Roblox cannot be deleted once made. Look at the existing ones before creating any.
 - No heroes based on real famous people or brands without their permission, not even with a letter changed.
@@ -85,9 +90,9 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()` | 144, 60, 48, 5, 52, 55 and 26 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()` | 145, 60, 50, 5, 54, 66 and 29 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
-| `tools/studio/client-check.luau` | 48 modules, none bad |
+| `tools/studio/client-check.luau` | 49 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |
 | Play it, on desktop and on a simulated phone | looks right, console clean |
 

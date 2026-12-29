@@ -4,6 +4,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Characters = require(RS.CharacterData.Characters)
 local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
+local Drops = require(RS.ItemData.Drops)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Rarity = require(RS.Shared.Rarity)
 local Stats = require(RS.Shared.Stats)
@@ -182,6 +183,11 @@ function Cards.item(parent: Instance, onClick: ((data: any) -> ())?): any
 				if not data.selected then
 					edge = mine and Theme.good or edge
 				end
+			elseif data.better then
+				strip.Visible = true
+				strip.BackgroundColor3 = Theme.onTeam
+				stripText.Text = "UPGRADE"
+				level.Position = UDim2.new(0, 6, 1, -33)
 			end
 		else
 			base, edge = Theme.slot, Theme.ink
@@ -222,7 +228,8 @@ function Cards.info(key: string): (string, any, string, string)
 		return cur.icon, cur.color, cur.name, cur.tip
 	end
 	local m = Materials.get(key)
-	return m.icon, m.color, m.name, m.desc .. (sources[key] and "\n" .. sources[key] .. "." or "")
+	local from = Drops.whereText(key) or sources[key] and sources[key] .. "."
+	return m.icon, m.color, m.name, m.desc .. (from and "\n" .. from or "")
 end
 
 local function sortedKeys(bundle: { [string]: number }): { string }
@@ -346,7 +353,37 @@ function Cards.chips(parent: Instance, x: number, y: number, width: number, name
 	return cy - y + 32
 end
 
--- Item name, rarity, stats (against another item if given) and effect. Returns height.
+-- How high a text gets in a width, for the body font. A letter is half as wide as it is high.
+function Cards.textHeight(text: string, w: number, size: number): number
+	local rows, room = 0, math.max(math.floor(w / (size * 0.5)), 4)
+	for _, line in text:split("\n") do
+		local at = 0
+		rows += 1
+		for word in line:gmatch("%S+") do
+			if at > 0 and at + 1 + #word > room then
+				rows += 1
+				at = #word
+			else
+				at += (at > 0 and 1 or 0) + #word
+			end
+		end
+	end
+	return math.ceil(rows * size * 1.06) + 2
+end
+
+-- What an item does, one line for each effect. Returns the height.
+function Cards.effectLines(parent: Instance, x: number, y: number, w: number, lines: { string }, size: number?): number
+	local s, cy = size or 15, y
+	for _, line in lines do
+		local h = Cards.textHeight(line, w - 20, s)
+		UI.icon(parent, "spark", 0x6DB9F2, { x, cy + 1, 14, 14 })
+		UI.text(parent, line, { x + 20, cy, w - 20, h }, { size = s, wrap = true, valign = "t", color = Theme.info })
+		cy += h + 3
+	end
+	return cy - y
+end
+
+-- Item name, rarity, stats (against another item if given), what it does and what it is. Returns height.
 function Cards.itemText(parent: Instance, x: number, y: number, w: number, item: any, against: any?): number
 	local def, r = Items.get(item.id), Rarity.get(item.r)
 	UI.text(parent, def.name, { x, y, w, 34 }, { size = 17, font = "bold", color = r.color, wrap = true, valign = "t" })
@@ -372,18 +409,31 @@ function Cards.itemText(parent: Instance, x: number, y: number, w: number, item:
 			cy += 19
 		end
 	end
-	local effect = UI.text(parent, Items.describe(item) .. Items.note(item), { x, cy + 4, w, 60 }, { size = 15, wrap = true, valign = "t", color = Theme.info })
-	local lines = math.ceil(#effect.Text * 7.6 / w) + 1
-	effect.Size = UDim2.fromOffset(w, lines * 16)
-	cy += lines * 16 + 6
+	cy += 5
+	cy += Cards.effectLines(parent, x, cy, w, Items.effects(item)) + 3
+	local note = Items.note(item):gsub("^%s+", "")
+	if #note > 0 then
+		local h = Cards.textHeight(note, w, 14.5)
+		UI.text(parent, note, { x, cy, w, h }, { size = 14.5, wrap = true, valign = "t", color = Theme.gold })
+		cy += h + 4
+	end
+	local about = Items.about(item.id)
+	local ah = Cards.textHeight(about, w, 15)
+	UI.text(parent, about, { x, cy, w, ah }, { size = 15, wrap = true, valign = "t", color = Theme.text })
+	cy += ah + 5
 	if def.roles then
 		local who = "For: " .. table.concat(def.roles, ", ")
 		local rows = math.ceil(#who * 7.4 / (w - 20))
 		UI.text(parent, who, { x, cy, w, rows * 15 + 2 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
 		cy += rows * 15 + 6
 	end
-	UI.text(parent, def.flavor, { x, cy, w, 32 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
-	return cy + 34 - y
+	local from = Drops.whereText(item.id)
+	if from then
+		local h = Cards.textHeight(from, w, 14)
+		UI.text(parent, from, { x, cy, w, h }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
+		cy += h + 4
+	end
+	return cy + 4 - y
 end
 
 return Cards

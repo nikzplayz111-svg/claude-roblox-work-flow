@@ -241,6 +241,31 @@ function Smithy.scene(w: number, h: number, mini: boolean?): any
 	end }
 end
 
+-- A wooden board in an iron frame, for the recipes to hang on.
+function Smithy.board(parent: Instance, at: { any }, h: number): Frame
+	local board = UI.frame(parent, at, hex(INK), { Name = "Board", ClipsDescendants = true })
+	local r = Random.new(3)
+	local y = 3
+	while y < h - 3 do
+		local plank = UI.frame(board, { 3, y, -3, math.min(38, h - 3 - y) }, hex(({ 0x553A27, 0x5E412C, 0x4E3524 })[r:NextInteger(1, 3)]))
+		UI.frame(plank, { 0, 0, 0, 2 }, hex(0x73523A))
+		for _ = 1, 4 do
+			local grain = UI.frame(plank, { 0, r:NextInteger(8, 32), r:NextInteger(30, 90), 1 }, hex(0x412B1C))
+			grain.Position = UDim2.new(r:NextNumber(), 0, 0, grain.Position.Y.Offset)
+		end
+		y += 40
+	end
+	-- iron corners
+	for _, c in { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } do
+		local right, low = c[1] == 1, c[2] == 1
+		for _, s in { { 22, 7 }, { 7, 22 } } do
+			UI.frame(board, { right and -0.01 or 0, low and -0.01 or 0, s[1], s[2] }, hex(IRON), { ZIndex = 5 })
+		end
+		UI.frame(board, { right and -2 or 2, low and -2 or 2, 3, 3 }, hex(0xB4B1BF), { ZIndex = 6 })
+	end
+	return board
+end
+
 Smithy.brush, Smithy.solid = brush, solid -- the start screen draws its gate with these
 
 return Smithy

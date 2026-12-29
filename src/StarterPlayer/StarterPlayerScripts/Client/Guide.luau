@@ -15,10 +15,11 @@ local Cards = require(Client.Cards)
 local Daily = require(Client.Daily)
 local Quests = require(RS.QuestData.Quests)
 local Cases = require(RS.CaseData.Cases)
+local Dungeons = require(RS.DungeonData.Dungeons)
 local Config = require(RS.Shared.Config)
 local Progress = require(RS.Shared.Progress)
 
-local Guide = { active = false, step = 1, replaying = false, visited = false, lesson = nil :: string? }
+local Guide = { active = false, step = 1, replaying = false, visited = false, lesson = nil :: string?, chosen = false }
 
 local function onTeam(): number
 	return State.count(State.p.teams[State.p.team].slots) - (function()
@@ -43,7 +44,8 @@ local function freeCase(): string?
 end
 
 type Hint = { on: string | (() -> any), say: string, at: string? }
-type Step = { name: string, visit: string, done: () -> boolean, hints: { [string]: Hint } }
+-- look: instead of hints, for a step that must look at more than the open screen. Returns { say, target }.
+type Step = { name: string, visit: string, done: () -> boolean, hints: { [string]: Hint }, look: (() -> (string?, GuiObject?))? }
 
 local function openHint(say: string): Hint
 	return { on = function()
@@ -51,6 +53,46 @@ local function openHint(say: string): Hint
 		-- App.shown is the case that is open on the shelf
 		return id and App.shown ~= id and id or "Open1"
 	end, say = say }
+end
+
+-- Leads to the first hidden dungeon that is open and not beaten yet. They only show in the list
+-- under the land that is picked, so a new player walks right past them.
+local function toHidden(): (string?, GuiObject?)
+	local p, at = State.p, App.current
+	if at == "Results" then
+		return "", nil
+	elseif at ~= "Home" and at ~= "Dungeons" then
+		return nil, nil
+	end
+	local aim: any = nil
+	for _, d in Dungeons.hidden do
+		if (p.cleared[d.id] or 0) == 0 and Dungeons.isUnlocked(p.cleared, d.id, "Normal") then
+			aim = d
+			break
+		end
+	end
+	if not aim then
+		local land = Dungeons.list[1]
+		for _, d in Dungeons.list do
+			if Dungeons.isUnlocked(p.cleared, d.id, "Normal") then
+				land = d
+			end
+		end
+		return "Clear " .. land.name .. " first. A hidden dungeon opens right behind it.", Guide.find(at == "Home" and "Dungeons" or "Enter")
+	end
+	local land = Dungeons.get(aim.land)
+	if at == "Home" then
+		return "There are hidden dungeons too! Beating " .. land.name .. " opened one. Let's find it.", Guide.find("Dungeons")
+	end
+	local screen = UI.screenLayer:FindFirstChild("Dungeons")
+	if screen and screen:GetAttribute("id") == aim.id then
+		return "Hidden dungeons have their own RULE and pay more of one thing. Read it, then press ENTER.", Guide.find("Enter")
+	end
+	local button = Guide.find(aim.id)
+	if button then
+		return "There it is: " .. aim.name .. ". The small ones under a land are its hidden dungeons. Tap it.", button
+	end
+	return "Tap " .. land.name .. ". Its hidden dungeons show up right under it.", Guide.find(land.id)
 end
 
 local STEPS: { Step } = {
@@ -116,6 +158,15 @@ local STEPS: { Step } = {
 	end, hints = {
 		Home = { on = "Goal", say = "This box always shows your next goal. You finished one, so claim the reward." },
 	} },
+	{ name = "HIDDEN DUNGEON", visit = "Dungeons", done = function()
+		-- going in once is enough, won or lost
+		local screen = App.current == "Dungeons" and UI.screenLayer:FindFirstChild("Dungeons")
+		if screen then
+			local d = Dungeons.byId[screen:GetAttribute("id") or ""]
+			Guide.chosen = d ~= nil and d.land ~= nil
+		end
+		return (State.p.stats.hiddenruns or 0) > 0 or Guide.chosen and App.current == "Battle"
+	end, hints = {}, look = toHidden },
 }
 
 -- finding and pointing ----------------------------------------------------------------
@@ -345,6 +396,23 @@ LESSONS.j6 = { name = "HOW TO UPGRADE A SKILL", look = function()
 	return nil
 end }
 
+-- the two quests about hidden dungeons
+for _, id in { "j27", "j28" } do
+	LESSONS[id] = { name = "HOW TO FIND HIDDEN DUNGEONS", look = function()
+		local _, ready = State.quest((State.journeyStep()))
+		if ready then
+			if App.current == "Home" then
+				return "You did it! Claim your reward.", Guide.find("Goal")
+			elseif App.current == "Quests" then
+				return "You did it! Claim your reward.", Guide.find(id)
+			end
+			return nil, nil
+		end
+		local say, target = toHidden()
+		return say ~= "" and say or nil, target
+	end }
+end
+
 -- The GO button of a quest: opens the right screen, and shows how when there is a lesson for it.
 function Guide.go(q: any)
 	if LESSONS[q.id] and not Guide.active then
@@ -391,6 +459,9 @@ local function tick()
 		elseif step and Guide.visited then
 			Guide.step += 1
 			Guide.visited = false
+			if STEPS[Guide.step] and STEPS[Guide.step].visit == "Home" then
+				Guide.step += 1 -- nothing to walk to
+			end
 		end
 	else
 		while step and step.done() do
@@ -400,7 +471,7 @@ local function tick()
 		end
 	end
 	step = STEPS[Guide.step]
-	if not step or Guide.replaying and Guide.step == #STEPS then
+	if not step then
 		if not busyScreen() and App.current ~= "Battle" and App.current ~= "Results" then
 			Guide.finish(true)
 		else
@@ -412,7 +483,13 @@ local function tick()
 		layer.Visible = false
 		return
 	end
-	local hint = step.hints[App.current or ""]
+	local hint: Hint? = step.hints[App.current or ""]
+	if step.look then
+		local words, spot = step.look()
+		hint = if words then { say = words, on = function()
+			return spot
+		end } else nil
+	end
 	local name: any
 	local say = "Go back to carry on."
 	if hint then
@@ -450,7 +527,7 @@ end
 
 -- Picks up where the open profile is.
 function Guide.follow()
-	Guide.active, Guide.replaying, Guide.visited, Guide.lesson = false, false, false, nil
+	Guide.active, Guide.replaying, Guide.visited, Guide.lesson, Guide.chosen = false, false, false, nil, false
 	layer.Visible = false
 	Daily.again()
 	local p = State.p

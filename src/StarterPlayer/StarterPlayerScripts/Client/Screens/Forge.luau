@@ -226,7 +226,10 @@ function Screen.build(ctx: any, params: any)
 			down()
 		end
 	end)
-	ctx.track(UserInputService.InputBegan:Connect(function(input)
+	ctx.track(UserInputService.InputBegan:Connect(function(input, processed)
+		if processed and input.KeyCode == Enum.KeyCode.Space then
+			return -- somebody is typing in the chat
+		end
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
 			down()
 		end
@@ -604,7 +607,7 @@ function Screen.build(ctx: any, params: any)
 		local cost = got.again and Crafting.benchCost("reforge", item, level) or Crafting.cost(recipe, level)
 		local bw = (w - 48) / 3
 		local shown = os.clock()
-		UI.button(box, { 16, h - 54, bw, 40 }, { text = got.again and "TRY AGAIN" or "FORGE ANOTHER", name = "ForgeMore", size = 9, kind = "plain", disabled = not State.canPay(cost), why = "Not enough materials for another.", onClick = function()
+		UI.button(box, { 16, h - 54, bw, 40 }, { text = got.again and "TRY AGAIN" or "FORGE ANOTHER", name = "ForgeMore", size = 9, kind = "plain", disabled = not State.canPay(cost) or recipe ~= nil and not got.again and not select(2, Crafting.pieces(recipe, Crafting.spares(State.p))), why = "Not enough to make another.", onClick = function()
 			if os.clock() - shown < 1.2 then
 				return -- a leftover tap from the quench must not spend materials
 			end

@@ -12,6 +12,7 @@ local Economy = require(script.Parent.EconomyService)
 local QuestService = require(script.Parent.QuestService)
 local CharacterService = require(script.Parent.CharacterService)
 local Loot = require(script.Parent.LootService)
+local Fit = require(RS.Shared.Fit)
 local LevelService = require(script.Parent.LevelService)
 local Simulator = require(Combat.Simulator)
 local UnitBuilder = require(Combat.UnitBuilder)
@@ -57,11 +58,11 @@ end
 
 -- Loot, coin and XP bonuses: each character's own hooks once, shared hooks once.
 local function economyMods(p: any, run: any): any
-	local mods = { loot = 0, coins = 0, xp = 0 }
+	local mods: any = { loot = 0, coins = 0, xp = 0 }
 	local function scan(hooks: any)
 		for _, h in hooks do
 			if h.kind == "static" and (h.when == "always" or h.when == "team") then
-				for key in mods do
+				for _, key in { "loot", "coins", "xp" } do
 					mods[key] += (h.mods[key] or 0) * (h.k or 1)
 				end
 			end
@@ -88,6 +89,13 @@ local function economyMods(p: any, run: any): any
 	mods.coinsX = (p.iron and Ironman.SHARE or run.owner and Economy.pass(run.owner, "coins") and 2 or 1) * (run.again and Config.REPEAT_COINS or 1)
 	mods.xpX = run.owner and Economy.pass(run.owner, "xp") and 2 or 1
 	mods.tokensX = p.iron and Ironman.SHARE or 1
+	local insts = {}
+	for _, m in run.team do
+		if m then
+			table.insert(insts, m.inst)
+		end
+	end
+	mods.fit = Fit.scorer(insts, p.items)
 	return mods
 end
 
@@ -342,7 +350,7 @@ local function finish(player: Player, outcome: string, rate: number): any
 					table.insert(loot.items, { id = prize, r = Specials.rarityOf(prize) })
 				end
 			end
-			table.insert(loot.items, Loot.gear(run.dungeon.land, run.difficulty.rarityShift + 0.5, nil, best))
+			table.insert(loot.items, Loot.gear(run.dungeon.land, run.difficulty.rarityShift + 0.5, nil, best, economyMods(p, run).fit))
 		end
 	elseif run.mode == "infinity" then
 		QuestService.bump(player, "floors", run.won and run.banked == run.index and run.index - run.from + 1 or run.index - run.from)

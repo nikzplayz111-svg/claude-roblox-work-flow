@@ -291,6 +291,8 @@ function Tests.run()
 	for _, e in require(RS.ItemData.Recipes).book("Weapon") do
 		plain = plain or e.place == 1 and e.rarity == "Uncommon" and e.id or nil
 	end
+	check("a beginner cannot make it yet", not call(pl, "forge.begin", { id = plain }))
+	p.smith = require(RS.Shared.Crafting).need(1) + require(RS.Shared.Crafting).need(2) -- level 3
 	local okF, begun = call(pl, "forge.begin", { id = plain })
 	check("the forge starts and takes materials", okF and begun.seed and p.coins < 1e6 and count(p.items) == bag, begun)
 	okF, begun = call(pl, "forge.finish", play(true))
@@ -1070,12 +1072,64 @@ function Tests.extras()
 		local PlayerLevel = require(RS.Shared.PlayerLevel)
 		local normal = Dungeons.difficulties.Normal
 		local none = { loot = 0, coins = 0, xp = 0 }
-		check("four hidden dungeons behind every land", #Dungeons.hidden == 4 * #Dungeons.list and Dungeons.get("mushroom_cellar").land == "forest")
+		check("fifty dungeons, and every land has a hidden one", #Dungeons.list + #Dungeons.hidden == 50 and Dungeons.get("mushroom_cellar").land == "forest" and (function()
+			for _, land in Dungeons.list do
+				if #land.hidden < 1 or #land.hidden > 2 then
+					return false
+				end
+			end
+			return true
+		end)())
 		local open = Dungeons.isUnlocked
-		check("a hidden dungeon opens with its land", not open({}, "mushroom_cellar", "Normal") and open({ forest = 1 }, "mushroom_cellar", "Normal") and not open({ forest = 1 }, "wolf_den", "Normal")
-			and open({ mushroom_cellar = 1 }, "wolf_den", "Normal") and not open({ forest = 1 }, "mushroom_cellar", "Advanced"))
+		check("a hidden dungeon opens with its land", not open({}, "mushroom_cellar", "Normal") and open({ forest = 1 }, "mushroom_cellar", "Normal") and not open({ sunken = 1 }, "the_trench", "Normal")
+			and open({ submarine_wreck = 1 }, "the_trench", "Normal") and not open({ forest = 1 }, "mushroom_cellar", "Advanced"))
 		check("a land does not need its hidden dungeons", open({ forest = 1 }, "castle", "Normal"))
-		check("the server refuses a locked one", not call(pl, "run.start", { dungeon = "giant_beehive", difficulty = "Normal" }))
+		check("the server refuses a locked one", not call(pl, "run.start", { dungeon = "last_room", difficulty = "Normal" }))
+		check("nobody enters a closed one, but raids and old saves still know it", (function()
+			local all = {}
+			for id in Dungeons.byId do
+				all[id] = 4
+			end
+			local closed = 0
+			for id, d in Dungeons.byId do
+				if d.closed then
+					closed += 1
+					if open(all, id, "Normal") or table.find(Dungeons.hidden, d) or not d.land or not d.seed or not d.coins or #d.mats ~= 2 then
+						return false
+					end
+				elseif not open(all, id, "Nightmare") then
+					return false
+				end
+			end
+			local had = p.cleared.mushroom_cellar
+			p.cleared.mushroom_cellar = 1
+			local refused = not call(pl, "run.start", { dungeon = "wolf_den", difficulty = "Normal" })
+			p.cleared.mushroom_cellar = had
+			return refused and closed == 60
+		end)())
+		check("most gear suits the team, and its kind and rarity stay a plain roll", (function()
+			local Fit = require(RS.Shared.Fit)
+			local insts = {}
+			for _, uid in p.teams[p.team].slots do
+				if p.chars[uid] then
+					table.insert(insts, p.chars[uid])
+				end
+			end
+			local fit = Fit.scorer(insts, p.items)
+			local function round(with)
+				local sum, rare, weapons = 0, 0, 0
+				for _ = 1, 1500 do
+					local item = Loot.gear("forest", 0, nil, nil, with)
+					sum += fit({ id = item.id, r = "Rare", lv = 0 }) or -200
+					rare += item.r ~= "Common" and 1 or 0
+					weapons += Items.get(item.id).slot == "Weapon" and 1 or 0
+				end
+				return sum / 1500, rare, weapons
+			end
+			local better, rare, weapons = round(fit)
+			local before, rare2, weapons2 = round(nil)
+			return #insts > 0 and better > before and math.abs(rare - rare2) < 160 and math.abs(weapons - weapons2) < 130
+		end)())
 		local wins, coins = p.stats.hidden or 0, nil
 		local ok, first = call(pl, "run.start", { dungeon = "mushroom_cellar", difficulty = "Normal" })
 		local run = Dungeon._runs[pl]
@@ -1090,8 +1144,11 @@ function Tests.extras()
 		until r.results
 		r = r.results
 		check("the first clear counts once and pays", r.outcome == "won" and r.firstClear and p.cleared.mushroom_cellar == 1 and p.stats.hidden == wins + 1 and p.stats.hiddenruns == 1 and r.loot.gems >= 5 and r.loot.gems <= 8, r.loot.gems)
-		check("and opens the next one", (call(pl, "run.start", { dungeon = "wolf_den", difficulty = "Normal" })) and #Dungeon._runs[pl].rooms == 6)
+		local castle = p.cleared.castle
+		p.cleared.castle = 1
+		check("some have their own order of rooms", (call(pl, "run.start", { dungeon = "treasure_vault", difficulty = "Normal" })) and #Dungeon._runs[pl].rooms == 6)
 		call(pl, "run.leave", {})
+		p.cleared.castle = castle
 		-- the foes get their part of the rule, the lands get none
 		local function hooks(id: string): number
 			local foe = Dungeon.enemies(Dungeons.get(id), normal, "boss", 5, Random.new(1))[1]
@@ -1247,6 +1304,61 @@ function Tests.profiles()
 	check("ids lead back to the player", ProfileId.user(id2) == 4e9 and ProfileId.user(idIron) == 4e9 and ProfileId.user(ProfileId.make(-2, 3, true)) == -2)
 	check("ids tell an ironman", ProfileId.iron(idIron) and not ProfileId.iron(id2) and not ProfileId.iron(4e9) and ProfileId.iron(ProfileId.make(5, 1, true)))
 	check("ids survive being text", tonumber(tostring(idIron)) == idIron and tostring(idIron):match("^%d+$") ~= nil)
+
+	-- leaderboards: what one server writes, another one shows
+	do
+		local Boards = require(Services.BoardService)
+		local WeekBoss = require(RS.DungeonData.WeekBoss)
+		local Eco = require(Services.EconomyService)
+		-- as strict as the real ones: whole numbers only, and no list of owners in a sorted store
+		local function sorted()
+			local o = { data = {} }
+			function o:SetAsync(key, value, owners)
+				assert(owners == nil, "517: Additional parameter UserIds not allowed")
+				assert(type(key) == "string" and type(value) == "number" and value == math.floor(value), "not a whole number")
+				self.data[key] = value
+			end
+			function o:GetSortedAsync(_, size)
+				local page = {}
+				for key, value in self.data do
+					table.insert(page, { key = key, value = value })
+				end
+				table.sort(page, function(a, b)
+					return a.value > b.value
+				end)
+				return { GetCurrentPage = function()
+					return table.move(page, 1, size, 1, {})
+				end }
+			end
+			return o
+		end
+		local hero = { data = {}, SetAsync = function(self, key, value)
+			self.data[key] = value
+		end, GetAsync = function(self, key)
+			return self.data[key]
+		end }
+		local mock = { infinity = sorted(), rarest = sorted(), hero = hero, ["weekly" .. WeekBoss.week()] = sorted() }
+		Boards._setStores(mock)
+		local far, fp = enter(655)
+		Eco.addCharacter(far, "theo", "Normal")
+		fp.infinity.best = 37
+		fp.weekly = { week = WeekBoss.week(), dealt = 12345, best = 12345, hits = 1, got = 0, day = 0, used = 0 }
+		Boards.publish(far)
+		Data.release(far) -- gone to another server
+		Boards.cleanup(join(656))
+		Boards.refresh(0)
+		local here, hp = enter(657)
+		hp.infinity.best = 5
+		local fine, view = call(here, "board.open")
+		local function first(board)
+			local e = fine and view[board].list[1]
+			return e and e.id == 655 and e.value or nil
+		end
+		check("players of other servers are on every board", first("infinity") == 37 and first("weekly") == 12345 and (first("rarest") or 0) > 0 and view.rarest.list[1].hero.id == "theo", view)
+		check("your own place counts them", fine and view.infinity.rank == 2 and #view.infinity.list == 2 and view.live)
+		Data.release(here)
+		Boards._setStores(nil)
+	end
 
 	-- making and changing profiles
 	local g, p = enter(601)
@@ -1550,7 +1662,7 @@ function Tests.raids()
 		local extra = next(seen)
 		return extra and "not listed: " .. extra or nil
 	end
-	for _, what in { { "forest", "Normal" }, { "bottom", "Expert" }, { "mushroom_cellar", "Nightmare" } } do
+	for _, what in { { "forest", "Normal" }, { "bottom", "Expert" }, { "mushroom_cellar", "Nightmare" }, { "last_room", "Normal" } } do
 		local problem = compare(what[1], what[2])
 		check("the loot list is honest: " .. what[1], problem == nil, problem)
 	end
@@ -1560,11 +1672,92 @@ function Tests.raids()
 		for _, section in list.sections do
 			n += #section.rows
 		end
-		if n < 20 then
+		if n < 16 then
 			kinds, thin = kinds + 1, d.id .. " " .. n
 		end
 	end
 	check("every land drops many things", kinds == 0, thin)
+	check("the farther, the better the loot", (function()
+		local Rarity = require(RS.Shared.Rarity)
+		local function good(d: any, name: string): (number, number)
+			local info, rare, all = Dungeons.difficulties[name], 0, 0
+			for _, w in Rarity.gearWeights(Drops.shift(d, info, "boss")) do
+				rare += Rarity.index(w[1]) >= 4 and w[2] or 0
+				all += w[2]
+			end
+			return rare / all, Items.tierMult({ tier = d.i })
+		end
+		for _, name in { "Normal", "Nightmare" } do
+			for i = 2, #Dungeons.list do
+				local r1, s1 = good(Dungeons.list[i - 1], name)
+				local r2, s2 = good(Dungeons.list[i], name)
+				if r2 <= r1 or s2 < s1 * 1.05 or Items.step(i) < 0.05 then
+					error("land " .. i .. " is not better than the one before")
+				end
+				for _, h in Dungeons.list[i].hidden do
+					if good(h, name) <= r2 then
+						error(h.id .. " is not better than its land")
+					end
+				end
+			end
+		end
+		-- a special piece found far down can stand next to the gear there
+		for _, d in { Dungeons.list[15], Dungeons.list[22] } do
+			for _, thing in Drops.finds(d) do
+				local def = { tier = thing.place, version = "x", fixed = true }
+				if Items.tierMult(def, d.level) < 0.6 * Items.tierMult({ tier = d.i }, d.level) then
+					error(thing.key .. " is weak in " .. d.id)
+				end
+			end
+		end
+		return true
+	end)())
+	check("loot belongs to two or three dungeons, the rarest to one", (function()
+		local wide = { rift_key = true, boss_sigil = true, nightmare_shard = true, tome_small = true, tome_large = true, tome_grand = true, tome_life = true, tome_master = true }
+		local seen: { [string]: { [string]: boolean } } = {}
+		for _, land in Dungeons.list do
+			for _, id in land.evo do
+				wide[id] = true
+			end
+			for _, d in { land, table.unpack(land.hidden) } do
+				for _, section in Drops.list({ { dungeon = d, difficulty = Dungeons.difficulties.Nightmare, kind = "boss" }, { dungeon = d, difficulty = Dungeons.difficulties.Expert, kind = "treasure" } }).sections do
+					for _, row in section.rows do
+						local key = row.thing and "special." .. row.thing.key or row.item or row.key
+						if key and not wide[key] then
+							seen[key] = seen[key] or {}
+							seen[key][d.id] = true
+						end
+					end
+				end
+			end
+		end
+		local things = 0
+		for key, places in seen do
+			local n, said = 0, Drops.where(key)
+			for id in places do
+				n += 1
+				if not said or not table.find(said, Dungeons.get(id)) then
+					error(key .. " drops in " .. id .. " but nothing says so")
+				end
+			end
+			if n > 3 or n ~= #said then
+				error(key .. " drops in " .. n .. " dungeons, said " .. #said)
+			end
+			things += 1
+		end
+		-- nothing got lost on the way
+		for _, t in require(RS.ItemData.Specials).things do
+			if not seen["special." .. t.key] then
+				error(t.key .. " drops nowhere")
+			end
+		end
+		for _, kind in require(RS.ItemData.Brews).kinds do
+			if not seen["potion_" .. kind.key] then
+				error(kind.key .. " drops nowhere")
+			end
+		end
+		return things > 250 and #Drops.where("forgotten_relic") == 1 and Drops.where("primal_fang") == nil
+	end)())
 	local function secret(name: string): number
 		local info, steps = Dungeons.difficulties[name], {}
 		for _, kind in Dungeons.rooms(Dungeons.list[1], info) do
@@ -1671,9 +1864,51 @@ function Tests.crafting()
 	local function bag()
 		return Economy.count(p.items)
 	end
+	-- the finished pieces a recipe asks for
+	local function pieces(id, extra)
+		local uids = {}
+		for _, want in Recipes.get(id).pieces or {} do
+			for _ = 1, want.n do
+				local uid = Economy.addItem(pl, { id = want.id, r = want.r, q = 40 })
+				for k, v in extra or {} do
+					p.items[uid][k] = v
+				end
+				table.insert(uids, uid)
+			end
+		end
+		return uids
+	end
 	rich()
 	for _, d in Dungeons.list do
 		p.cleared[d.id] = 1
+	end
+	-- a place shows its recipes step by step, the more often it is beaten
+	check("a place opens its recipes in three steps", (function()
+		local forest = "clear:forest"
+		for wins, want in { [1] = 1, [2] = 1, [3] = 2, [5] = 2, [6] = 3, [50] = 3 } do
+			p.stats[forest] = wins
+			local kinds: { [string]: boolean } = {}
+			for _, tab in { "Weapon", "Charm", "Special" } do
+				for _, e in Recipes.book(tab) do
+					local full = Recipes.get(e.id)
+					if full.clears ~= e.clears then
+						return false
+					end
+					if e.place == 1 and Crafting.why(p, e, 20) == nil then
+						kinds[tab .. e.clears] = true
+					end
+				end
+			end
+			if Economy.count(kinds) ~= want * 3 then
+				return false
+			end
+		end
+		p.stats[forest] = 2
+		local early = not call(pl, "craft", { id = "sword.thornwood.thirst" }) and not call(pl, "forge.begin", { id = "sword.thornwood.thirst" })
+		return early and p.items ~= nil and next(p.items) == nil
+	end)())
+	for _, d in Dungeons.list do
+		p.stats["clear:" .. d.id] = 10
 	end
 
 	-- levels
@@ -1721,6 +1956,7 @@ function Tests.crafting()
 			end
 			rich()
 			atLevel(need)
+			pieces(of[rarity])
 			local ok, r = call(pl, "craft", { id = of[rarity] })
 			local item = ok and p.items[r.item.uid]
 			if not item or item.id ~= of[rarity] or item.r ~= rarity or item.b then
@@ -1734,6 +1970,7 @@ function Tests.crafting()
 			for _ = 1, 25 do
 				rich()
 				atLevel(level)
+				pieces(of.Legendary)
 				local ok, r = call(pl, "craft", { id = of.Legendary, sigils = 3, kind = "bow", r = "Secret" })
 				local item = ok and p.items[r.item.uid]
 				if not item or item.id ~= of.Legendary or item.r ~= "Legendary" or item.q ~= Crafting.quick(level) then
@@ -1775,9 +2012,112 @@ function Tests.crafting()
 		end
 	end
 	check("nonsense makes nothing", #odd == 0 and p.coins == coins, odd)
-	p.cleared.lava = nil
+	p.cleared.lava, p.stats["clear:lava"] = nil, nil
 	check("a place must be cleared", not call(pl, "craft", { id = "sword.obsidian.thirst" }) and not call(pl, "craft", { id = "ingot_lava" }) and p.coins == coins)
-	p.cleared.lava = 1
+	p.cleared.lava, p.stats["clear:lava"] = 1, 10
+
+	-- things made from other finished things
+	p.items = {}
+	rich()
+	atLevel(20)
+	local cannon = "special.ash_cannon.volcanic"
+	local want = Recipes.get(cannon).pieces[1]
+	check("a better piece starts from an easier one", want.id == "special.ash_cannon.venomous" and want.r == "Legendary" and want.n == 1, want)
+	coins = p.coins
+	check("without the piece nothing happens and nothing is paid", not call(pl, "craft", { id = cannon }) and not call(pl, "forge.begin", { id = cannon }) and p.coins == coins and bag() == 0)
+	local locked, raised = pieces(cannon, { lk = true })[1], pieces(cannon, { lv = 2 })[1]
+	local worn = pieces(cannon)[1]
+	local someone = Economy.addCharacter(pl, "theo", "Normal")
+	p.chars[someone].eq = { Weapon = worn }
+	check("worn, locked and upgraded pieces are never used up", not call(pl, "craft", { id = cannon }) and p.items[locked] and p.items[raised] and p.items[worn] and p.coins == coins)
+	local good, plainOne = pieces(cannon, { q = 95 })[1], pieces(cannon, { q = 12 })[1]
+	local ok, got = call(pl, "craft", { id = cannon })
+	check("the least good spare goes in, once", ok and not p.items[plainOne] and p.items[good] ~= nil and bag() == 5 and p.items[got.item.uid].id == cannon, got)
+	ok = call(pl, "forge.begin", { id = cannon })
+	check("the forge takes the piece as well", ok and not p.items[good] and not call(pl, "forge.begin", { id = cannon }))
+	Inventory.cleanup(pl)
+	p.items, p.chars[someone] = {}, nil
+	pieces("special.ash_cannon.volcanic", { r = "Mythic" })
+	check("a rarer one of the same kind is fine too", call(pl, "craft", { id = cannon }))
+	p.items = {}
+	check("every piece exists, is easier, and leads back to plain finds", (function()
+		local deep: { [string]: number } = {}
+		local withPieces = 0
+		local function steps(rec, path): number
+			if deep[rec.id] then
+				return deep[rec.id]
+			elseif path > 20 then
+				error("a circle at " .. rec.id)
+			end
+			local n = 0
+			for _, piece in rec.pieces or {} do
+				local under = Recipes.get(piece.rid)
+				if not under or under.out.item ~= piece.id or under.out.r ~= piece.r or Rarity.index(piece.r) > Rarity.index(rec.rarity) or under.place > rec.place or (under.unlock == rec.unlock and (under.clears or 1) > (rec.clears or 1)) then
+					error("a wrong piece in " .. rec.id)
+				end
+				n = math.max(n, 1 + steps(under, path + 1))
+			end
+			deep[rec.id] = n
+			return n
+		end
+		local most = 0
+		for _, tab in Recipes.tabs do
+			for _, e in Recipes.book(tab) do
+				local n = steps(Recipes.get(e.id), 0)
+				most, withPieces = math.max(most, n), withPieces + (n > 0 and 1 or 0)
+			end
+		end
+		return withPieces >= 5000 and most >= 5 and most <= 8
+	end)())
+	check("the search knows what a thing goes into", (function()
+		local keys = { [want.id] = true }
+		for _, e in Recipes.book("Special") do
+			local full, uses = Recipes.get(e.id), false
+			for _, piece in full.pieces or {} do
+				uses = uses or keys[piece.id] == true
+			end
+			if Recipes.uses(e, keys) ~= uses or Recipes.uses(e, { boss_sigil = true }) ~= (full.mats.boss_sigil ~= nil) then
+				return false
+			end
+		end
+		return true
+	end)())
+
+	-- the words
+	check("everything has a description and says what it does", (function()
+		local Describe = require(RS.AbilityData.Describe)
+		local Ability = require(RS.AbilityData.Ability)
+		local shown: { [string]: boolean } = {}
+		for _, tab in Recipes.tabs do
+			for i, e in Recipes.book(tab) do
+				local rec = Recipes.get(e.id)
+				if rec.out.item and (i % 9 == 0 or #Recipes.book(tab) < 200) then
+					local about, does = Items.about(rec.out.item), Items.effects({ id = rec.out.item, r = rec.out.r, lv = 0 })
+					if #about < 10 or #does == 0 or about:find("nil") or table.concat(does):find("nil") or about:find("%s%s") then
+						error("words of " .. e.id .. ": " .. about)
+					end
+				end
+			end
+		end
+		for id, m in Materials.byId do
+			if #m.desc < 15 or m.desc:find("nil") or m.use and m.use.run and #Describe.plain(Ability.parseHooks(m.use.run), "Every hero") == 0 then
+				error("words of " .. id)
+			end
+			shown[id] = true
+		end
+		return next(shown) ~= nil
+	end)())
+
+	check("a new player does not see thousands of things ready", (function()
+		local q: any = { cleared = { forest = 1, castle = 1, crypt = 1 }, stats = {} }
+		local n = 0
+		for _, tab in Recipes.tabs do
+			for _, e in Recipes.book(tab) do
+				n += Crafting.why(q, e, 1) == nil and 1 or 0
+			end
+		end
+		return n >= 60 and n <= 450
+	end)())
 
 	-- how hard: the plain finds everything comes down to
 	local worth: { [string]: number } = {}
@@ -1790,6 +2130,9 @@ function Tests.crafting()
 			local maker = Recipes.maker(key)
 			-- a rare find is worth four common ones
 			n += amount * (if key:match("^ingot_") or key:match("^potion_") or key:match("^tome_") then finds(maker) / maker.out.n elseif maker then 4 else 1)
+		end
+		for _, piece in recipe.pieces or {} do
+			n += finds(Recipes.get(piece.rid)) * piece.n
 		end
 		worth[recipe.id] = n
 		return n
@@ -1961,6 +2304,7 @@ function Tests.crafting()
 	for _, w in Specials.single do
 		singles += 1
 		rich()
+		pieces(w.id)
 		ok, r = call(pl, "craft", { id = w.id })
 		local item = ok and p.items[r.item.uid]
 		if not item or item.id ~= w.id or item.r ~= w.rarity or next(Items.stats(item)) == nil or #Items.describe(item) < 5 then
@@ -1973,6 +2317,7 @@ function Tests.crafting()
 		local version = Specials.versions[(i * 7) % #Specials.versions + 1]
 		rich()
 		p.items = {}
+		pieces(Specials.id(thing, version))
 		ok, r = call(pl, "craft", { id = Specials.id(thing, version) })
 		local item = ok and p.items[r.item.uid]
 		if not item or item.r ~= version.rarity or Items.get(item.id).slot ~= thing.slot then

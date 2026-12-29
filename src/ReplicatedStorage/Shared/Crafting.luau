@@ -20,13 +20,14 @@ local Crafting = { MAX_LEVEL = 20, MAX_BATCH = 100, FEED = 3, MAX_PINS = 12 }
 -- the smith ---------------------------------------------------------------------------
 -- { level, key, icon, colour, what it lets you do }
 Crafting.perks = {
-	{ 1, "forge", "anvil", 0x8E99B0, "Make Common and Uncommon gear, potions and food" },
+	{ 1, "forge", "anvil", 0x8E99B0, "Make Common gear, simple potions and food" },
 	{ 2, "bath", "flask", 0x9FD8FF, "Press ingots. Quench gear in oil, brine or honey" },
 	{ 3, "reforge", "hammer", 0xCBD7E6, "Reforge old gear to raise its quality" },
-	{ 4, "rare", "sword", 0x4FA4F7, "Make Rare things" },
+	{ 3, "uncommon", "sword", 0x74DB74, "Make Uncommon things" },
+	{ 6, "rare", "sword", 0x4FA4F7, "Make Rare things" },
 	{ 6, "effect", "scroll", 0xF3E2B8, "Fold fine ingots. Give old gear a different effect" },
 	{ 7, "merge", "plus", 0x74DB74, "Merge four pieces into a better one, up to Epic" },
-	{ 8, "epic", "sword", 0xB36BF2, "Make Epic things" },
+	{ 9, "epic", "sword", 0xB36BF2, "Make Epic things" },
 	{ 10, "quick55", "bolt", 0xFFE55A, "Forge perfect ingots. Quick craft reaches quality 55" },
 	{ 12, "legendary", "sword", 0xFFC13B, "Make Legendary gear and the boss relics" },
 	{ 14, "top", "plus", 0xFFC13B, "Merge Epic pieces into a Legendary one" },
@@ -92,10 +93,64 @@ function Crafting.cost(r: any, level: number, n: number?): { [string]: number }
 	return cost
 end
 
+--[[ Finished gear that recipes may use up, by item id, the least good first: { uid, i = rarity, q }.
+	Worn, locked and upgraded pieces are never taken. ]]
+function Crafting.spares(p: any): { [string]: { any } }
+	local worn: { [string]: boolean } = {}
+	for _, c in p.chars do
+		for _, uid in c.eq or {} do
+			worn[uid] = true
+		end
+	end
+	local out: { [string]: { any } } = {}
+	for uid, item in p.items do
+		if not worn[uid] and not item.lk and (item.lv or 0) == 0 then
+			out[item.id] = out[item.id] or {}
+			table.insert(out[item.id], { uid = uid, i = Rarity.index(item.r), q = Items.qualityOf(item) })
+		end
+	end
+	for _, list in out do
+		table.sort(list, function(a, b)
+			return if a.i ~= b.i then a.i < b.i elseif a.q ~= b.q then a.q < b.q else a.uid < b.uid
+		end)
+	end
+	return out
+end
+-- How many of a piece could go in. One of a better rarity is fine too.
+function Crafting.countPiece(spares: { [string]: { any } }, piece: any): number
+	local n, least = 0, Rarity.index(piece.r)
+	for _, s in spares[piece.id] or {} do
+		n += s.i >= least and 1 or 0
+	end
+	return n
+end
+-- The pieces a recipe would use up now, and whether that is all it needs. Screen and server both ask this.
+function Crafting.pieces(r: any, spares: { [string]: { any } }): ({ string }, boolean)
+	local out: { string } = {}
+	local all = true
+	for _, piece in r.pieces or {} do
+		local left, least = piece.n, Rarity.index(piece.r)
+		for _, s in spares[piece.id] or {} do
+			if left > 0 and s.i >= least and not table.find(out, s.uid) then
+				table.insert(out, s.uid)
+				left -= 1
+			end
+		end
+		all = all and left == 0
+	end
+	return out, all
+end
+
+-- How often a place was beaten, on any difficulty.
+function Crafting.clears(p: any, id: string): number
+	return math.max(p.stats["clear:" .. id] or 0, p.cleared[id] or 0)
+end
+
 -- Why this profile cannot make it yet, or nil when only the price is left.
 function Crafting.why(p: any, r: any, level: number): string?
-	if r.unlock and (p.cleared[r.unlock] or 0) < 1 then
-		return "Clear " .. Dungeons.get(r.unlock).name .. " first."
+	local left = r.unlock and (r.clears or 1) - Crafting.clears(p, r.unlock) or 0
+	if left > 0 then
+		return "Clear " .. Dungeons.get(r.unlock).name .. (left == r.clears and left > 1 and " " .. left .. " times" or (r.clears or 1) > 1 and (left == 1 and " once more" or " " .. left .. " more times") or " first") .. "."
 	elseif level < r.smith then
 		return "Opens at smith level " .. r.smith .. "."
 	end

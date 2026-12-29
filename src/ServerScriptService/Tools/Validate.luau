@@ -343,9 +343,11 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 		end
 	end
 	info.enemies = enemies
-	local places = table.clone(Dungeons.list)
-	table.move(Dungeons.hidden, 1, #Dungeons.hidden, #places + 1, places)
-	info.dungeons = #places
+	local places = {}
+	for _, d in Dungeons.byId do -- the closed ones too: raids use them
+		table.insert(places, d)
+	end
+	info.dungeons = #Dungeons.list + #Dungeons.hidden
 	local bossOf = {}
 	for _, d in places do
 		if bossOf[d.boss] then

@@ -10,7 +10,7 @@ local Config = require(RS.Shared.Config)
 local Rarity = require(RS.Shared.Rarity)
 local Rng = require(RS.Shared.Rng)
 
-local Loot = { XP_SHARE = 0.1 }
+local Loot = { XP_SHARE = 0.1, TRIES = 8 }
 local rng = Random.new()
 
 -- shift tilts the table towards rarer results; floor removes tiers below it.
@@ -18,10 +18,27 @@ function Loot.rarity(shift: number, floor: string?): string
 	return Rng.weighted(rng, Rarity.gearWeights(shift, floor))
 end
 
-function Loot.gear(dungeonId: string, shift: number, slot: string?, floor: string?): any
+-- fit (Fit.scorer) makes most pieces suit the team. The kind of gear and the rarity are rolled
+-- first and never touched by it, so the odds in the LOOT window stay exactly true.
+function Loot.gear(dungeonId: string, shift: number, slot: string?, floor: string?, fit: any?): any
 	local s = slot or Rng.pick(rng, Items.slots)
-	local id = Rng.pick(rng, Items.basesBySlot[s]) .. "." .. Rng.pick(rng, Items.originsByDungeon[dungeonId]) .. "." .. Rng.pick(rng, Items.powersBySlot[s])
-	return { id = id, r = Loot.rarity(shift, floor) }
+	local rarity = Loot.rarity(shift, floor)
+	local function any(): any
+		local id = Rng.pick(rng, Items.basesBySlot[s]) .. "." .. Rng.pick(rng, Items.originsByDungeon[dungeonId]) .. "." .. Rng.pick(rng, Items.powersBySlot[s])
+		return { id = id, r = rarity }
+	end
+	local best = any()
+	if fit and rng:NextNumber() < Drops.FITS then
+		local most = fit(best) or -math.huge
+		for _ = 2, Loot.TRIES do
+			local other = any()
+			local gain = fit(other) or -math.huge
+			if gain > most then
+				best, most = other, gain
+			end
+		end
+	end
+	return best
 end
 
 local SHARE = { battle = 0.6, elite = 1, treasure = 0.8, boss = 2 }
@@ -36,7 +53,7 @@ function Loot.find(dungeon: any, shift: number, least: string?): any
 end
 
 -- mods: { loot, coins, xp } percentages from traits, gear and blessings; coinsX, xpX and
--- tokensX multiply the result (passes, ironman)
+-- tokensX multiply the result (passes, ironman); fit makes the gear suit the team
 function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 	local luck = 1 + math.clamp(mods.loot, 0, 150) / 100 + (difficulty.bonus or 0)
 	local out = { coins = 0, xp = 0, tokens = 0, essence = 0, mats = {}, items = {} }
@@ -68,7 +85,7 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 	local drops = difficulty.bonus and Drops.GEAR[kind] * luck or chance(Drops.GEAR[kind]) and 1 or 0
 	while rng:NextNumber() < drops do
 		drops -= 1
-		local item = Loot.gear(land, Drops.shift(dungeon, difficulty, kind), pay.slot)
+		local item = Loot.gear(land, Drops.shift(dungeon, difficulty, kind), pay.slot, nil, mods.fit)
 		-- lifted to the minimum afterwards, so a promise does not raise the odds of the very top
 		if kind == "boss" and difficulty.bossGear and Rarity.index(item.r) < Rarity.index(difficulty.bossGear) then
 			item.r = difficulty.bossGear
@@ -86,14 +103,14 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 			mat("nightmare_shard", 1)
 		end
 		if chance(Drops.FIND) then
-			table.insert(out.items, Loot.find(dungeon, 1 + difficulty.rarityShift, difficulty.bossGear))
+			table.insert(out.items, Loot.find(dungeon, 1 + difficulty.rarityShift + Drops.far(dungeon, difficulty), difficulty.bossGear))
 		end
-		if chance(Drops.JOKE) then
+		if Drops.joke(dungeon) and chance(Drops.JOKE) then
 			local joke = Drops.joke(dungeon).id
 			table.insert(out.items, { id = joke, r = Specials.rarityOf(joke) })
 		end
 		if chance(Drops.RELIC * difficulty.i) then
-			table.insert(out.items, { id = Items.relicByDungeon[land], r = Loot.rarity(1 + difficulty.i, "Epic") })
+			table.insert(out.items, { id = Items.relicByDungeon[land], r = Loot.rarity(1 + difficulty.i + Drops.far(dungeon, difficulty), "Epic") })
 		end
 		if difficulty.i == 3 and chance(Drops.KEY) then
 			mat("rift_key", 1)
@@ -114,13 +131,13 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 			elseif roll == 2 then
 				mat("meal_" .. land .. "_" .. Rng.pick(rng, Brews.dishes).key, 1)
 			else
-				-- a plain potion from this place or an earlier one
-				mat(Rng.pick(rng, Drops.potions(dungeon.i)), 1)
+				mat(Rng.pick(rng, Drops.potions(dungeon)), 1)
 			end
 		end
-		if chance(Drops.TREASURE) then
-			local best = Rng.weighted(rng, Drops.treasures(dungeon.i))
-			mat(best, 1)
+		for _, t in Drops.treasures(dungeon) do
+			if chance(t[2]) then
+				mat(t[1], 1)
+			end
 		end
 	end
 	return out

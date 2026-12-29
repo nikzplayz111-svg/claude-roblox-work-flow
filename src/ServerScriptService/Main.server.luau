@@ -168,6 +168,7 @@ GuildService.start()
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { team = true, prestige = 2, noGuide = true, gear = 40 })   newest heroes on the team
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { passes = { "speed", "coins" } })   as if they were bought
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { smith = 1000, mossbark = 50 })   smithing XP, any material
+	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { items = { "axe.dewglass.shattering:Epic" } })   one exact item
 	It does not exist in a live game. ]]
 if game:GetService("RunService"):IsStudio() then
 	local dev = Instance.new("BindableFunction")
@@ -243,6 +244,11 @@ if game:GetService("RunService"):IsStudio() then
 			end
 			Data.mark(player, "book")
 		end
+		for _, what in give.items or {} do
+			local id, rarity = table.unpack(what:split(":"))
+			Economy.addItem(player, { id = id, r = rarity, lv = 0 })
+		end
+		give.items = nil
 		for _ = 1, give.gear or 0 do
 			Economy.addItem(player, require(script.Parent.Services.LootService).gear("forest", 0.5))
 		end

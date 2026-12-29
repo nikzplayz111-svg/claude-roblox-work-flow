@@ -24,13 +24,13 @@ means equal. If they differ, someone changed the game since the last commit: exp
 First run `tools/studio/refresh.luau`, or the tests use old code. Then, side by side in one message:
 
 ```lua
-return require(game.ServerScriptService.Tools.Tests).run()        -- 144 checks, 12 s
+return require(game.ServerScriptService.Tools.Tests).run()        -- 145 checks, 12 s
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
-return require(game.ServerScriptService.Tools.Tests).extras()     -- 48 checks, a few seconds
+return require(game.ServerScriptService.Tools.Tests).extras()     -- 50 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
-return require(game.ServerScriptService.Tools.Tests).profiles()   -- 52 checks; not at the same time as run()
-return require(game.ServerScriptService.Tools.Tests).crafting()   -- 55 checks, a few seconds
-return require(game.ServerScriptService.Tools.Tests).raids()      -- 26 checks, up to a minute; not at the same time as more() or guildRaid()
+return require(game.ServerScriptService.Tools.Tests).profiles()   -- 54 checks; not at the same time as run()
+return require(game.ServerScriptService.Tools.Tests).crafting()   -- 66 checks, a few seconds
+return require(game.ServerScriptService.Tools.Tests).raids()      -- 29 checks, up to a minute; not at the same time as more() or guildRaid()
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
 ```
@@ -54,7 +54,8 @@ Dev:Invoke(player, { level = 60, floor = 65, playerXp = 60000, team = true })
 return "ok"
 ```
 
-`Dev` only exists in Studio. More options are listed above it in `Main.server.luau`. Theo + Sumi and Solace + Velvet are hero pairs. Other
+`Dev` only exists in Studio. `items = { "axe.dewglass.shattering:Epic" }` gives finished gear, `journey = 8` skips that many goals.
+Give `noGuide` while the start screen still shows, or the tutorial starts anyway. More options are listed above it in `Main.server.luau`. Theo + Sumi and Solace + Velvet are hero pairs. Other
 good heroes: `nyx_carter`, `lucien_valor`, `jett:Gold`, `orion_pike`, `miles_rowe`.
 
 Clicking: run `tools/studio/buttons.luau` on the Client to get the points. On desktop the y of a click is the y in the screenshot minus 58.
@@ -93,6 +94,9 @@ against numbers from another day.
 4. `powershell -File tools/unpack.ps1 -In "<that tool-results folder>"` within six minutes. It writes the files and checks each one.
 5. `powershell -File tools/checksums.ps1` again. Count and total must match what Studio printed.
 
+One answer holds at most 100,000 characters. `Tools.Tests` is longer: fetch it as two halves (`Source:sub(1, 60000)` and the rest), join them, and let
+step 5 prove that nothing is missing.
+
 The scripts never pass through the chat, so nothing can be mistyped. A script that was renamed or deleted in Studio leaves its old file in
 `src`: then the count is too high. Delete that file.
 
@@ -113,6 +117,10 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
   Look at `gcinfo()` (in KB) now and then. Above 2 GB: save, then close the place and open it again. Team Create kept all edits in the crash.
 - `Dev:Invoke(player, { passes = { "speed" } })` gives passes for one playtest, `{ passes = {} }` takes them away (the owner owns them all).
 - Roblox's own buy window does not show in `screen_capture`, but it is there and blocks clicks. Its text is in `CoreGui.FoundationOverlay`.
+- `OrderedDataStore:SetAsync` refuses a list of owners (error 517). It was given one, so no leaderboard score was ever kept, and nobody saw it because the
+  error was swallowed. The pretend store in `Tests` is now just as strict, and `BoardService` writes a warning when saving fails.
+- Roblox's own chat and top bar do not show in `screen_capture`. A picture of the Studio window shows them.
+- Typing with the keyboard tool does not reach text boxes. On the Client: `CaptureFocus()`, set `Text`, `ReleaseFocus(true)`.
 - If Windows refuses to run `.ps1` files, do not change that setting: the same checksum takes a few lines of Node.
 - A `local` table used by a function must stand above that function. The compile check does not notice, a playtest does.
 - `]]` inside `[[ ]]` ends the text early. Use `[==[ ]==]`.

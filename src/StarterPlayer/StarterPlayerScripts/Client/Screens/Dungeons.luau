@@ -69,7 +69,7 @@ function Screen.build(ctx: any, params: any)
 		draw()
 	end
 
-	-- the four hidden dungeons, under the land they belong to
+	-- the hidden dungeons, under the land they belong to
 	local function drawHidden(land: any)
 		for _, d in land.hidden do
 			local open = Dungeons.isUnlocked(p.cleared, d.id, "Normal")
@@ -129,6 +129,7 @@ function Screen.build(ctx: any, params: any)
 	function draw()
 		UI.clear(main)
 		local d = selected
+		root:SetAttribute("id", d.id) -- the guide looks at this
 		local diff = Dungeons.difficulties[difficulty]
 		local open = Dungeons.isUnlocked(p.cleared, d.id, "Normal")
 		-- on a phone a hidden dungeon needs the room for its rule
@@ -250,6 +251,9 @@ function Screen.build(ctx: any, params: any)
 		local less = math.floor((1 - Config.REPEAT_COINS) * 100 + 0.5)
 		if ph >= 90 then
 			UI.text(a, #Dungeons.rooms(d, diff) .. " rooms" .. (ph >= 112 and (new and ", then gear, coins, XP and first-clear gems." or ", then gear, XP and coins. " .. less .. "% fewer coins than the first time.") or new and ", first-clear gems" or ", " .. less .. "% fewer coins now"), { 12, 73, -10, ph >= 112 and 34 or 17 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+		end
+		if ph >= 200 then
+			UI.text(a, d.i > 1 and "Gear is " .. math.floor(Items.step(d.i) * 100 + 0.5) .. "% stronger than in " .. Dungeons.list[d.i - 1].name .. ", and rarer." or "The farther you go, the stronger and rarer the gear gets.", { 12, 112, -10, 34 }, { size = 15, wrap = true, valign = "t", color = Theme.good })
 		end
 
 		local b = UI.panel(main, { half + 8, y, half, ph }, {})

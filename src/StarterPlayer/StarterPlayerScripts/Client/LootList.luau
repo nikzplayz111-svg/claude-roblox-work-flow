@@ -29,7 +29,8 @@ local function odds(p: number): string
 end
 
 -- first: a row above all others, { icon, color, name, tint, sub, text, tip }
-local function open(title: string, list: any, first: any?)
+-- place: the land, to say how much stronger its gear is
+local function open(title: string, list: any, first: any?, place: number?)
 	local w, h = math.min(720, UI.W - 20), math.min(560, UI.H - 20)
 	UI.modal({ title = title, w = w, h = h }, function(body)
 		local bw = w - 28
@@ -78,7 +79,7 @@ local function open(title: string, list: any, first: any?)
 			if #section.rows == 0 then
 				continue
 			end
-			head(section.title, section.title == "GEAR" and "About " .. math.floor(list.pieces * 10 + 0.5) / 10 .. " pieces per run" or #section.rows .. (#section.rows == 1 and " kind" or " kinds"))
+			head(section.title, section.title == "GEAR" and "About " .. math.floor(list.pieces * 10 + 0.5) / 10 .. " pieces per run" .. (place and place > 1 and ", " .. math.floor(Items.step(place) * 100 + 0.5) .. "% stronger than one land earlier" or "") or #section.rows .. (#section.rows == 1 and " kind" or " kinds"))
 			for i, row in section.rows do
 				local r: any = { text = odds(row.chance) }
 				if row.slot then
@@ -92,29 +93,29 @@ local function open(title: string, list: any, first: any?)
 				elseif row.thing then
 					local t = row.thing
 					r.icon, r.color, r.name, r.tint, r.sub = t.icon, t.color, t.name, Theme.text, "Any rarity, " .. t.slot:lower()
-					r.tip = "<b>" .. t.name .. "</b>\n" .. t.line .. "\nIt comes in one of " .. #Specials.versions .. " versions, and the version decides the rarity. Grows with its hero."
+					r.tip = "<b>" .. t.name .. "</b>\n" .. t.line .. "\nIt comes in one of " .. #Specials.versions .. " versions, and the version decides the rarity. Grows with its hero.\n" .. (Drops.whereText("special." .. t.key) or "")
 				elseif row.item then
 					local def = Items.get(row.item)
 					local rarity = Specials.rarityOf(row.item)
 					local tint = Rarity.get(rarity or "Epic").color
 					r.icon, r.color, r.name, r.tint = def.icon, def.color, def.name, tint
 					r.sub = def.relic and "Epic or better, boss relic" or (rarity or "") .. ", " .. def.slot:lower()
-					r.tip = "<b>" .. def.name .. "</b>\n" .. Items.describe({ id = row.item, r = rarity or "Epic", lv = 0 }) .. (def.flavor and "\n" .. def.flavor or "")
+					r.tip = "<b>" .. def.name .. "</b>\n" .. table.concat(Items.effects({ id = row.item, r = rarity or "Epic", lv = 0 }), "\n") .. "\n" .. Items.about(row.item) .. "\n" .. (Drops.whereText(row.item) or "")
 				else
 					local mat = Materials.get(row.key)
 					local info = Rarity.get(mat.rarity)
 					local have = State.has(row.key)
 					r.icon, r.color, r.name, r.tint = mat.icon, mat.color, mat.name, info.color
 					r.sub = mat.rarity .. (have > 0 and ", you have " .. UI.short(have) or "")
-					r.tip = "<b>" .. mat.name .. "</b>\n" .. mat.desc
+					r.tip = "<b>" .. mat.name .. "</b>\n" .. mat.desc .. "\n" .. (Drops.whereText(row.key) or "Drops in many dungeons.")
 				end
 				local col = (i - 1) % columns
 				cell({ col * (cw + 8), y + math.floor((i - 1) / columns) * ROW, cw, ROW - 4 }, r)
 			end
 			y += math.ceil(#section.rows / columns) * ROW + 6
 		end
-		UI.text(scroll, "Loot bonuses from heroes, gear and blessings raise these chances. Every run also pays coins, XP, tokens and essence.", { 2, y, inner - 4, 36 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
-		scroll.CanvasSize = UDim2.fromOffset(0, y + 42)
+		UI.text(scroll, "3 of 4 pieces of gear are picked to suit the heroes on your team. Loot bonuses from heroes, gear and blessings raise these chances. Every run also pays coins, XP, tokens and essence.", { 2, y, inner - 4, 52 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
+		scroll.CanvasSize = UDim2.fromOffset(0, y + 58)
 	end)
 end
 
@@ -124,14 +125,14 @@ function LootList.dungeon(d: any, difficulty: string)
 	for _, kind in Dungeons.rooms(d, info) do
 		table.insert(steps, { dungeon = d, difficulty = info, kind = kind })
 	end
-	open("LOOT: " .. d.name:upper() .. ", " .. difficulty:upper(), Drops.list(steps))
+	open("LOOT: " .. d.name:upper() .. ", " .. difficulty:upper(), Drops.list(steps), nil, d.i)
 end
 
 -- What the prize of a raid looks like in a list.
 function LootList.prize(raid: any): any
 	local def, rarity = Items.get(raid.prize), Specials.rarityOf(raid.prize)
 	return { title = "PRIZE OF THIS RAID", icon = def.icon, color = def.color, name = def.name, tint = Rarity.get(rarity).color, rarity = rarity, sub = rarity .. " " .. def.slot:lower() .. ". Your first win always brings it.", text = "1 in " .. math.floor(1 / Raids.PRIZE + 0.5),
-		tip = "<b>" .. def.name .. "</b>\n" .. rarity .. " " .. def.slot:lower() .. ". " .. Items.describe({ id = raid.prize, r = rarity, lv = 0 }) .. " It grows with its hero.\nYour first win always brings it, later wins 1 time in " .. math.floor(1 / Raids.PRIZE + 0.5) .. "." }
+		tip = "<b>" .. def.name .. "</b>\n" .. rarity .. " " .. def.slot:lower() .. "\n" .. table.concat(Items.effects({ id = raid.prize, r = rarity, lv = 0 }), "\n") .. "\nIt grows with its hero.\nYour first win always brings it, later wins 1 time in " .. math.floor(1 / Raids.PRIZE + 0.5) .. "." }
 end
 
 function LootList.raid(raid: any)

@@ -1,6 +1,6 @@
 --!strict
 -- Dungeons, difficulties and blessings. Each land needs the previous one cleared. Behind every
--- land are four hidden dungeons (see Hidden).
+-- land are one or two hidden dungeons (see Hidden). 22 + 28 = 50 dungeons.
 local Ability = require(game:GetService("ReplicatedStorage").AbilityData.Ability)
 local Hidden = require(script.Parent.Hidden)
 
@@ -49,17 +49,25 @@ for i, d in Dungeons.list do
 	d.i = i
 	Dungeons.byId[d.id] = d
 end
--- hidden dungeons: d.land is the land they belong to, d.nr is 1 to 4, d.needs what opens them
+-- hidden dungeons: d.land is the land they belong to, d.nr the how manieth it is there, d.needs what
+-- opens it. d.spot is its old place among the four of its land, which its look and finds come from.
+-- A closed one is only in byId (raids and old saves use it); nobody can enter it.
 Dungeons.hidden = {} :: { any }
 for i, land in Dungeons.list do
-	land.hidden = Hidden.list[land.id]
-	for nr, d in land.hidden do
-		d.land, d.nr, d.i, d.level = land.id, nr, i, land.level + d.up
-		d.needs = nr == 1 and land.id or land.hidden[nr - 1].id
-		d.mats, d.evo, d.coins = land.mats, land.evo, math.floor(land.coins * (1 + 0.05 * nr))
-		d.seed = i * 10 + nr
+	land.hidden = {}
+	for spot, d in Hidden.list[land.id] do
+		d.land, d.spot, d.i, d.level = land.id, spot, i, land.level + d.up
+		d.mats, d.evo, d.coins = land.mats, land.evo, math.floor(land.coins * (1 + 0.05 * spot))
+		d.seed = i * 10 + spot
 		Dungeons.byId[d.id] = d
-		table.insert(Dungeons.hidden, d)
+		if Hidden.open[d.id] then
+			d.nr = #land.hidden + 1
+			d.needs = d.nr == 1 and land.id or land.hidden[d.nr - 1].id
+			table.insert(land.hidden, d)
+			table.insert(Dungeons.hidden, d)
+		else
+			d.closed = true
+		end
 	end
 end
 
@@ -232,7 +240,7 @@ end
 function Dungeons.isUnlocked(cleared: { [string]: number }, id: string, difficulty: string): boolean
 	local d = Dungeons.byId[id]
 	local diff = Dungeons.difficulties[difficulty]
-	if not d or not diff then
+	if not d or not diff or d.closed then
 		return false
 	end
 	if d.land then

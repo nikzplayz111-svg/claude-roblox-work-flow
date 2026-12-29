@@ -6,6 +6,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Enemies = require(RS.DungeonData.Enemies)
 local Brews = require(script.Parent.Brews)
+local ItemText = require(script.Parent.ItemText)
 
 local list: { [string]: { any } } = {
 	-- dungeon materials: common and rare
@@ -53,20 +54,20 @@ local list: { [string]: { any } } = {
 	god_blood = { "Blood of a God", "material", "Rare", "flask", "gold", "Gold, warm, and offended. Hall of the Old Gods.", 224 },
 	first_brick = { "First Brick", "material", "Common", "runestone", "crimson", "Everything else was put on top of this one. Bottom of the Dungeon.", 46 },
 	dungeon_heart = { "Beating Stone", "material", "Rare", "heart", "magenta", "Hold it to a wall and the wall answers. Bottom of the Dungeon.", 240 },
-	boss_sigil = { "Boss Sigil", "material", "Epic", "sigil", "red", "Proof of a very bad day for someone large.", 60 },
+	boss_sigil = { "Boss Sigil", "material", "Epic", "sigil", "red", "Proof that you beat a boss. Goes into Epic gear and better.", 60 },
 	-- evolution materials, one per family
-	trophy_shard = { "Trophy Shard", "evolution", "Rare", "trophy", "gold", "Evolves Athletics characters. Desert Ruins, Cyber City.", 40 },
-	viral_spark = { "Viral Spark", "evolution", "Rare", "spark", "pink", "Evolves Media characters. Frozen Kingdom, Cyber City.", 40 },
-	iron_badge = { "Iron Badge", "evolution", "Rare", "badge", "silver", "Evolves Civic characters. Ancient Castle, Sky Temple.", 40 },
-	myth_ember = { "Myth Ember", "evolution", "Rare", "flame", "orange", "Evolves Legends characters. Haunted Crypt, Shadow Realm.", 40 },
-	primal_fang = { "Primal Fang", "evolution", "Rare", "fang", "cream", "Evolves Wilds characters. Forgotten Forest, Sky Temple.", 40 },
-	quantum_chip = { "Quantum Chip", "evolution", "Rare", "chip", "cyan", "Evolves Future characters. Lava Caverns, Cosmic Dimension.", 40 },
+	trophy_shard = { "Trophy Shard", "evolution", "Rare", "trophy", "gold", "Heroes of the Athletics family need it to evolve.", 40 },
+	viral_spark = { "Viral Spark", "evolution", "Rare", "spark", "pink", "Heroes of the Media family need it to evolve.", 40 },
+	iron_badge = { "Iron Badge", "evolution", "Rare", "badge", "silver", "Heroes of the Civic family need it to evolve.", 40 },
+	myth_ember = { "Myth Ember", "evolution", "Rare", "flame", "orange", "Heroes of the Legends family need it to evolve.", 40 },
+	primal_fang = { "Primal Fang", "evolution", "Rare", "fang", "cream", "Heroes of the Wilds family need it to evolve.", 40 },
+	quantum_chip = { "Quantum Chip", "evolution", "Rare", "chip", "cyan", "Heroes of the Future family need it to evolve.", 40 },
 	-- consumables
-	tome_small = { "Training Notes", "consumable", "Common", "scroll", "cream", "Gives a character 150 XP.", 10, { xp = 150 } },
-	tome_large = { "Training Manual", "consumable", "Rare", "book", "blue", "Gives a character 900 XP.", 50, { xp = 900 } },
-	tome_grand = { "Master's Codex", "consumable", "Epic", "book", "purple", "Gives a character 5,000 XP.", 240, { xp = 5000 } },
-	tome_life = { "Book of a Lifetime", "consumable", "Legendary", "book", "gold", "Gives a character 25,000 XP.", 900, { xp = 25000 } },
-	tome_master = { "The Whole Library", "consumable", "Mythic", "book", "crimson", "Gives a character 250,000 XP.", 5000, { xp = 250000 } },
+	tome_small = { "Training Notes", "consumable", "Common", "scroll", "cream", "Gives one hero 150 XP. Use it on the hero's Grow page.", 10, { xp = 150 } },
+	tome_large = { "Training Manual", "consumable", "Rare", "book", "blue", "Gives one hero 900 XP. Use it on the hero's Grow page.", 50, { xp = 900 } },
+	tome_grand = { "Master's Codex", "consumable", "Epic", "book", "purple", "Gives one hero 5,000 XP. Use it on the hero's Grow page.", 240, { xp = 5000 } },
+	tome_life = { "Book of a Lifetime", "consumable", "Legendary", "book", "gold", "Gives one hero 25,000 XP. Use it on the hero's Grow page.", 900, { xp = 25000 } },
+	tome_master = { "The Whole Library", "consumable", "Mythic", "book", "crimson", "Gives one hero 250,000 XP. Use it on the hero's Grow page.", 5000, { xp = 250000 } },
 	-- keys
 	rift_key = { "Rift Key", "key", "Epic", "key", "violet", "Opens one Nightmare dungeon run. Dropped by Expert bosses, or crafted.", 100 },
 	nightmare_shard = { "Nightmare Shard", "material", "Mythic", "shard", "magenta", "Only Nightmare bosses drop it. The best gear cannot be made without.", 400 },
@@ -86,6 +87,19 @@ local list: { [string]: { any } } = {
 	moon_music_box = { "Moon Music Box", "treasure", "Legendary", "box", "navy", "Plays the tide.", 2200 },
 	forgotten_relic = { "Forgotten Relic", "treasure", "Mythic", "idol", "violet", "You had it a second ago.", 6000 },
 }
+
+-- What the finds of a dungeon are for. The screens add where they are found.
+for _, d in Dungeons.list do
+	for i, use in { "Goes into Common and Uncommon gear of that place, and into its ingots.", "Goes into the better gear of that place, from Uncommon on." } do
+		local m = list[d.mats[i] ]
+		local text = m[6] :: string
+		local tail = " " .. d.name .. "."
+		if text:sub(-#tail) == tail then
+			text = text:sub(1, -#tail - 1)
+		end
+		m[6] = text .. " " .. use
+	end
+end
 
 -- What the smith makes in three steps on the way to good gear, and the mark of each boss.
 local SHORT = { "Forest", "Castle", "Crypt", "Desert", "Frozen", "Lava", "Cyber", "Sky", "Shadow", "Cosmic" }
@@ -108,12 +122,12 @@ local extra: { [string]: any } = {}
 for s, word in Brews.STRENGTHS do
 	for i, a in Brews.kinds do
 		local id = Brews.id(a.key, nil, s)
-		list[id] = { word .. a.name .. " Potion", "consumable", SINGLE[s], "potion", a.color, "Drink before a dungeon. Lasts one run.", PRICE[s], { run = Brews.effect(a, s), slot = "potion" } }
+		list[id] = { word .. a.name .. " Potion", "consumable", SINGLE[s], "potion", a.color, ItemText.potion[a.key] .. " Drink it before a dungeon. It lasts one run.", PRICE[s], { run = Brews.effect(a, s), slot = "potion" } }
 		extra[id] = { a = a, strength = s }
 		for j = i + 1, #Brews.kinds do
 			local b = Brews.kinds[j]
 			id = Brews.id(a.key, b.key, s)
-			list[id] = { word .. a.name .. " and " .. b.name .. " Potion", "consumable", MIXED[s], "flask", a.color, "Two potions in one bottle. Lasts one run.", PRICE[s] * 2, { run = Brews.effect(a, s) .. " & " .. Brews.effect(b, s), slot = "potion" } }
+			list[id] = { word .. a.name .. " and " .. b.name .. " Potion", "consumable", MIXED[s], "flask", a.color, a.name .. " and " .. b.name .. " in one bottle, so you get both. Drink it before a dungeon. It lasts one run.", PRICE[s] * 2, { run = Brews.effect(a, s) .. " & " .. Brews.effect(b, s), slot = "potion" } }
 			extra[id] = { a = a, b = b, strength = s }
 		end
 	end
@@ -122,7 +136,7 @@ local MEAL = { "Common", "Common", "Uncommon", "Uncommon", "Rare", "Rare", "Rare
 for i, d in Dungeons.list do
 	for _, dish in Brews.dishes do
 		local id = "meal_" .. d.id .. "_" .. dish.key
-		list[id] = { Brews.foods[i] .. " " .. dish.name, "consumable", MEAL[i] or i <= 16 and "Epic" or "Legendary", dish.icon, dish.color, "Eat before a dungeon. Lasts one run, next to a potion.", 10 + 5 * i, { run = Brews.dish(dish, i), slot = "meal" } }
+		list[id] = { Brews.foods[i] .. " " .. dish.name, "consumable", MEAL[i] or i <= 16 and "Epic" or "Legendary", dish.icon, dish.color, ItemText.dish[dish.key] .. " Eat it before a dungeon. It lasts one run, and you can drink a potion too.", 10 + 5 * i, { run = Brews.dish(dish, i), slot = "meal" } }
 		extra[id] = { place = i, dish = dish }
 	end
 end
@@ -132,6 +146,7 @@ for id, m in list do
 	Materials.byId[id] = { id = id, name = m[1], kind = m[2], rarity = m[3], icon = m[4], color = m[5], desc = m[6], sell = m[7], use = m[8] }
 	table.insert(Materials.order, id)
 	if m[2] == "treasure" then
+		Materials.byId[id].desc ..= " No recipe needs it, so sell it or keep it."
 		table.insert(Materials.treasures, id)
 	end
 end

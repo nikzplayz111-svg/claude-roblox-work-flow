@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The lands below the Cosmic Dimension: twelve of them, from level 62 down to 530, with four hidden
+	The lands below the Cosmic Dimension: twelve of them, from level 62 down to 530, with their hidden
 	dungeons each. Everything about them is in this file, in the same shapes as the first ten lands:
 		lands    read in by Dungeons
 		hidden   read in by Hidden (up: levels above the land)

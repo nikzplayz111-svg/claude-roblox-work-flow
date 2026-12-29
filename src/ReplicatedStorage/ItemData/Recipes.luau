@@ -11,8 +11,9 @@
 		parts    ingots, refined finds, evolution materials
 		books    experience for heroes, and the Rift Key
 
-	A recipe: { id, name, tab, rarity, smith = level needed, unlock = dungeon to clear, place = 1..22,
-	icon, color, mats = { id = n }, coins, essence, xp, out }.
+	A recipe: { id, name, tab, rarity, smith = level needed, unlock = dungeon to clear, clears = how often, place = 1..22,
+	icon, color, mats = { id = n }, coins, essence, xp, out, pieces }.
+	pieces: finished gear that goes in as well, { { id = item id, r = its rarity, n, rid = its recipe } }. See Crafting.pieces.
 	out is { item = item id, r = rarity } or { mat = material id, n }.
 
 	Gear recipes have the id of the item. They are built when somebody asks for one: get(id).
@@ -29,7 +30,18 @@ local Specials = require(script.Parent.Specials)
 local Recipes = { tabs = { "Weapon", "Helmet", "Armor", "Boots", "Charm", "Special", "Relic", "Wonder", "Potion", "Food", "Part", "Book", "Joke" } }
 
 -- Smith level a rarity takes.
-Recipes.SMITH = { Common = 1, Uncommon = 1, Rare = 4, Epic = 8, Legendary = 12, Mythic = 15, Divine = 17, Celestial = 18, Transcendent = 19, Secret = 20 } :: { [string]: number }
+Recipes.SMITH = { Common = 1, Uncommon = 3, Rare = 6, Epic = 9, Legendary = 12, Mythic = 15, Divine = 17, Celestial = 18, Transcendent = 19, Secret = 20 } :: { [string]: number }
+--[[ A place shows its recipes step by step: how often it has to be beaten for its first, second and
+	third kind of gear, like Dewglass, Mossbound and Thornwood in the forest. Its special pieces open the same way. ]]
+Recipes.CLEARS = { 1, 3, 6 }
+local function kindClears(origin: string): number
+	return Recipes.CLEARS[table.find(Items.originsByDungeon[Items.origins[origin][2] ], origin) :: number]
+end
+local THING_STEP = { 1, 1, 1, 1, 2, 2, 2, 3, 3, 3 } -- the ten special pieces of a place
+local thingClears: { [string]: number } = {}
+for i, thing in Specials.things do
+	thingClears[thing.key] = Recipes.CLEARS[THING_STEP[(i - 1) % 10 + 1] ]
+end
 -- Smithing XP for making one by hand.
 Recipes.XP = { Common = 8, Uncommon = 14, Rare = 30, Epic = 70, Legendary = 150, Mythic = 300, Divine = 500, Celestial = 800, Transcendent = 1200, Secret = 2000 } :: { [string]: number }
 
@@ -40,15 +52,15 @@ Recipes.XP = { Common = 8, Uncommon = 14, Rare = 30, Epic = 70, Legendary = 150,
 	coins = { base, more per place }
 	all           perfect ingots from ten places: this one and the nine before it, or the first ten ]]
 local BILL = {
-	Common = { common = 6, coins = { 30, 15 } },
-	Uncommon = { common = 9, rare = 2, coins = { 50, 25 } },
-	Rare = { rare = 4, i1 = 2, coins = { 150, 70 } },
-	Epic = { rare = 4, i2 = 2, sigil = 3, essence = 20, coins = { 600, 200 } },
+	Common = { common = 10, coins = { 40, 20 } },
+	Uncommon = { common = 14, rare = 3, coins = { 80, 40 } },
+	Rare = { rare = 6, i1 = 3, coins = { 250, 100 } },
+	Epic = { rare = 6, i2 = 3, sigil = 4, essence = 25, coins = { 800, 260 } },
 	Legendary = { i2 = 3, i3 = 1, mark = 1, sigil = 8, essence = 60, coins = { 2500, 700 } },
 	Mythic = { i3 = 4, mark = 4, sigil = 15, essence = 150, coins = { 10000, 2500 } },
-	Divine = { i3 = 7, mark = 8, shard = 3, sigil = 25, essence = 300, coins = { 30000, 6000 } },
-	Celestial = { i3 = 10, mark = 12, shard = 8, sigil = 40, essence = 600, coins = { 80000, 12000 } },
-	Transcendent = { i3 = 14, mark = 18, shard = 16, sigil = 60, essence = 1200, coins = { 200000, 25000 } },
+	Divine = { i3 = 8, mark = 8, shard = 3, sigil = 25, essence = 300, coins = { 30000, 6000 } },
+	Celestial = { i3 = 12, mark = 12, shard = 8, sigil = 40, essence = 600, coins = { 80000, 12000 } },
+	Transcendent = { i3 = 17, mark = 18, shard = 16, sigil = 60, essence = 1200, coins = { 200000, 25000 } },
 	Secret = { i3 = 8, all = 2, mark = 25, shard = 30, sigil = 100, essence = 3000, coins = { 600000, 50000 } },
 } :: { [string]: any }
 
@@ -144,6 +156,78 @@ function Recipes.rarityOf(itemId: string): string?
 	return rarities[itemId]
 end
 
+--[[ Finished pieces that go into a better one. Always less rare than what comes out, from the same
+	place or an earlier one, and open no later, so there is always a way there. ]]
+-- a special piece from Epic on starts as the same piece with an easier finish
+local GROWS = {
+	charged = "swift", ghostly = "haunted", tireless = "swift", vampiric = "furious", hunters = "cunning", frozen = "soothing", explosive = "burning", proud = "captains",
+	golden = "proud", venomous = "vampiric", magnetic = "charged", mirrored = "ghostly", unbreakable = "frozen", undying = "tireless",
+	volcanic = "venomous", possessed = "mirrored", champions = "golden", fortress = "unbreakable",
+	holy = "possessed", skyborn = "champions", dragonfire = "volcanic", meteor = "dragonfire", immortal = "holy", forbidden = "meteor", godslayer = "forbidden",
+} :: { [string]: string }
+-- wonders and a few jokes are put together from these
+local PUT_IN = {
+	mountain_breaker = { "special.war_pick.explosive", "special.flail.charged" }, vest_of_thorns = { "special.spiked_plate.vampiric", "special.ribcage_armor.hunters" },
+	storm_bottle = { "special.backup_battery.magnetic", "special.falcon_feather.golden" }, crown_of_kings = { "special.ice_tiara.golden", "special.pharaoh_headdress.golden", "special.great_helm.unbreakable" },
+	yesterday_boots = { "special.thunder_boots.mirrored", "special.riding_boots.undying" }, demon_scythe = { "special.bone_sickle.venomous", "special.devil_trident.undying" },
+	sun_heart = { "special.sun_disc.golden", "special.fire_flask.magnetic" }, last_gate = { "special.castle_key.unbreakable", "special.iceberg_plate.unbreakable" },
+	last_words = { "special.music_box.undying", "special.black_candle.mirrored" }, army_horn = { "special.war_horn.golden", "special.skull_staff.undying" },
+	unmatched_blade = { "special.comet_katana.champions", "special.red_hot_sabre.volcanic" }, phoenix_heart = { "special.phoenix_headdress.volcanic", "special.dragon_egg.fortress" },
+	seeing_hood = { "special.crystal_ball.possessed", "special.executioner_hood.champions" }, lightning_runners = { "special.thunder_boots.volcanic", "special.moon_boots.champions" },
+	erasing_staff = { "special.time_scepter.holy", "special.sand_scepter.dragonfire" }, kingslayer = { "special.comet_katana.dragonfire", "special.pharaoh_headdress.holy" },
+	titan_armor = { "special.power_suit.holy", "special.dragonscale_coat.dragonfire" }, endless_feast = { "special.silver_chalice.holy" },
+	sleeping_eye = { "special.eye_amulet.skyborn", "special.bottled_black_hole.dragonfire" }, fallen_god_crown = { "special.antler_helm.dragonfire", "special.winged_helm.holy" },
+	wind_shoes = { "special.hover_boots.skyborn", "special.phantom_boots.skyborn" }, first_spellbook = { "special.crystal_ball.holy", "special.rune_stone.skyborn" },
+	pet_rock = { "joke.just_a_rock" }, kids_in_coat = { "joke.cardboard_box" }, wet_floor = { "joke.wet_fish" }, kings_new_armor = { "joke.cardboard_box" }, gaming_chair = { "joke.folding_chair" },
+	rocket_clown_shoes = { "joke.left_shoe", "joke.left_shoe" }, ban_hammer = { "joke.grandmas_slipper" }, golden_brush = { "joke.plunger", "joke.ban_hammer" }, plot_armor = { "joke.participation_trophy", "joke.kings_new_armor" },
+} :: { [string]: { string } }
+local TOP = Rarity.index("Legendary")
+
+-- The best less rare piece of the same kind from the same place that opens no later.
+local function below(id: string): string?
+	local base, origin, power = id:match("^([%a_]+)%.([%a_]+)%.([%a_]+)$")
+	local mine, clears = Rarity.index(Recipes.rarityOf(id) :: string), kindClears(origin)
+	local best: string?, most = nil, 0
+	for _, other in Items.originsByDungeon[Items.origins[origin][2] ] do
+		if kindClears(other) <= clears then
+			for _, p in Items.powersBySlot[Items.powers[power][2] ] do
+				local key = base .. "." .. other .. "." .. p
+				local i = Rarity.index(Recipes.rarityOf(key) :: string)
+				if i < mine then
+					local worth = i * 4 + (other == origin and 2 or 0) + (p == power and 1 or 0)
+					if worth > most then
+						best, most = key, worth
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+local function piecesFor(id: string, rarity: string): { any }?
+	local ids: { string }
+	local thing, version = id:match("^special%.([%a_]+)%.([%a_]+)$")
+	if thing then
+		ids = { GROWS[version] and "special." .. thing .. "." .. GROWS[version] }
+	elseif Specials.single[id] then
+		ids = PUT_IN[Specials.single[id].key] or {}
+	elseif Rarity.index(rarity) >= TOP then
+		ids = { below(id) }
+	else
+		return nil
+	end
+	local out: { any } = {}
+	for _, key in ids do
+		if out[1] and out[#out].id == key then
+			out[#out].n += 1
+		else
+			table.insert(out, { id = key, r = Recipes.rarityOf(key), n = 1, rid = key })
+		end
+	end
+	return #out > 0 and out or nil
+end
+
 -- everything that is not gear --------------------------------------------------------------
 local byId: { [string]: any } = {}
 local rest: { [string]: { any } } = { Relic = {}, Wonder = {}, Joke = {}, Potion = {}, Food = {}, Part = {}, Book = {} }
@@ -190,7 +274,8 @@ for i, d in Dungeons.list do
 		local mats, coins, essence = bill(rarity, i)
 		mats[rare] = (mats[rare] or 0) + 12
 		mats["mark_" .. d.id] += 2
-		add("Relic", { id = "relic." .. relic .. "." .. rarity, name = def.name, icon = def.icon, color = def.color, rarity = rarity, place = i, unlock = d.id, mats = mats, coins = coins, essence = essence, out = { item = relic, r = rarity } })
+		add("Relic", { id = "relic." .. relic .. "." .. rarity, name = def.name, icon = def.icon, color = def.color, rarity = rarity, place = i, unlock = d.id, mats = mats, coins = coins, essence = essence, out = { item = relic, r = rarity },
+			pieces = r > Rarity.index("Legendary") and { { id = relic, r = Rarity.order[r - 1], n = 1, rid = "relic." .. relic .. "." .. Rarity.order[r - 1] } } or nil })
 	end
 end
 
@@ -231,7 +316,7 @@ for _, w in Specials.single do
 			end
 		end
 	end
-	add(w.id:match("^joke") and "Joke" or "Wonder", { id = w.id, name = w.name, icon = w.icon, color = w.color, rarity = w.rarity, place = w.place, unlock = Dungeons.list[w.place].id, mats = mats, coins = coins, essence = essence, out = { item = w.id, r = w.rarity } })
+	add(w.id:match("^joke") and "Joke" or "Wonder", { id = w.id, name = w.name, icon = w.icon, color = w.color, rarity = w.rarity, place = w.place, unlock = Dungeons.list[w.place].id, mats = mats, coins = coins, essence = essence, out = { item = w.id, r = w.rarity }, pieces = piecesFor(w.id, w.rarity) })
 end
 
 -- Potions. A stronger one takes two of the strength below; a mix takes one of each.
@@ -250,7 +335,7 @@ for s = 1, #Brews.STRENGTHS do
 			mats["mark_" .. d.id] = 1
 		end
 		local price = ({ 30, 60, 200, 700, 2500 })[s]
-		make("Potion", Brews.id(a.key, nil, s), a.place, mats, math.floor(price * (0.8 + 0.2 * a.place)), { essence = ({ 0, 2, 5, 15, 60 })[s], xp = ({ 3, 6, 14, 40, 120 })[s] })
+		make("Potion", Brews.id(a.key, nil, s), a.place, mats, math.floor(price * (0.8 + 0.2 * a.place)), { smith = s == 1 and 1 or nil, essence = ({ 0, 2, 5, 15, 60 })[s], xp = ({ 3, 6, 14, 40, 120 })[s] })
 		for j = i + 1, #Brews.kinds do
 			local b = Brews.kinds[j]
 			make("Potion", Brews.id(a.key, b.key, s), math.max(a.place, b.place), { [Brews.id(a.key, nil, s)] = 1, [Brews.id(b.key, nil, s)] = 1 }, math.floor(price * 0.5), { essence = ({ 3, 6, 12, 30, 90 })[s], xp = ({ 4, 8, 18, 50, 150 })[s] })
@@ -264,6 +349,46 @@ make("Book", "tome_grand", nil, { tome_large = 4, boss_sigil = 1 }, 500, { essen
 make("Book", "tome_life", nil, { tome_grand = 4, boss_sigil = 6 }, 4000, { essence = 80, smith = 12, xp = 60 })
 make("Book", "tome_master", 11, { tome_life = 4, boss_sigil = 15 }, 40000, { essence = 300, smith = 15, xp = 200 })
 make("Book", "rift_key", 1, { boss_sigil = 4 }, 400, { essence = 20, smith = 5, xp = 12 })
+
+--[[ The work already in a finished piece counts: a recipe that takes one asks for less of
+	everything else, so all steps together cost about 15% more than the recipe would without it. ]]
+local plain: { [string]: boolean } = {}
+for _, d in Dungeons.list do
+	plain[d.mats[1] ], plain[d.mats[2] ] = true, true
+end
+local weights: { [string]: number } = {}
+local function ownWeight(r: any): number
+	local n = 0
+	for id, amount in r.mats do
+		local maker = makers[id]
+		if maker then
+			weights[id] = weights[id] or ownWeight(maker) / maker.out.n
+			n += weights[id] * amount
+		elseif plain[id] then
+			n += amount
+		end
+	end
+	return n
+end
+local function weight(r: any): number
+	local n = ownWeight(r)
+	for _, piece in r.pieces or {} do
+		n += weight(Recipes.get(piece.rid)) * piece.n
+	end
+	return n
+end
+Recipes.weight = weight -- how many finds of dungeons go into it, over all steps
+local function lighten(r: any)
+	local own = ownWeight(r)
+	if not r.pieces or own <= 0 then
+		return
+	end
+	local k = math.clamp(1.15 - (weight(r) - own) / own, 0.3, 1)
+	for id, n in r.mats do
+		r.mats[id] = math.max(math.ceil(n * k), 1)
+	end
+	r.coins, r.essence = math.floor(r.coins * math.max(k, 0.5)), r.essence and math.floor(r.essence * math.max(k, 0.5))
+end
 
 -- reading ----------------------------------------------------------------------------------
 -- The whole recipe, or nil.
@@ -286,9 +411,60 @@ function Recipes.get(id: any): any
 		local kind = Brews.byKey[version.brew]
 		mats[Brews.id(if kind.place <= place then kind.key else version.brew2, nil, brew[1])] = brew[2]
 	end
-	local r = { id = id, name = def.name, tab = version and "Special" or def.slot, icon = def.icon, color = def.color, rarity = rarity, place = place, unlock = def.dungeon, smith = Recipes.SMITH[rarity], mats = mats, coins = coins, essence = essence, out = { item = id, r = rarity } }
+	local r = { id = id, name = def.name, tab = version and "Special" or def.slot, icon = def.icon, color = def.color, rarity = rarity, place = place, unlock = def.dungeon, clears = version and thingClears[id:match("^special%.([%a_]+)%.") ] or not version and def.origin and kindClears(def.origin) or 1, smith = Recipes.SMITH[rarity], mats = mats, coins = coins, essence = essence, out = { item = id, r = rarity }, pieces = piecesFor(id, rarity) }
+	lighten(r)
 	byId[id] = r
 	return r
+end
+
+-- a wonder opens together with the last of its pieces
+for _, tab in { "Wonder", "Joke" } do
+	for _, r in rest[tab] do
+		for _, piece in r.pieces or {} do
+			local under = Recipes.get(piece.rid)
+			if under.unlock == r.unlock then
+				r.clears = math.max(r.clears or 1, under.clears or 1)
+			end
+		end
+	end
+end
+
+-- the boss relics, from Legendary up: each takes the one below it
+for _, r in rest.Relic do
+	lighten(r)
+end
+
+--[[ Whether a recipe takes one of these things: { [material or item id] = true }. Takes a light entry
+	from book(), and does not build the recipe, so the whole book can be searched. ]]
+local bills: { [string]: any } = {}
+function Recipes.uses(e: any, keys: { [string]: boolean }): boolean
+	local r = byId[e.id]
+	local mats = r and r.mats
+	if not mats then
+		local key = e.rarity .. e.place
+		bills[key] = bills[key] or bill(e.rarity, e.place)
+		mats = bills[key]
+	end
+	for id in mats do
+		if keys[id] then
+			return true
+		end
+	end
+	if r then
+		for _, piece in r.pieces or {} do
+			if keys[piece.id] then
+				return true
+			end
+		end
+		return false
+	end
+	local thing, version = Specials.split(e.id)
+	if not version then
+		return false
+	end
+	local brew = BREW[e.rarity]
+	local kind = brew and Brews.byKey[version.brew]
+	return kind ~= nil and keys[Brews.id(if kind.place <= e.place then kind.key else version.brew2, nil, brew[1])] or GROWS[version.key] ~= nil and keys["special." .. thing.key .. "." .. GROWS[version.key] ] or false
 end
 
 -- The recipe that makes a material, or nil.
@@ -310,7 +486,7 @@ function Recipes.book(tab: string): { any }
 			for j, version in Specials.versions do
 				local name = version.name .. " " .. thing.name
 				table.insert(list, { id = Specials.id(thing, version), name = name, first = version.name, second = thing.name, low = name:lower() .. " " .. thing.slot:lower(), tab = tab, rarity = version.rarity, place = thing.place,
-					unlock = Dungeons.list[thing.place].id, smith = Recipes.SMITH[version.rarity], icon = thing.icon, color = version.color or thing.color, power = version.key,
+					unlock = Dungeons.list[thing.place].id, clears = thingClears[thing.key], smith = Recipes.SMITH[version.rarity], icon = thing.icon, color = version.color or thing.color, power = version.key,
 					mix = (j - i) % #Specials.versions * 1000 + i }) -- the order to show them in, so neighbours differ
 			end
 		end
@@ -318,14 +494,14 @@ function Recipes.book(tab: string): { any }
 		list = {}
 		for i, d in Dungeons.list do
 			for _, origin in Items.originsByDungeon[d.id] do
-				local o = Items.origins[origin]
+				local o, clears = Items.origins[origin], kindClears(origin)
 				for _, base in Items.basesBySlot[tab] do
 					local b = Items.bases[base]
 					for _, power in Items.powersBySlot[tab] do
 						local id = base .. "." .. origin .. "." .. power
 						local rarity = Recipes.rarityOf(id) :: string
 						local name = o[1] .. " " .. b[1] .. " " .. Items.powers[power][1]
-						table.insert(list, { id = id, name = name, low = name:lower(), tab = tab, rarity = rarity, place = i, unlock = d.id, smith = Recipes.SMITH[rarity], icon = b[3], color = o[5], base = base, power = power })
+						table.insert(list, { id = id, name = name, low = name:lower(), tab = tab, rarity = rarity, place = i, unlock = d.id, clears = clears, smith = Recipes.SMITH[rarity], icon = b[3], color = o[5], base = base, power = power })
 					end
 				end
 			end

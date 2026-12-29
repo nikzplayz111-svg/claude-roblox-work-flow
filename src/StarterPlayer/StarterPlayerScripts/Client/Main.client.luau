@@ -11,11 +11,27 @@ local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 
 -- The game draws its own interface; the default panels would cover it.
-for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu, Enum.CoreGuiType.Chat } do
+for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(kind, false)
 	end)
 end
+-- Roblox's own chat stays: it filters what people write and knows who may chat. It starts closed,
+-- so it covers nothing; the chat button at the top left opens it and shows when somebody writes.
+task.spawn(function()
+	local window = game:GetService("TextChatService"):FindFirstChildOfClass("ChatWindowConfiguration")
+	if window then
+		window.BackgroundColor3 = Color3.fromHex("1A1826")
+		window.BackgroundTransparency = 0.1
+		window.TextSize = 16
+	end
+	for _ = 1, 20 do
+		if pcall(StarterGui.SetCore, StarterGui, "ChatActive", false) then
+			break
+		end
+		task.wait(0.5)
+	end
+end)
 
 local UI = require(script.Parent.UI)
 local Theme = require(script.Parent.Theme)

@@ -20,6 +20,8 @@ local Describe = require(RS.AbilityData.Describe)
 local Config = require(RS.Shared.Config)
 local Rarity = require(RS.Shared.Rarity)
 local Specials = require(script.Parent.Specials)
+local ItemText = require(script.Parent.ItemText)
+local Enemies = require(RS.DungeonData.Enemies)
 local Dungeons = require(RS.DungeonData.Dungeons)
 
 local Items = {}
@@ -42,7 +44,7 @@ local FIGHTER = { "Tank", "Warrior", "Berserker", "Assassin", "Specialist", "Mar
 local HEAVY = { "Tank", "Warrior", "Berserker", "Specialist" }
 local LIGHT = { "Assassin", "Marksman", "Specialist", "Controller", "Berserker", "Warrior" }
 
--- key = { name, slot, icon, stats at tier 1 Common, allowed roles or nil, flavour }
+-- key = { name, slot, icon, stats at tier 1 Common, allowed roles or nil }. What they look like is in ItemText.
 Items.bases = {
 	sword = { "Blade", "Weapon", "sword", { atk = 9, crit = 2 }, FIGHTER, "An honest edge." },
 	dagger = { "Dagger", "Weapon", "dagger", { atk = 6, spd = 4, crit = 3 }, LIGHT, "Short, quick and rude." },
@@ -204,7 +206,7 @@ function Items.get(id: string): any
 			stats[stat] = v * STRENGTH[from.slot]
 		end
 		def = { id = id, name = single and single.name or version.name .. " " .. thing.name, slot = from.slot, dungeon = PLACES[from.place], tier = from.place, stats = stats,
-			template = single and single.effect or thing.effect .. " & " .. version.effect, icon = from.icon, color = version and version.color or from.color, flavor = from.line, fixed = true, special = true }
+			template = single and single.effect or thing.effect .. " & " .. version.effect, icon = from.icon, color = version and version.color or from.color, flavor = from.line, version = version and version.key, single = single, fixed = true, special = true }
 	elseif relic then
 		def = { fixed = true, id = id, name = relic[1], slot = "Charm", dungeon = relic[2], tier = relic[3], stats = relic[4], template = relic[5], icon = relic[6], color = relic[7], flavor = relic[8], relic = true }
 	else
@@ -245,12 +247,19 @@ end
 	matters the same. A hero below that level cannot use all of it yet. Pieces there is only one
 	kind of (special pieces, wonders, relics) keep growing with whoever wears them. ]=]
 local HOME = Dungeons.list[10].level
+local CAUGHT_UP = Dungeons.list[15].level
+local FARTHER = 0.01 -- each land's gear is this much better still than its level asks for
 local function grown(level: number): number
 	return 1 + 0.055 * (level - 1)
 end
 function Items.tierMult(def: any, lv: number?): number
 	local at = Dungeons.list[def.tier].level
-	local mult = 1 + 0.36 * (math.min(def.tier, 10) - 1)
+	local tier = math.min(def.tier, 10)
+	if def.version and lv then
+		-- special pieces of the first lands turn up again far down, and must be worth wearing there
+		tier += (10 - tier) * 0.8 * math.clamp((lv - HOME) / (CAUGHT_UP - HOME), 0, 1)
+	end
+	local mult = (1 + 0.36 * (tier - 1)) * (1 + FARTHER * (def.tier - 1))
 	if def.tier > 10 then
 		mult *= grown(math.min(at, math.max(lv or at, HOME))) / grown(HOME)
 	end
@@ -258,6 +267,11 @@ function Items.tierMult(def: any, lv: number?): number
 		mult *= grown(lv) / grown(math.max(at, HOME))
 	end
 	return mult
+end
+
+-- How much stronger the gear of a land is than that of the land before it: 0.2 = 20%.
+function Items.step(place: number): number
+	return place > 1 and Items.tierMult({ tier = place }) / Items.tierMult({ tier = place - 1 }) - 1 or 0
 end
 
 -- What to know about a piece and the level of its hero. "" when there is nothing to say.
@@ -312,6 +326,38 @@ function Items.describe(item: any): string
 		return "Buffs one stat. Legendary and better charms buff several and carry a power."
 	end
 	return Describe.hooks(Items.hooks(item))
+end
+
+-- What the effect does in full words, one sentence for each part of it.
+function Items.effects(item: any): { string }
+	if not Items.awake(item) then
+		local out = Describe.plain(Ability.parseHooks(fill(Items.get(item.id).template, "Legendary")))
+		out[1] = "From Legendary on this charm raises more stats and wakes up. " .. out[1]
+		return out
+	end
+	return Describe.plain(Items.hooks(item))
+end
+
+-- What it looks like, what it is made of and what it is good for.
+local abouts: { [string]: string } = {}
+function Items.about(id: string): string
+	if abouts[id] then
+		return abouts[id]
+	end
+	local def = Items.get(id)
+	local land = Dungeons.get(def.dungeon)
+	local text = def.flavor or ""
+	if def.relic then
+		text ..= " Dropped by " .. (Enemies.get(land.boss).name:match("^[^,]+") :: string):gsub("^The ", "the ") .. " in " .. land.name .. "."
+	elseif def.version then
+		text ..= " " .. ItemText.version[def.version]
+	elseif def.single then
+		text ..= def.single.id:sub(1, 6) == "wonder" and " One of the " .. #Specials.wonders .. " wonders, the strongest gear there is." or ""
+	else
+		text = ItemText.base[def.base] .. " " .. ItemText.origin[def.origin] .. " " .. ItemText.power[def.power]
+	end
+	abouts[id] = text
+	return text
 end
 
 function Items.canEquip(id: string, role: string): boolean

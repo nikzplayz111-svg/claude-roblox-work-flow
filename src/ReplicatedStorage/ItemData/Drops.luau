@@ -3,6 +3,13 @@
 	What dungeons and raids drop, and how often. LootService rolls with these numbers, and the
 	LOOT window shows them, so what players read is what the server does.
 	Chances are for one room and without any loot bonus.
+
+	Almost everything belongs to two or three dungeons, never more (the owner's wish):
+		gear, materials, food, relics   a land and the hidden dungeons behind it
+		special pieces                  two dungeons
+		potions                         at most three
+		jokes and treasures             the rarer, the fewer: from three down to a single one
+	Only what everybody always needs drops widely: books, keys, sigils, shards and what heroes evolve with.
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local Items = require(script.Parent.Items)
@@ -19,13 +26,22 @@ local Drops = {
 	KEY = 0.4, -- a Rift Key, on Expert
 	FIND = 0.12, -- one of the special pieces of this place, from the boss
 	JOKE = 0.015, -- something silly, from the boss
-	BREW = 0.35, TREASURE = 0.12, -- from treasure rooms and bosses
+	FITS = 0.75, -- how much of the gear is picked to suit the heroes of the team
+	BREW = 0.35, -- from treasure rooms and bosses
+	-- each treasure of the place, from treasure rooms and bosses
+	TREASURE = { Common = 0.2, Uncommon = 0.15, Rare = 0.1, Epic = 0.05, Legendary = 0.02, Mythic = 0.01 } :: { [string]: number },
 	BIG_BOOK = 0.12, -- times the difficulty: how often a book is the bigger one
 }
 
+-- The farther, the better: every land finds rarer things than the one before, and the hidden
+-- dungeons behind it a little more. Less of it on the hard difficulties, which are generous already.
+function Drops.far(dungeon: any, difficulty: any): number
+	return (0.07 * (dungeon.i - 1) + 0.15 * (dungeon.nr or 0)) * math.clamp(1 - difficulty.rarityShift / 6, 0, 1)
+end
+
 -- how much rarer than usual the gear of a room is
 function Drops.shift(dungeon: any, difficulty: any, kind: string): number
-	return difficulty.rarityShift + (dungeon.pay and dungeon.pay.shift or 0) + (kind == "boss" and 0.9 or kind == "elite" and 0.4 or 0)
+	return Drops.far(dungeon, difficulty) + difficulty.rarityShift + (dungeon.pay and dungeon.pay.shift or 0) + (kind == "boss" and 0.9 or kind == "elite" and 0.4 or 0)
 end
 
 -- The two books of a place: the usual one and the bigger one.
@@ -38,58 +54,159 @@ function Drops.books(place: number): (string, string)
 	return "tome_small", "tome_large"
 end
 
--- The plain potions found in a place: its own and those of earlier ones.
-function Drops.potions(place: number): { string }
-	local out = {}
-	for _, kind in Brews.kinds do
-		if kind.place <= place then
-			table.insert(out, Brews.id(kind.key, nil, 1))
+-- Where each treasure is. The place fits the thing, and the rarer it is the fewer places it has.
+local TREASURES: { [string]: { string } } = {
+	cracked_teacup = { "forest", "castle", "kitchen_sink" },
+	brass_compass = { "treasure_vault", "desert", "edge_of_map" },
+	jade_frog = { "mushroom_cellar", "tar_pits", "giant" },
+	painted_mask = { "puppet_theater", "circus", "ticket_booth" },
+	ghost_ship = { "sunken", "pirates" },
+	moon_music_box = { "winding_room", "under_the_bed" },
+	first_coin = { "treasure_island", "dragon_bank" },
+	forgotten_relic = { "last_room" },
+}
+local MOST = { Common = 3, Uncommon = 3, Rare = 2, Epic = 2, Legendary = 1, Mythic = 1, Divine = 1, Celestial = 1, Transcendent = 1, Secret = 1 } :: { [string]: number } -- dungeons per joke
+
+--[[ Which dungeon has what: { [dungeon id] = { potions, finds, jokes, treasures } }, dealt out once,
+	always the same way. Every dungeon takes what the fewest others have so far, and of those what
+	is from closest by. Nothing drops earlier than its own place. ]]
+local homes: { [string]: any }? = nil
+local placesOf: { [string]: { any } } = {} -- thing -> dungeons
+local function dealt(): { [string]: any }
+	if homes then
+		return homes
+	end
+	local all = {}
+	for _, land in require(RS.DungeonData.Dungeons).list do
+		table.insert(all, land)
+		for _, d in land.hidden do
+			table.insert(all, d)
 		end
 	end
-	return out
-end
-
--- The odds of each treasure, once there is one: { { id, weight } }.
-function Drops.treasures(place: number): { { any } }
-	local out = {}
-	for _, id in Materials.treasures do
-		local i = Rarity.index(Materials.get(id).rarity)
-		table.insert(out, { id, 1 / 2.4 ^ (i - 1) * (1 + 0.15 * place * (i - 1)) } :: { any })
+	local new: { [string]: any } = {}
+	for _, d in all do
+		new[d.id] = { potions = {}, finds = {}, jokes = {}, treasures = {} }
 	end
-	return out
-end
-
---[[ Special pieces can be crafted, and each dungeon also drops four of the hundred. The first ten
-	lands have their own. Later places share them, and there they are never weak: special pieces
-	grow with their hero. ]]
-local finds: { [string]: { any } } = {}
-function Drops.finds(dungeon: any): { any }
-	local id = dungeon.id
-	if not finds[id] then
-		local list, nr = {}, dungeon.nr or 0
-		local place = require(RS.DungeonData.Dungeons).get(id).i
-		if place <= 10 then
-			local from = (place - 1) * 10 + (nr == 0 and 8 or (nr - 1) * 2)
-			table.insert(list, Specials.things[from + 1])
-			table.insert(list, Specials.things[from + 2])
-		end
-		local pool = math.min(place * 10, #Specials.things)
-		local at = place * 5 + nr
-		while #list < 4 do
-			at += 1
-			local thing = Specials.things[(at * 37) % pool + 1]
-			if not table.find(list, thing) then
-				table.insert(list, thing)
+	-- things: { { key, place, most, thing } }; want: how many of them a dungeon takes
+	local function deal(kind: string, things: { any }, want: (any) -> number)
+		local used: { [string]: number } = {}
+		for _, d in all do
+			for _ = 1, want(d) do
+				local best: any = nil
+				for _, t in things do
+					local n = used[t.key] or 0
+					if t.place <= d.i and n < t.most and not table.find(new[d.id][kind], t.thing) then
+						local m = best and (used[best.key] or 0)
+						if not best or n < m or n == m and t.place > best.place then
+							best = t
+						end
+					end
+				end
+				if best then
+					used[best.key] = (used[best.key] or 0) + 1
+					table.insert(new[d.id][kind], best.thing)
+					placesOf[best.key] = placesOf[best.key] or {}
+					table.insert(placesOf[best.key], d)
+				end
 			end
 		end
-		finds[id] = list
 	end
-	return finds[id]
+	local potions, finds, jokes = {}, {}, {}
+	for _, kind in Brews.kinds do
+		local id = Brews.id(kind.key, nil, 1)
+		table.insert(potions, { key = id, place = kind.place, most = 3, thing = id })
+	end
+	for _, thing in Specials.things do
+		table.insert(finds, { key = "special." .. thing.key, place = thing.place, most = 3, thing = thing })
+	end
+	for _, joke in Specials.jokes do
+		table.insert(jokes, { key = joke.id, place = joke.place, most = MOST[Specials.rarityOf(joke.id) :: string], thing = joke })
+	end
+	deal("potions", potions, function(d)
+		return d.pay and d.pay.brews and 3 or 1
+	end)
+	deal("finds", finds, function()
+		return 4
+	end)
+	deal("jokes", jokes, function()
+		return 1
+	end)
+	for id, where in TREASURES do
+		placesOf[id] = {}
+		for _, d in all do
+			if table.find(where, d.id) then
+				table.insert(new[d.id].treasures, { id, Drops.TREASURE[Materials.get(id).rarity] })
+				table.insert(placesOf[id], d)
+			end
+		end
+	end
+	homes = new
+	return new
 end
 
--- The silly thing of a place.
+-- Rooms of raids can be from places that are not dungeons of their own: those have what their land has.
+local function homeOf(dungeon: any): any
+	local all = dealt()
+	return all[dungeon.id] or all[dungeon.land]
+end
+
+-- The plain potions found in a dungeon.
+function Drops.potions(dungeon: any): { string }
+	return homeOf(dungeon).potions
+end
+
+-- The treasures of a dungeon: { { id, chance } }. Most have none.
+function Drops.treasures(dungeon: any): { { any } }
+	return homeOf(dungeon).treasures
+end
+
+-- The four special pieces of a dungeon. They grow with their hero, so they are never weak.
+function Drops.finds(dungeon: any): { any }
+	return homeOf(dungeon).finds
+end
+
+-- The silly thing of a dungeon, if it has one.
 function Drops.joke(dungeon: any): any
-	return Specials.jokes[(dungeon.seed or dungeon.i * 10) * 7 % #Specials.jokes + 1]
+	return homeOf(dungeon).jokes[1]
+end
+
+-- The dungeons a material or an item drops in, or nil when it is none or many.
+function Drops.where(id: string): { any }?
+	dealt()
+	local special = id:match("^special%.[%a_]+")
+	if placesOf[special or id] then
+		return placesOf[special or id]
+	end
+	local Dungeons = require(RS.DungeonData.Dungeons)
+	local def = Items.get(id)
+	local land = def and not def.single and def.dungeon or id:match("^mark_(.+)$")
+	for _, d in Dungeons.list do
+		if not land and (table.find(d.mats, id) or id:sub(1, #d.id + 6) == "meal_" .. d.id .. "_") then
+			land = d.id
+		end
+	end
+	local d = land and Dungeons.get(land)
+	if not d then
+		return nil
+	end
+	local out = { d }
+	for _, other in d.hidden do
+		table.insert(out, other)
+	end
+	return out
+end
+
+-- The same in words.
+function Drops.whereText(id: string): string?
+	local list = Drops.where(id)
+	if not list or #list == 0 then
+		return nil
+	end
+	local text = "Drops in "
+	for i, d in list do
+		text ..= (i == 1 and "" or i == #list and " and " or ", ") .. d.name
+	end
+	return text .. "."
 end
 
 -- The versions of a special piece in one rarity.
@@ -142,7 +259,10 @@ function Drops.list(steps: { any }): any
 			for _, thing in Drops.finds(d) do
 				add("find:" .. thing.key, Drops.FIND / 4)
 			end
-			add("item:" .. Drops.joke(d).id, Drops.JOKE)
+			local joke = Drops.joke(d)
+			if joke then
+				add("item:" .. joke.id, Drops.JOKE)
+			end
 		end
 		if kind == "boss" or kind == "treasure" then
 			local small, big = Drops.books(d.i)
@@ -150,7 +270,7 @@ function Drops.list(steps: { any }): any
 				add(big, Drops.BIG_BOOK * diff.i)
 				add(small, 1 - Drops.BIG_BOOK * diff.i)
 			end
-			local potions = Drops.potions(d.i)
+			local potions = Drops.potions(d)
 			for i = 1, 1 + (pay.brews or 0) do
 				local p, of = i == 1 and Drops.BREW or 1, i == 1 and 4 or 3
 				add(small, i == 1 and p / of or 0)
@@ -161,12 +281,8 @@ function Drops.list(steps: { any }): any
 					add(id, p * 2 / of / #potions)
 				end
 			end
-			local list, total = Drops.treasures(d.i), 0
-			for _, t in list do
-				total += t[2]
-			end
-			for _, t in list do
-				add(t[1], Drops.TREASURE * t[2] / total)
+			for _, t in Drops.treasures(d) do
+				add(t[1], t[2])
 			end
 		end
 	end

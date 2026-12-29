@@ -1,7 +1,9 @@
 --!strict
 --[[
-	The hidden dungeons: four behind each land. Those of the lands past level 60 are in DeepLands. The first opens when the land is
-	cleared, each next one when the one before it is. They drop what their land drops, but every
+	The hidden dungeons. 28 of them are open: one or two behind each land, see `open` at the end. With the 22 lands
+	that makes 50 dungeons. The others are closed: nobody can enter them any more, but raids still use them as rooms, and
+	saves of players who cleared them stay good. Never delete one. Those of the lands past level 60 are in DeepLands.
+	The first opens when the land is cleared, each next one when the one before it is. They drop what their land drops, but every
 	one has its own boss, rule, order of rooms and thing it is best for.
 		rule   { all = hooks for everybody, team = hooks for the player's heroes, foes = hooks for enemies }
 		pay    what it is best for. coins, xp, mats, essence, tokens, marks multiply; slot = every piece of
@@ -10,7 +12,7 @@
 		up     levels above its land
 		tough  makes its enemies stronger or weaker. Measured with teams that had just cleared the land:
 		       they win about 85, 65, 45 and 20 of 100 tries at its first, second, third and fourth place
-	The fourth of each land is the deep one: the hardest, and its gear is always of one type.
+	The deep ones are the hardest, and their gear is always of one type.
 ]]
 local NEST = { "battle", "battle", "treasure", "battle", "battle", "boss" }
 local ELITES = { "elite", "elite", "treasure", "elite", "boss" }
@@ -124,6 +126,16 @@ Hidden.list = {
 } :: { [string]: { any } }
 for land, list in require(script.Parent.DeepLands).hidden do
 	Hidden.list[land] = list
+end
+
+-- The ones players can enter.
+Hidden.open = {} :: { [string]: boolean }
+for _, id in {
+	"mushroom_cellar", "treasure_vault", "bone_library", "sun_tomb", "bear_cave", "dragon_nursery", "robot_factory", "bell_tower", "puppet_theater", "edge_of_map",
+	"submarine_wreck", "the_trench", "winding_room", "under_the_bed", "ticket_booth", "ghost_ride", "tooth_cave", "tar_pits", "meteor_crater", "treasure_island", "kraken_nest",
+	"kitchen_sink", "old_reactor", "dragon_bank", "war_altar", "empty_altar", "trap_hall", "last_room",
+} do
+	Hidden.open[id] = true
 end
 
 return Hidden

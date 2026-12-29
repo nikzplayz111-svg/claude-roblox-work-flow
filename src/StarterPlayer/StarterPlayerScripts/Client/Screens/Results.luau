@@ -13,6 +13,7 @@ local Reveal = require(Client.Reveal)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Characters = require(RS.CharacterData.Characters)
 local Items = require(RS.ItemData.Items)
+local Fit = require(RS.Shared.Fit)
 local Rarity = require(RS.Shared.Rarity)
 local CasesData = require(RS.CaseData.Cases)
 local Raids = require(RS.DungeonData.Raids)
@@ -122,6 +123,16 @@ function Screen.build(ctx: any, params: any)
 		return Rarity.index(a.r) > Rarity.index(b.r)
 	end)
 	local per = math.max(math.floor((lw - 36) / 62), 1)
+	-- which pieces beat what the team wears now
+	local uids, insts = {}, {}
+	for _, uid in State.p.teams[State.p.team].slots do
+		if State.p.chars[uid] then
+			table.insert(uids, uid)
+			table.insert(insts, State.p.chars[uid])
+		end
+	end
+	local gainOf = Fit.scorer(insts, State.p.items)
+	local better = 0
 	for i, item in r.loot.items do
 		local cell = Cards.item(scroll, function()
 			if item.uid and State.p.items[item.uid] then
@@ -130,13 +141,24 @@ function Screen.build(ctx: any, params: any)
 		end)
 		cell.gui.Position = UDim2.fromOffset((i - 1) % per * 62, y + math.floor((i - 1) / per) * 62)
 		cell.gui.Size = UDim2.fromOffset(57, 57)
-		cell.set({ item = item })
-		UI.tip(cell.gui:FindFirstChild("Hit"), "<b>" .. Items.get(item.id).name .. "</b>\n" .. item.r .. " " .. Items.get(item.id).slot .. (item.sold and "\nSold: your bag was full." or ""))
+		local mine = item.uid and State.p.items[item.uid]
+		local gain, who = nil, nil
+		if mine and not State.wearer(item.uid) then
+			gain, who = gainOf(mine)
+		end
+		local good = gain ~= nil and gain > 0
+		better += good and 1 or 0
+		cell.set({ item = item, better = good })
+		UI.tip(cell.gui:FindFirstChild("Hit"), "<b>" .. Items.get(item.id).name .. "</b>\n" .. item.r .. " " .. Items.get(item.id).slot .. (good and "\nBetter than what " .. Characters.get(State.p.chars[uids[who] ].id).name .. " wears now: +" .. UI.short(gain) .. " power." or "") .. (item.sold and "\nSold: your bag was full." or ""))
 	end
 	if #r.loot.items == 0 then
 		UI.text(scroll, "No gear this time.", { 0, y, 200, 20 }, { size = 15, color = Theme.muted })
 	end
 	y += math.ceil(#r.loot.items / per) * 62 + 4
+	if better > 0 then
+		UI.text(scroll, better == 1 and "One piece makes your team stronger. Tap it to put it on." or better .. " pieces make your team stronger. Tap one to put it on.", { 0, y, lw - 40, 34 }, { size = 15, wrap = true, valign = "t", color = Theme.good })
+		y += 36
+	end
 	if r.soldOverflow then
 		UI.text(scroll, "Bag full: some gear was sold for " .. UI.short(r.soldOverflow) .. " coins.", { 0, y, lw - 40, 34 }, { size = 15, wrap = true, color = Theme.gold })
 		y += 36
@@ -213,7 +235,7 @@ function Screen.build(ctx: any, params: any)
 		end })
 	else
 		UI.button(root, { x0 + 2 * (bw + 8), -10, bw, 42 }, { text = infinity and "LEADERBOARD" or won and (raid and "RAIDS" or "DUNGEONS") or "GROW STRONGER", kind = won and "good" or "primary", onClick = function()
-			App.go(infinity and "Boards" or won and (raid and "Raids" or "Dungeons") or "Team")
+			App.go(infinity and "Boards" or won and (raid and "Raids" or "Dungeons") or "Team", infinity and { tab = "infinity" } or nil)
 		end })
 	end
 
@@ -243,7 +265,7 @@ function Screen.build(ctx: any, params: any)
 				end
 				if dungeon.hidden then
 					UI.toast("You found a hidden dungeon: " .. dungeon.hidden[1].name, "gold", "map", 0xC9A66B)
-				elseif dungeon.deep then
+				elseif dungeon.land and not canGoOn then
 					UI.toast("You found everything behind the " .. Dungeons.byId[dungeon.land].name .. ".", "gold", "map", 0xC9A66B)
 				end
 				for _, case in CasesData.list do

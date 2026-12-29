@@ -78,6 +78,15 @@ local function recent(player: Player): (any, any)
 	return o.scores, o.hero
 end
 
+-- A board that cannot be written or read says so in the server log, but not every few seconds.
+local toldAt: { [string]: number } = {}
+local function tell(what: string, err: any)
+	if os.clock() - (toldAt[what] or -1e9) > 300 then
+		toldAt[what] = os.clock()
+		warn("[Boards] " .. what .. ": " .. tostring(err))
+	end
+end
+
 -- Writes what changed. The hero goes first, so a score never points at nothing.
 function BoardService.publish(player: Player)
 	local s = open()
@@ -90,17 +99,24 @@ function BoardService.publish(player: Player)
 	written[id] = old
 	local key = tostring(id)
 	if scores.rarest ~= old.rarest and hero then
-		pcall(function()
+		local ok, err = pcall(function()
 			s.hero:SetAsync(key, hero, { player.UserId })
 		end)
+		if not ok then
+			tell("hero not written", err)
+		end
 	end
 	for _, board in boards do
 		local where, slot = storeOf(board)
 		if scores[board] ~= old[slot] and (scores[board] > 0 or old[slot]) then
-			if pcall(function()
-				where:SetAsync(key, scores[board], { player.UserId })
-			end) then
+			-- an ordered store refuses a list of owners as third value (error 517): then nobody gets on the board
+			local ok, err = pcall(function()
+				where:SetAsync(key, scores[board])
+			end)
+			if ok then
 				old[slot] = scores[board]
+			else
+				tell(board .. " not written", err)
 			end
 		end
 	end
@@ -133,7 +149,12 @@ function BoardService.refresh(age: number)
 	if topWeek ~= WeekBoss.week() then
 		topWeek, tops.weekly = WeekBoss.week(), {}
 	end
-	for _, board in boards do
+	-- the one read longest ago goes first, or a small server's few reads would all go to the first board
+	local order = table.clone(boards)
+	table.sort(order, function(a, b)
+		return (readAt[a] or -1e9) < (readAt[b] or -1e9)
+	end)
+	for _, board in order do
 		if os.clock() - (readAt[board] or -1e9) < age or not mayRead() then
 			continue
 		end
@@ -168,6 +189,8 @@ function BoardService.refresh(age: number)
 				end
 			end
 			tops[board] = list
+		else
+			tell(board .. " not read", page)
 		end
 	end
 end
@@ -243,6 +266,16 @@ BoardService.handlers["board.open"] = function(player: Player)
 	return true, out
 end
 
+-- for the tests: other stores, and everything read before forgotten
+function BoardService._setStores(mock: any)
+	stores = mock
+	table.clear(readAt)
+	table.clear(written)
+	for _, board in boards do
+		tops[board] = {}
+	end
+end
+
 function BoardService.cleanup(player: Player)
 	local id = Economy.id(player)
 	written[id] = written[id] or {}
@@ -262,10 +295,17 @@ function BoardService.start()
 			for _, player in Players:GetPlayers() do
 				if os.clock() - (wroteAt[player] or -1e9) >= WRITE then
 					wroteAt[player] = os.clock()
-					BoardService.publish(player)
+					local ok, err = pcall(BoardService.publish, player)
+					if not ok then
+						tell("publish", err)
+					end
 				end
 			end
-			BoardService.refresh(BoardService.watched() and WATCHED or IDLE)
+			-- one mistake must not stop the boards for good
+			local ok, err = pcall(BoardService.refresh, BoardService.watched() and WATCHED or IDLE)
+			if not ok then
+				tell("refresh", err)
+			end
 			task.wait(TICK)
 		end
 	end)

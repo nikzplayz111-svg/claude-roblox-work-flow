@@ -16,14 +16,19 @@ local Sfx = require(Client.Sfx)
 local Cards = require(Client.Cards)
 local Sprite = require(Client.Sprite)
 local Smithy = require(Client.Smithy)
+local RecipeTree = require(Client.RecipeTree)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Items = require(RS.ItemData.Items)
+local Drops = require(RS.ItemData.Drops)
 local Materials = require(RS.ItemData.Materials)
+local ItemText = require(RS.ItemData.ItemText)
 local Recipes = require(RS.ItemData.Recipes)
 local Brews = require(RS.ItemData.Brews)
 local Specials = require(RS.ItemData.Specials)
 local Crafting = require(RS.Shared.Crafting)
+local Fit = require(RS.Shared.Fit)
 local Rarity = require(RS.Shared.Rarity)
+local Characters = require(RS.CharacterData.Characters)
 local Stats = require(RS.Shared.Stats)
 local Ability = require(RS.AbilityData.Ability)
 local Describe = require(RS.AbilityData.Describe)
@@ -42,6 +47,20 @@ local view = { tab = "Weapon", place = nil :: any, rarity = nil :: string?, effe
 
 local function smith(): number
 	return (Crafting.level(State.p.smith))
+end
+
+-- Finished pieces a recipe may use up. Counted again only when the bag or the heroes change.
+local spareList: { [string]: { any } }? = nil
+local function spares(): { [string]: { any } }
+	spareList = spareList or Crafting.spares(State.p)
+	return spareList :: any
+end
+-- Everything there to make it n times?
+local function payable(r: any, level: number, n: number?): boolean
+	if r.pieces and not select(2, Crafting.pieces(r, spares())) then
+		return false
+	end
+	return State.canPay(Crafting.cost(r, level, n))
 end
 
 -- Short enough for a tile: 950, 1.2K, 54K, 1.3M
@@ -172,7 +191,9 @@ end
 	everything can come from what is in the bag right now. Nil when something has to be found. ]]
 local function plan(r: any, n: number, level: number): { any }?
 	local stock: { [string]: number } = {}
+	local spent: { [string]: number } = {}
 	local steps: { any } = {}
+	local all: (any, number, number) -> boolean
 	local function take(key: string, amount: number, depth: number): boolean
 		local have = stock[key] or State.has(key)
 		if have >= amount then
@@ -180,45 +201,110 @@ local function plan(r: any, n: number, level: number): { any }?
 			return true
 		end
 		local maker = Recipes.maker(key)
-		if not maker or depth > 6 or Crafting.why(State.p, maker, level) then
+		if not maker or depth > 12 or Crafting.why(State.p, maker, level) then
 			return false
 		end
 		local times = math.ceil((amount - have) / maker.out.n)
 		stock[key] = have + times * maker.out.n - amount
-		for other, cost in Crafting.cost(maker, level, times) do
-			if not take(other, cost, depth + 1) then
-				return false
-			end
+		if not all(maker, times, depth + 1) then
+			return false
 		end
 		table.insert(steps, { r = maker, n = times })
 		return true
 	end
-	for key, amount in Crafting.cost(r, level, n) do
-		if not take(key, amount, 1) then
-			return nil
+	local function takePiece(want: any, times: number, depth: number): boolean
+		local used = spent[want.id] or 0
+		local have = math.max(Crafting.countPiece(spares(), want) - used, 0)
+		local short = want.n * times - have
+		spent[want.id] = used + math.min(have, want.n * times)
+		if short <= 0 then
+			return true
 		end
+		local maker = Recipes.get(want.rid)
+		if depth > 12 or Crafting.why(State.p, maker, level) or not all(maker, short, depth + 1) then
+			return false
+		end
+		table.insert(steps, { r = maker, n = short })
+		return true
 	end
-	return steps
+	function all(of: any, times: number, depth: number): boolean
+		for _, want in of.pieces or {} do
+			if not takePiece(want, times, depth) then
+				return false
+			end
+		end
+		for key, amount in Crafting.cost(of, level, times) do
+			if not take(key, amount, depth) then
+				return false
+			end
+		end
+		return true
+	end
+	return all(r, n, 1) and steps or nil
 end
 
--- How much of the price is there, 0 to 1.
-local function progress(r: any, level: number): number
-	local sum, count = 0, 0
-	for key, amount in Crafting.cost(r, level) do
-		if amount > 0 then
-			sum += math.min(State.has(key) / amount, 1)
-			count += 1
+-- Which places a search word may mean, and what an effect says, in small letters.
+local placeLow: { [string]: string } = {}
+for _, d in Dungeons.list do
+	placeLow[d.id] = d.name:lower()
+end
+local effectLow: { [string]: string } = {}
+for _, from in { ItemText.power, ItemText.version } do
+	for key, text in from do
+		effectLow[key] = text:lower()
+	end
+end
+local function brewLow(id: string): string
+	local brew = Materials.brew[id]
+	return brew and brew.a and (ItemText.potion[brew.a.key] .. " " .. (brew.b and ItemText.potion[brew.b.key] or "")):lower() or brew and brew.dish and ItemText.dish[brew.dish.key]:lower() or ""
+end
+-- Every find, part and special piece with this in its name.
+local function namesWith(text: string): { [string]: boolean }
+	local keys = {}
+	for id, m in Materials.byId do
+		if m.name:lower():find(text, 1, true) then
+			keys[id] = true
 		end
 	end
-	return count > 0 and sum / count or 1
+	for _, tab in { "Special", "Wonder", "Joke" } do
+		for _, e in Recipes.book(tab) do
+			if e.name:lower():find(text, 1, true) then
+				keys[e.id] = true
+			end
+		end
+	end
+	return keys
 end
 
--- What a potion or meal does, and what a hero gets from a book.
-local function useText(m: any): string?
-	if m.use and m.use.run then
-		return Describe.hooks(Ability.parseHooks(m.use.run))
+--[[ What goes into a recipe, as a list to draw: finished pieces first, then coins and finds.
+	{ key or item, icon, color, name, have, need, enough, maker } ]]
+local function needs(r: any, level: number, n: number?): { any }
+	local list = {}
+	for _, want in r.pieces or {} do
+		local def = Items.get(want.id)
+		local have = Crafting.countPiece(spares(), want)
+		table.insert(list, { item = want.id, rarity = want.r, icon = def.icon, color = def.color, name = def.name, have = have, need = want.n, enough = have >= want.n, maker = Recipes.get(want.rid) })
 	end
-	return nil
+	local cost = Crafting.cost(r, level, n)
+	for _, key in Cards.sortedKeys(cost) do
+		local icon, color, name = Cards.info(key)
+		local have = State.has(key)
+		table.insert(list, { key = key, icon = icon, color = color, name = name, have = have, need = cost[key], enough = have >= cost[key], maker = Recipes.maker(key) })
+	end
+	return list
+end
+
+-- What a potion or meal does, one line for each effect.
+local function useLines(m: any): { string }
+	return m.use and m.use.run and Describe.plain(Ability.parseHooks(m.use.run), "Every hero") or {}
+end
+
+-- the paper the recipes are written on
+local INK = Theme.hex(0x2B1C12)
+local PAPER, PAPER_ON, PAPER_SHUT = Theme.hex(0xD9C296), Theme.hex(0xF9EBC4), Theme.hex(0x927F60)
+-- A rarity colour that can be read on paper.
+local function inked(r: any): Color3
+	return r.dark:Lerp(INK, r.i == 7 and 0.5 or 0.25)
 end
 
 -- the screen ---------------------------------------------------------------------------
@@ -241,6 +327,7 @@ function Screen.build(ctx: any, params: any)
 		view.place, view.rarity, view.effect, view.ready = "all", nil, nil, false
 		params.id = nil
 	end
+	spareList = nil
 	local root, W, H = ctx.root, ctx.W, ctx.H
 	Smithy.wall(root)
 	local small = H < 390 -- a phone
@@ -330,11 +417,21 @@ function Screen.build(ctx: any, params: any)
 	end
 	wide({ 0, -0.01, 0, WIDE }, "Improve", "Improve", "hammer", 0xF2BE2E, "plain")
 
+	-- shows everything with this name, or made from it
+	local function lookFor(name: string)
+		view.text, view.id, view.trail, view.rarity, view.ready, view.effect = name, nil, {}, nil, false, nil
+		if view.tab == "Ready" or view.tab == "Pins" or view.tab == "Improve" then
+			view.tab = "Weapon"
+		end
+		paintRail()
+		drawTab()
+	end
+
 	-- where a material comes from, with a way to get there
 	local function where(key: string)
 		local icon, color, name, tip = Cards.info(key)
-		local places = {}
-		for _, d in Dungeons.list do
+		local places = table.clone(Drops.where(key) or {})
+		for _, d in #places > 0 and {} or Dungeons.list do
 			if table.find(d.mats, key) or table.find(d.evo, key) or key == "mark_" .. d.id or key == "nightmare_shard" and (State.p.cleared[d.id] or 0) >= 3 or key == "boss_sigil" and (State.p.cleared[d.id] or 0) >= 1 then
 				table.insert(places, d)
 				for _, h in d.hidden do
@@ -348,11 +445,16 @@ function Screen.build(ctx: any, params: any)
 		if #places > 3 then
 			places = { places[#places], places[#places - 1] }
 		end
-		UI.modal({ title = name:upper(), w = 460, h = 170 + #places * 46 }, function(body, close)
+		local th = math.max(Cards.textHeight(tip, 368, 15), 40)
+		UI.modal({ title = name:upper(), w = 460, h = 134 + th + #places * 46 }, function(body, close)
 			UI.icon(body, icon, color, { 0, 0, 52, 52 })
 			UI.text(body, "You have " .. UI.short(State.has(key)), { 64, 0, 0, 18 }, { size = 17, font = "bold" })
-			UI.text(body, tip, { 64, 20, 0, 66 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
-			local y = 92
+			UI.text(body, tip, { 64, 20, 0, th }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+			local y = 28 + th
+			UI.button(body, { 0, -0.01, 0, 36 }, { text = "WHAT CAN I MAKE FROM IT?", name = "MadeFrom", size = 9, kind = "quiet", onClick = function()
+				UI.closeModals()
+				lookFor(name)
+			end })
 			for _, d in places do
 				local open = Dungeons.isUnlocked(State.p.cleared, d.id, "Normal")
 				UI.button(body, { 0, y, 0, 40 }, { text = "GO TO " .. d.name:upper(), size = 9, kind = "good", disabled = not open, why = "That dungeon is not open yet.", onClick = function()
@@ -364,10 +466,22 @@ function Screen.build(ctx: any, params: any)
 		end)
 	end
 
+	-- how far the recipes of a place are open
+	local function placeNote(id: string): string
+		local clears = Crafting.clears(State.p, id)
+		for _, need in Recipes.CLEARS do
+			if clears < need then
+				return clears == 0 and "Not cleared yet" or "More at " .. need .. " clears (" .. clears .. ")"
+			end
+		end
+		return "All recipes open"
+	end
+
 	-- the book ----------------------------------------------------------------------------
 	local setGrid: any = nil
 	local list: { any } = {}
 	local countText: TextLabel
+	local headText: TextLabel
 	local empty: TextLabel
 	local detailBox: Frame
 
@@ -412,8 +526,12 @@ function Screen.build(ctx: any, params: any)
 		local place = hasPlaces() and #text < 2 and placeKey() or "all"
 		local level = smith()
 		local out, rank = {}, {}
+		-- a search finds names first, then what is made from a thing with that name, then effects and places
+		local keys = #text >= 3 and namesWith(text) or {}
+		local anyKey = next(keys) ~= nil
 		for _, e in source do
 			local ok = (place == "all" or e.unlock == place) and (not view.rarity or e.rarity == view.rarity)
+			local far = 0
 			if ok and view.effect and #text < 2 then
 				local brew = Materials.brew[e.id]
 				ok = e.power == view.effect or brew ~= nil and (brew.a and brew.a.key == view.effect or brew.b and brew.b.key == view.effect)
@@ -421,22 +539,29 @@ function Screen.build(ctx: any, params: any)
 			if ok and #text >= 2 then
 				local name = (e.low or e.name:lower()) .. " " .. e.rarity:lower()
 				for _, word in words do
-					if not name:find(word, 1, true) then
+					if name:find(word, 1, true) then
+						continue
+					end
+					far = 2
+					if not ((e.unlock and placeLow[e.unlock]:find(word, 1, true)) or e.tab:lower():find(word, 1, true) or (e.power and effectLow[e.power] or brewLow(e.id)):find(word, 1, true)) then
 						ok = false
 						break
 					end
 				end
+				if (not ok or far > 0) and anyKey and Recipes.uses(e, keys) then
+					ok, far = true, 1
+				end
 			end
 			if ok then
 				local open = Crafting.why(State.p, e, level) == nil
-				local ready = open and State.canPay(Crafting.cost(Recipes.get(e.id), level))
+				local ready = open and payable(Recipes.get(e.id), level)
 				if ready then
 					kinds[e.tab] = (kinds[e.tab] or 0) + 1
 				end
 				if (ready or not view.ready and not all) and not (all and view.kind and view.kind ~= e.tab) then
 					table.insert(out, e)
 					local i = Rarity.index(e.rarity)
-					rank[e] = all and (view.sort == 2 and 1 or -1) * (i * 100 + (e.place or 0)) or view.sort == 3 and -i * 100 + e.place or (view.sort == 1 and (ready and 0 or open and 1e5 or 2e5) or 0) + (ready and view.sort == 1 and 1000 - i * 100 or i * 100) + (e.place or 0)
+					rank[e] = far * 1e7 + (all and (view.sort == 2 and 1 or -1) * (i * 100 + (e.place or 0)) or view.sort == 3 and -i * 100 + e.place or (view.sort == 1 and (ready and 0 or open and 1e5 or 2e5) or 0) + (ready and view.sort == 1 and 1000 - i * 100 or i * 100) + (e.place or 0))
 				end
 			end
 		end
@@ -462,40 +587,49 @@ function Screen.build(ctx: any, params: any)
 		drawDetail()
 	end
 
-	-- Calm dark cards: only the strip, the tile and the second line have the colour of the rarity.
-	local CARD_H = 60
-	local wordsW = math.floor((math.floor(pw * 0.56) - 16) / 2) - 66 -- room for the name
+	-- Notes on old paper: the thing, what it is, and small pictures of what goes in.
+	local CARD_H = 80
+	local wordsW = math.floor((math.floor(pw * 0.56) - 30) / 2) - 68 -- room for the name
 	local function fit(label: TextLabel, text: string, size: number)
 		label.Text = text
 		label.TextSize = math.clamp(math.floor(wordsW / math.max(#text, 1) * 4) / 2, 11, size) -- a letter is half as wide as high
 	end
 	local function card(parent: Instance): any
-		local gui, paint = UI.panel(parent, { 0, 0, 180, CARD_H }, { notch = 3 })
-		local strip = UI.frame(gui, { 3, 3, 4, -3 }, Theme.muted)
-		local tile = UI.frame(gui, { 11, 7, 44, 44 }, Theme.slot)
-		local art = UI.icon(tile, "sword", 0xFFFFFF, { "c", "c", 36, 36 })
-		local name = UI.text(gui, "", { 61, 5, -5, 17 }, { size = 14.5, font = "bold", trunc = true })
-		local second = UI.text(gui, "", { 61, 21, -5, 16 }, { size = 14, font = "bold", trunc = true })
-		local note = UI.text(gui, "", { 61, 38, -6, 14 }, { size = 13, color = Theme.muted, trunc = true })
-		local can = UI.text(gui, "READY", { -8, 38, 44, 14 }, { size = 12.5, font = "bold", align = "r", color = Theme.good })
+		local gui, paint = UI.panel(parent, { 0, 0, 180, CARD_H }, { notch = 2 })
+		local tile, tilePaint = UI.panel(gui, { 8, 9, 46, 46 }, { notch = 2, flat = true })
+		local art = UI.icon(tile, "sword", 0xFFFFFF, { "c", "c", 38, 38 })
+		local name = UI.text(gui, "", { 61, 8, -5, 17 }, { size = 14.5, font = "bold", color = INK, trunc = true })
+		local second = UI.text(gui, "", { 61, 24, -5, 16 }, { size = 14, font = "bold", trunc = true })
+		local note = UI.text(gui, "", { 61, 41, -6, 14 }, { size = 13, color = INK, trunc = true })
 		local lock = UI.icon(tile, "lock", 0xF2BE2E, { -1, -1, 18, 18 }, { ZIndex = 3 })
-		local made = UI.icon(tile, "check", 0x74DB74, { 1, 1, 15, 15 }, { ZIndex = 3 })
-		local track = UI.frame(gui, { 61, 53, -8, 3 }, Theme.ink)
-		local fill = UI.frame(track, { 0, 0, 1, 3 }, Theme.gold)
+		-- a stamp when it can be made, a tick when it was
+		local stamp = UI.frame(gui, { -7, -6, 50, 17 }, Theme.hex(0x2F7A3A), { Rotation = -4, ZIndex = 3 })
+		local stampText = UI.text(stamp, "READY", { 0, 0, 0, 0 }, { size = 13, font = "bold", align = "c", color = PAPER_ON })
+		local made = UI.icon(gui, "check", 0x2F7A3A, { -6, 6, 15, 15 }, { ZIndex = 3 })
+		-- the pin it hangs on
+		UI.frame(gui, { "c", 6, 9, 3 }, INK, { BackgroundTransparency = 0.6, ZIndex = 3 })
+		local pin = UI.frame(gui, { "c", 0, 9, 8 }, Theme.muted, { ZIndex = 4 })
+		UI.frame(pin, { 2, 1, 3, 2 }, Theme.text, { BackgroundTransparency = 0.25 })
+		local parts = {}
+		for i = 1, 7 do
+			local x = 9 + (i - 1) * 19
+			local pic = UI.icon(gui, "coin", 0xFFFFFF, { x, 58, 15, 15 })
+			parts[i] = { pic = pic, line = UI.frame(gui, { x, 74, 15, 2 }, INK) }
+		end
 		local self: any = { gui = gui }
-		local base, edge = Theme.panel, Theme.ink
+		local base, edge = PAPER, Theme.ink
 		function self.set(e: any)
 			self.e = e
 			local r, level = Rarity.get(e.rarity), smith()
 			local why = Crafting.why(State.p, e, level)
-			local part = progress(Recipes.get(e.id), level)
+			local list = needs(Recipes.get(e.id), level)
 			local on = view.id == e.id
-			base, edge = on and Theme.raised or why and Theme.slot or Theme.panel, on and Theme.gold or Theme.ink
+			base, edge = on and PAPER_ON or why and PAPER_SHUT or PAPER, on and Theme.gold or Theme.ink
 			paint(base, edge)
-			strip.BackgroundColor3 = r.color:Lerp(Theme.ink, why and 0.6 or 0.1)
+			pin.BackgroundColor3 = r.color
 			Sprite.icon(art, e.icon, e.color)
 			art.ImageTransparency = why and 0.45 or 0
-			tile.BackgroundColor3 = r.dark:Lerp(Theme.ink, why and 0.7 or 0.45)
+			tilePaint(r.dark:Lerp(Theme.ink, why and 0.7 or 0.4), why and Theme.ink or r.color:Lerp(Theme.ink, 0.25))
 			-- the piece on the first line, its effect or its kind on the second
 			local first, last = e.first, e.second
 			if not last then
@@ -509,24 +643,36 @@ function Screen.build(ctx: any, params: any)
 				last = first and e.name:sub(#first + 2)
 			end
 			local mat = e.out and e.out.mat
-			local kind = e.rarity .. (view.tab == "Ready" and " " .. e.tab:lower() or "")
 			fit(name, last and first or e.name, 14.5)
 			fit(second, last or e.rarity .. " " .. e.tab:lower(), 14)
-			name.TextColor3 = why and Theme.muted or Theme.text
-			second.TextColor3 = why and r.color:Lerp(Theme.muted, 0.6) or r.color
-			local ready = not why and part >= 1
-			note.Text = why and why:gsub("%.$", ""):gsub(" first$", "") or mat and "You have " .. UI.short(State.has(mat)) or kind
+			second.TextColor3 = inked(r)
+			local clears = e.unlock and Crafting.clears(State.p, e.unlock) or 0
+			note.Text = why and (clears > 0 and clears < (e.clears or 1) and clears .. "/" .. e.clears .. " clears of " .. Dungeons.get(e.unlock).name or why:gsub("%.$", ""):gsub(" first$", "")) or mat and "You have " .. UI.short(State.has(mat)) or e.rarity .. " " .. (e.tab == "Special" and "" or e.tab:lower())
 			lock.Visible, made.Visible = why ~= nil, State.p.made[e.id] ~= nil
-			can.Visible = ready and view.tab ~= "Ready"
-			track.Visible = not why and not ready
-			fill.Size = UDim2.fromScale(math.clamp(part, 0, 1), 1)
+			local there = 0
+			for _, need in list do
+				there += need.enough and 1 or 0
+			end
+			local ready = not why and there == #list
+			stamp.BackgroundTransparency = ready and 0 or 1
+			stampText.Text = ready and "READY" or there .. "/" .. #list
+			stampText.TextColor3 = ready and PAPER_ON or INK
+			for i, part in parts do
+				local need = list[i]
+				part.pic.Visible, part.line.Visible = need ~= nil, need ~= nil
+				if need then
+					Sprite.icon(part.pic, need.icon, need.color)
+					part.pic.ImageTransparency = need.enough and 0 or 0.4
+					part.line.BackgroundColor3 = need.enough and Theme.hex(0x2F7A3A) or Theme.hex(0xB03A2E)
+				end
+			end
 		end
 		UI.hit(gui, function()
 			if self.e then
 				openRecipe(self.e.id)
 			end
 		end, function(on)
-			paint(on and Theme.lighter(base, 0.12) or base, on and Theme.text or edge)
+			paint(on and Theme.lighter(base, 0.3) or base, on and Theme.gold or edge)
 		end)
 		return self
 	end
@@ -549,6 +695,12 @@ function Screen.build(ctx: any, params: any)
 		countText.Text = UI.short(#list) .. (view.tab == "Ready" and " things you can make now" or #list == 1 and " recipe" or " recipes") .. (done > 0 and ", " .. UI.short(done) .. " made" or "")
 		empty.Visible = #list == 0
 		empty.Text = view.tab == "Ready" and ((view.kind or view.rarity or #view.text >= 2) and "Nothing like that is ready right now." or "Nothing is ready yet. Dungeons drop what you need, the other tabs show what each recipe takes.") or view.tab == "Pins" and #view.text < 2 and "Tap the star on a recipe to keep it here." or view.ready and "Nothing you can make here right now. Pick another place, or turn off ONLY READY." or "No recipe like that."
+		-- a search looks through the whole book
+		for _, t in TABS do
+			if t[1] == view.tab then
+				headText.Text = #view.text >= 2 and "FOUND" or t[2]:upper()
+			end
+		end
 		setGrid(list, keep)
 		drawDetail()
 	end
@@ -567,6 +719,10 @@ function Screen.build(ctx: any, params: any)
 			local t = (now * (0.22 + i * 0.03) + i * 0.37) % 1
 			m.Position = UDim2.fromOffset(h.x + (i * 0.29 % 1) * h.size, h.y + h.size * (1 - t))
 			m.BackgroundTransparency = 0.25 + t * 0.75
+		end
+		-- the metal in the channels glows from the parts towards the anvil
+		for i, f in h.flow or {} do
+			f.BackgroundColor3 = h.cool:Lerp(h.hot, 0.55 + math.sin(now * 4 - i * 0.7) * 0.45)
 		end
 	end))
 	-- Hangs a thing above the anvil in a drawn smithy. Returns its picture, and where it is.
@@ -604,6 +760,7 @@ function Screen.build(ctx: any, params: any)
 		local why = Crafting.why(State.p, r, level)
 		local gear = r.out.item ~= nil
 		local dw = pw - math.floor(pw * 0.56) - 8
+		local list = needs(r, level, view.n)
 		local panel = UI.panel(detailBox, { 0, 0, 0, 0 }, { soft = true, edge = Theme.trim })
 		local inner = UI.frame(panel, { 12, 10, -12, -12 })
 		local iw = dw - 24
@@ -621,7 +778,7 @@ function Screen.build(ctx: any, params: any)
 		end
 
 		-- the piece itself, above the anvil
-		local sh = small and 84 or 122
+		local sh = small and 84 or 128
 		local stage = UI.frame(inner, { 0, y, 0, sh }, Theme.slot, { ClipsDescendants = true })
 		local size = small and 42 or 50
 		local art = onAnvil(stage, small and scene("mini", 96, sh, true) or scene("book", iw, sh), r.icon, r.color, rar.color, size, 3 + rar.i, why ~= nil)
@@ -635,13 +792,16 @@ function Screen.build(ctx: any, params: any)
 			UI.text(stage, madeText, { 104, 60, -6, 15 }, { size = 13.5, color = made and Theme.muted or Theme.gold })
 			y += sh + 6
 		else
-			y += sh + 5
-			local rows = #r.name * 8.7 > iw and 2 or 1
-			UI.text(inner, r.name, { 0, y, 0, rows * 19 }, { size = 17, font = "bold", wrap = true, color = rar.color }).LineHeight = 0.95
-			y += rows * 19 + 1
-			UI.text(inner, kindText, { 0, y, 0, 16 }, { size = 14.5 })
-			UI.text(inner, madeText, { 0, y, 0, 16 }, { size = 13.5, align = "r", color = made and Theme.muted or Theme.gold })
-			y += 23
+			y += sh
+			-- a name plate, with a stone for every step of rarity
+			local rows = #r.name * 8.7 > iw - 20 and 2 or 1
+			local plate = UI.panel(inner, { 0, y, 0, rows * 19 + 28 }, { color = rar.dark:Lerp(Theme.ink, 0.35), edge = rar.color:Lerp(Theme.ink, 0.2), notch = 2, flat = true })
+			UI.text(plate, r.name, { 10, 4, -10, rows * 19 }, { size = 17, font = "bold", wrap = true, color = rar.i == 10 and Theme.text or rar.color:Lerp(Theme.text, 0.25) }).LineHeight = 0.95
+			UI.text(plate, kindText, { 10, rows * 19 + 6, -100, 16 }, { size = 14.5, trunc = true })
+			for i = 1, #Rarity.order do
+				UI.frame(plate, { iw - 10 - (11 - i) * 8.5, rows * 19 + 11, 5, 5 }, i <= rar.i and rar.color or Theme.ink, { Rotation = 45 })
+			end
+			y += rows * 19 + 33
 		end
 		local pinned = State.p.pins[r.id] == true
 		UI.button(stage, { -4, 5, 30, 30 }, { icon = "star", iconColor = pinned and 0xF2BE2E or 0x6E6A80, iconSize = 20, name = "Pin", z = 6, kind = "quiet", tip = pinned and "Pinned. Tap to take it off your list." or "Pin this recipe to find it again under Pinned.", onClick = function()
@@ -671,99 +831,169 @@ function Screen.build(ctx: any, params: any)
 		else
 			view.n = 1
 		end
-		local cost = Crafting.cost(r, level, view.n)
-		local ready = why == nil and State.canPay(cost)
+		local ready = why == nil and payable(r, level, view.n)
 
-		-- what goes in: a tile for each thing. Tap one to make it or to see where it drops.
 		local info = UI.scroll(inner, { 0, y, 0, -bottom - 4 }, { auto = false })
 		info.Name = "Info"
 		local iy = 0
-		local keys = Cards.sortedKeys(cost)
-		local per = #keys <= 4 and 4 or 5
-		local tw = math.floor((iw - 10 - (per - 1) * 5) / per)
-		local th = small and 50 or 58
+		local full = iw - 12 -- next to the scroll bar
+		local function head(text: string, right: string?)
+			UI.text(info, text, { 0, iy + 4, 170, 14 }, { font = "title", size = 8, color = Theme.gold })
+			if right then
+				UI.text(info, right, { full - 170, iy + 2, 170, 16 }, { size = 13.5, align = "r", color = made and Theme.muted or Theme.gold })
+			end
+			iy += 23
+		end
+
+		-- What goes in: iron sockets on the workbench. A channel runs from each to the anvil, and glows
+		-- when there is enough. Tap one to make it or to see where it drops.
+		if RecipeTree.has(r) then
+			UI.button(info, { full - 118, iy, 118, 24 }, { text = "Recipe tree", name = "TreeOpen", font = "bold", size = 14, kind = "plain", tip = "Everything this takes, step by step, and what you still have to find.", onClick = function()
+				RecipeTree.open(r, level, { where = where, openRecipe = function(id: string)
+					openRecipe(id, r.id)
+				end })
+			end })
+			head("WHAT IT TAKES")
+			iy += 5
+		else
+			head("WHAT IT TAKES", not small and madeText or nil)
+		end
+		local per = #list <= 4 and 4 or 5
+		local gap = 6
+		local tw = math.floor((full - 14 - (per - 1) * gap) / per)
+		local th = small and 48 or 58
+		local lane = 11
+		local rows = math.ceil(#list / per)
+		local bench = UI.panel(info, { 0, iy, full, rows * (th + lane) + 9 }, { color = Theme.hex(0x4E3524), edge = Theme.ink, notch = 2 })
+		local HOT, COOL = Theme.hex(0xFFC04A), Theme.hex(0x24160F)
+		local flow = {}
+		local function channel(x: number, cy: number, w: number, h: number, lit: boolean)
+			local f = UI.frame(bench, { x, cy, w, h }, lit and Theme.hex(0xF08A2A) or COOL)
+			if lit then
+				table.insert(flow, f)
+			end
+		end
+		local mid = 7 + 2 * (tw + gap) - gap / 2 - 2
+		for row = 1, rows do
+			local top = (row - 1) * (th + lane) + 5
+			local last = math.min(#list - (row - 1) * per, per)
+			local all = true
+			for i = 1, last do
+				all = all and list[(row - 1) * per + i].enough
+			end
+			channel(mid, row == 1 and 0 or top - th - lane + 4, 4, row == 1 and 5 or th + lane - 4, ready)
+			local x0, x1 = 7 + tw / 2 - 2, 7 + (last - 1) * (tw + gap) + tw / 2 + 2
+			channel(math.min(x0, mid), top, math.max(x1, mid + 4) - math.min(x0, mid), 4, all)
+			for i = 1, last do
+				channel(7 + (i - 1) * (tw + gap) + tw / 2 - 2, top + 4, 4, lane - 4, list[(row - 1) * per + i].enough)
+			end
+		end
+		if halo then
+			(halo :: any).flow, (halo :: any).hot, (halo :: any).cool = flow, HOT, Theme.hex(0xE0601E)
+		end
 		local tiles: { any } = {}
-		for i, key in keys do
-			local icon, color, name = Cards.info(key)
-			local have, need = State.has(key), cost[key]
-			local enough = have >= need
-			local maker = Recipes.maker(key)
-			local tile = UI.panel(info, { (i - 1) % per * (tw + 5), iy + math.floor((i - 1) / per) * (th + 5), tw, th }, { color = Theme.slot, edge = enough and Theme.ink or Theme.bad, notch = 2, flat = true, name = "Need_" .. key })
-			local pic = UI.icon(tile, icon, color, { "c", 4, th - 24, th - 24 }, { ZIndex = 2 })
-			UI.text(tile, key == "coins" and tiny(need) or tiny(have) .. "/" .. tiny(need), { 1, -3, -1, 15 }, { size = key ~= "coins" and #tiny(have) + #tiny(need) > 6 and 11.5 or 13.5, font = "bold", align = "c", stroke = 1.5, z = 3, color = enough and Theme.good or Theme.bad })
-			if maker and not enough then
+		for i, need in list do
+			local coin = need.key == "coins"
+			local tint = need.item and Rarity.get(need.rarity).color or nil
+			local tile = UI.panel(bench, { 7 + (i - 1) % per * (tw + gap), 5 + lane + math.floor((i - 1) / per) * (th + lane), tw, th }, { color = need.enough and Theme.hex(0x33231C) or Theme.slot, edge = not need.enough and Theme.bad or tint or Theme.hex(0x74717F), notch = 2, flat = true, name = "Need_" .. (need.key or "piece") })
+			local pic = UI.icon(tile, need.icon, need.color, { "c", 4, th - 24, th - 24 }, { ZIndex = 2, ImageTransparency = need.enough and 0 or 0.3 })
+			local words = coin and tiny(need.need) or tiny(need.have) .. "/" .. tiny(need.need)
+			UI.text(tile, words, { 1, -3, -1, 15 }, { size = #words > 7 and 11.5 or 13.5, font = "bold", align = "c", stroke = 1.5, z = 3, color = need.enough and Theme.good or Theme.bad })
+			if need.maker then
 				UI.icon(tile, "anvil", 0xF2BE2E, { -3, 3, 15, 15 }, { ZIndex = 3 })
 			end
-			UI.tip(tile, "<b>" .. name .. "</b>\nYou have " .. UI.short(have) .. ", this takes " .. UI.short(need) .. "." .. (maker and "\nTap to make it." or "\nTap to see where to get it."))
+			UI.tip(tile, "<b>" .. need.name .. "</b>\n" .. (need.item and need.rarity .. " or better. You have " .. need.have .. " to spare. Worn, locked and upgraded ones are never used.\nTap to see its recipe." or "You have " .. UI.short(need.have) .. ", this takes " .. UI.short(need.need) .. "." .. (need.maker and "\nTap to make it." or "\nTap to see where to get it.")))
 			UI.hit(tile, function()
-				if maker then
-					openRecipe(maker.id, r.id, math.clamp(math.ceil((need - have) / maker.out.n), 1, Crafting.MAX_BATCH))
+				if need.item then
+					openRecipe(need.maker.id, r.id)
+				elseif need.maker then
+					openRecipe(need.maker.id, r.id, math.clamp(math.ceil((need.need - need.have) / need.maker.out.n), 1, Crafting.MAX_BATCH))
 				else
-					where(key)
+					where(need.key)
 				end
 			end)
 			tiles[i] = pic
 		end
-		iy += math.ceil(#keys / per) * (th + 5) + 3
+		iy += rows * (th + lane) + 14
 
 		-- what comes out
 		local quick = Crafting.quick(level)
+		local function words(text: string, size: number, color: Color3)
+			local h = Cards.textHeight(text, full, size)
+			UI.text(info, text, { 0, iy, full, h }, { size = size, wrap = true, valign = "t", color = color })
+			iy += h + 5
+		end
 		if gear then
 			local id, rarity = r.out.item, r.out.r
-			local line = Items.get(id).special and Items.get(id).flavor
-			if line then
-				local rows = math.ceil(#line * 7.6 / (iw - 14))
-				UI.text(info, line, { 0, iy, -12, rows * 16 + 2 }, { size = 14.5, wrap = true, valign = "t", color = Theme.text })
-				iy += rows * 16 + 7
-			end
-			local lo, hi = Items.stats({ id = id, r = rarity, q = quick }), Items.stats({ id = id, r = rarity, q = 100 })
-			UI.text(info, "WHAT YOU GET", { 0, iy + 2, 160, 14 }, { font = "title", size = 8, color = Theme.gold })
-			UI.text(info, "Quick", { -72, iy, 60, 16 }, { size = 13.5, align = "r", color = Theme.muted })
-			UI.text(info, "Perfect", { -12, iy, 60, 16 }, { size = 13.5, align = "r", color = Theme.muted })
-			iy += 18
-			local odd = false
-			for _, stat in Stats.order do
-				if lo[stat] then
-					odd = not odd
-					local row = UI.frame(info, { 0, iy, -10, 19 }, odd and Theme.slot or nil)
-					UI.text(row, Stats.info[stat].name, { 5, 0, 120, 0 }, { size = 15 })
-					UI.text(row, Stats.format(stat, lo[stat]), { -62, 0, 60, 0 }, { size = 15, align = "r" })
-					UI.text(row, Stats.format(stat, hi[stat]), { -2, 0, 60, 0 }, { size = 15, font = "bold", align = "r", color = Theme.good })
-					iy += 19
+			local def = Items.get(id)
+			words(Items.about(id), 15, Theme.text)
+			-- would anybody be better off with it?
+			local uids, insts = {}, {}
+			for _, uid in State.p.teams[State.p.team].slots do
+				if State.p.chars[uid] then
+					table.insert(uids, uid)
+					table.insert(insts, State.p.chars[uid])
 				end
 			end
-			local text = Items.describe({ id = id, r = rarity, lv = 0 })
-			local lines = math.ceil(#text * 7.1 / (iw - 14))
-			UI.text(info, text, { 0, iy + 4, -12, lines * 16 }, { size = 14.5, wrap = true, valign = "t", color = Theme.info })
-			iy += lines * 16 + 8
-			local def = Items.get(id)
+			local gain, who = Fit.scorer(insts, State.p.items)({ id = id, r = rarity, q = quick, lv = 0 })
+			if gain and gain > 0 then
+				words("Better than what " .. Characters.get(State.p.chars[uids[who :: number] ].id).name .. " wears now: +" .. UI.short(gain) .. " power.", 14.5, Theme.good)
+			else
+				words(gain and "Your team already wears better." or "Nobody on your team can wear this.", 14.5, Theme.muted)
+			end
+			local lo, hi = Items.stats({ id = id, r = rarity, q = quick }), Items.stats({ id = id, r = rarity, q = 100 })
+			head("WHAT YOU GET")
+			UI.text(info, "Quick", { full - 118, iy - 21, 56, 16 }, { size = 13.5, align = "r", color = Theme.muted })
+			UI.text(info, "Perfect", { full - 60, iy - 21, 60, 16 }, { size = 13.5, align = "r", color = Theme.muted })
+			for _, stat in Stats.order do
+				if lo[stat] then
+					local row = UI.frame(info, { 0, iy, full, 21 }, Theme.slot)
+					-- how much of the best result quick work gives
+					local part = hi[stat] > 0 and lo[stat] > 0 and math.clamp(lo[stat] / hi[stat], 0, 1) or 0
+					UI.frame(row, { 0, -0.01, full, 3 }, Theme.good:Lerp(Theme.ink, 0.45))
+					UI.frame(row, { 0, -0.01, math.floor(full * part), 3 }, Theme.info:Lerp(Theme.ink, 0.15))
+					UI.text(row, Stats.info[stat].name, { 6, 0, 130, -3 }, { size = 15 })
+					UI.text(row, Stats.format(stat, lo[stat]), { -62, 0, 60, -3 }, { size = 15, align = "r" })
+					UI.text(row, Stats.format(stat, hi[stat]), { -4, 0, 58, -3 }, { size = 15, font = "bold", align = "r", color = Theme.good })
+					iy += 24
+				end
+			end
+			iy += 4
+			iy += Cards.effectLines(info, 0, iy, full, Items.effects({ id = id, r = rarity, lv = 0 }), 14.5) + 3
 			if def.roles then
-				local who = "For: " .. table.concat(def.roles, ", ")
-				local rows = math.ceil(#who * 6.9 / (iw - 14))
-				UI.text(info, who, { 0, iy, -12, rows * 15 + 2 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
-				iy += rows * 15 + 4
+				words("For: " .. table.concat(def.roles, ", "), 14, Theme.muted)
+			end
+			local from = Drops.whereText(id)
+			if from then
+				words(from, 14, Theme.muted)
 			end
 		else
 			local m = Materials.get(r.out.mat)
-			local use = useText(m)
-			local text = (use and use .. " " or "") .. m.desc
-			if use then
-				local lines = math.ceil(#use * 7.1 / (iw - 14))
-				UI.text(info, use, { 0, iy + 2, -12, lines * 16 }, { size = 14.5, font = "bold", wrap = true, valign = "t", color = Theme.info })
-				iy += lines * 16 + 6
-				text = m.desc
+			local lines = useLines(m)
+			if #lines > 0 then
+				head("WHAT IT DOES")
+				iy += Cards.effectLines(info, 0, iy, full, lines, 14.5) + 4
 			end
-			local lines = math.ceil(#text * 7.1 / (iw - 14))
-			UI.text(info, text, { 0, iy, -12, lines * 16 }, { size = 14.5, wrap = true, valign = "t", color = Theme.muted })
-			iy += lines * 16 + 6
+			words(m.desc, 14.5, Theme.text)
+			local from = Drops.whereText(r.out.mat)
+			if from then
+				words(from, 14, Theme.muted)
+			end
+			if m.kind ~= "consumable" or m.name:find("Potion") then
+				UI.button(info, { 0, iy, 176, 28 }, { text = "What can I make from it?", name = "MadeFrom", font = "bold", size = 13.5, kind = "quiet", onClick = function()
+					lookFor(m.name)
+				end })
+				iy += 34
+			end
 		end
 		info.CanvasSize = UDim2.fromOffset(0, iy)
 		info.CanvasPosition = shownAt[2]
 
 		-- the buttons ---------------------------------------------------------------------
 		if why then
-			local closed = r.unlock and (State.p.cleared[r.unlock] or 0) < 1
-			UI.button(inner, { 0, -0.01, 0, 42 }, { text = closed and "CLEAR " .. Dungeons.get(r.unlock).name:upper() or "NEEDS SMITH LEVEL " .. r.smith, name = "ClearFirst", size = 9, kind = closed and "good" or "quiet", icon = "lock", onClick = function()
+			local clears = r.unlock and Crafting.clears(State.p, r.unlock) or 0
+			local closed = r.unlock and clears < (r.clears or 1)
+			UI.button(inner, { 0, -0.01, 0, 42 }, { text = closed and (clears > 0 and "CLEAR IT AGAIN (" .. clears .. "/" .. r.clears .. ")" or "CLEAR " .. Dungeons.get(r.unlock).name:upper()) or "NEEDS SMITH LEVEL " .. r.smith, name = "ClearFirst", size = 9, kind = closed and "good" or "quiet", icon = "lock", onClick = function()
 				if closed then
 					App.go("Dungeons", { id = r.unlock })
 				else
@@ -780,8 +1010,7 @@ function Screen.build(ctx: any, params: any)
 			for i, pic in tiles do
 				if pic.Parent and pic.AbsolutePosition.Y > info.AbsolutePosition.Y - 10 and UI.motion then
 					local at = (pic.AbsolutePosition - panel.AbsolutePosition) / UI.scale
-					local _, color = Cards.info(keys[i])
-					local fly = UI.icon(panel, (Cards.info(keys[i])), color, { at.X, at.Y, 30, 30 }, { ZIndex = 40 })
+					local fly = UI.icon(panel, list[i].icon, list[i].color, { at.X, at.Y, 30, 30 }, { ZIndex = 40 })
 					task.delay((i - 1) * 0.04, function()
 						if fly.Parent then
 							UI.tween(fly, 0.28, { Position = UDim2.fromOffset(target.X - 8, target.Y - 8), Size = UDim2.fromOffset(16, 16) }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
@@ -806,18 +1035,18 @@ function Screen.build(ctx: any, params: any)
 		local function makeParts()
 			local lines = {}
 			for i, s in steps :: any do
-				lines[i] = s.n * s.r.out.n .. " x " .. s.r.name
+				lines[i] = s.n * (s.r.out.n or 1) .. " x " .. s.r.name
 			end
 			if UI.confirm({ title = "MAKE THE PARTS?", text = "You have everything for: " .. table.concat(lines, ", ") .. ". They are used up when you make the " .. r.name .. ".", yes = "MAKE THEM", no = "NOT NOW" }) then
 				for _, s in steps :: any do
 					local left = s.n
 					while left > 0 do
-						local n = math.min(left, Crafting.MAX_BATCH)
+						local n = s.r.out.mat and math.min(left, Crafting.MAX_BATCH) or 1
 						local ok, res = State.request("craft", { id = s.r.id, n = n })
 						if not ok then
 							return
 						end
-						Screen.learned(res.smith)
+						Screen.learned(res.smith or res.item and res.item.smith)
 						left -= n
 					end
 				end
@@ -825,16 +1054,32 @@ function Screen.build(ctx: any, params: any)
 				UI.toast("The parts are ready.", "good", "ingot", 0xCBD7E6)
 			end
 		end
+		-- a very good piece should not vanish by accident
+		local function sure(): boolean
+			local used, best = Crafting.pieces(r, spares()), nil
+			for _, uid in used do
+				local item = State.p.items[uid]
+				if Items.qualityOf(item) >= 90 then
+					best = item
+				end
+			end
+			return best == nil or UI.confirm({ title = "USE A MASTERWORK?", text = "This uses up your " .. Items.get(best.id).name .. ", and it is a masterwork (" .. Items.qualityOf(best) .. "/100). Lock it in your bag if you want to keep it.", yes = "USE IT", no = "KEEP IT" })
+		end
 		if gear then
 			if steps then
 				UI.button(inner, { 0, -0.01, 0, 42 }, { text = "MAKE THE PARTS FIRST", name = "MakeParts", size = 10, kind = "good", onClick = makeParts })
 				return
 			end
 			UI.button(inner, { 0, -0.01, iw * 0.56, 42 }, { text = "FORGE IT", name = "CraftIt", size = 12, icon = "hammer", iconColor = 0x5B6378, iconSize = small and 22 or 26, kind = "primary", sound = "upgrade", disabled = not ready, why = missing, tip = "Heat, hammer and quench it yourself. The better you work, the higher its stats.", onClick = function()
-				App.screen("Forge").start({ id = r.id })
+				if sure() then
+					App.screen("Forge").start({ id = r.id })
+				end
 			end })
 			UI.button(inner, { iw * 0.56 + 6, -0.01, iw * 0.44 - 6, 42 }, { text = "QUICK CRAFT", name = "QuickCraft", size = 8, kind = "quiet", disabled = not ready, why = missing, tip = "Skips the forge. Always quality " .. quick .. ", and half the smithing XP.", onClick = function()
 				if making then
+					return
+				end
+				if not sure() then
 					return
 				end
 				local ok, res = State.request("craft", { id = r.id })
@@ -888,7 +1133,7 @@ function Screen.build(ctx: any, params: any)
 		local sw = math.floor(hw * (parts == 2 and 0.5 or parts == 3 and 0.38 or 0.31))
 		local searchBox = UI.panel(head, { 0, 0, sw, 34 }, { color = Theme.slot, notch = 2, flat = true })
 		UI.icon(searchBox, "search", 0x8E99B0, { 7, "c", 18, 18 })
-		local input = UI.new("TextBox", searchBox, { Name = "Find", At = { 30, 0, -6, 0 }, BackgroundTransparency = 1, Text = view.text, PlaceholderText = "Find a recipe", PlaceholderColor3 = Theme.muted, TextColor3 = Theme.text, FontFace = Theme.body, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 3 })
+		local input = UI.new("TextBox", searchBox, { Name = "Find", At = { 30, 0, -6, 0 }, BackgroundTransparency = 1, Text = view.text, PlaceholderText = "Item or part", PlaceholderColor3 = Theme.muted, TextColor3 = Theme.text, FontFace = Theme.body, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 3 })
 		local token = 0
 		input:GetPropertyChangedSignal("Text"):Connect(function()
 			if #input.Text > 40 then
@@ -923,7 +1168,7 @@ function Screen.build(ctx: any, params: any)
 				for _, other in Dungeons.list do
 					local m = Materials.get(other.mats[1])
 					local open = (State.p.cleared[other.id] or 0) >= 1
-					table.insert(rows, { key = other.id, icon = m.icon, color = m.color, name = other.name, note = open and "" or "Not cleared yet" })
+					table.insert(rows, { key = other.id, icon = m.icon, color = m.color, name = other.name, note = placeNote(other.id) })
 				end
 				choose("WHICH PLACE?", "Gear from later places is much stronger.", rows, key, function(pick)
 					view.place = pick
@@ -992,7 +1237,7 @@ function Screen.build(ctx: any, params: any)
 			heading = t[1] == view.tab and t[2]:upper() or heading
 		end
 		local hx = #heading * (small and 10 or 8.6) + 10
-		UI.text(page, heading, { 2, 0, hx, 26 }, { font = "title", size = 13, color = Theme.gold })
+		headText = UI.text(page, heading, { 2, 0, hx, 26 }, { font = "title", size = 13, color = Theme.gold })
 		countText = UI.text(page, "", { hx, 0, gw - hx - (readyTab and 118 or 228), 26 }, { size = 14.5, color = Theme.muted, trunc = true })
 		UI.button(page, { gw - (readyTab and 112 or 222), 0, 112, 26 }, { text = readyTab and (view.sort == 2 and "Easiest first" or "Best first") or SORTS[view.sort], name = "Sort", font = "bold", size = 14, kind = "quiet", onClick = function()
 			view.sort = if readyTab then (if view.sort == 2 then 1 else 2) else view.sort % #SORTS + 1
@@ -1004,12 +1249,13 @@ function Screen.build(ctx: any, params: any)
 				drawTab()
 			end })
 		end
-		local scroll = UI.scroll(page, { 0, 32, gw, 0 }, { auto = false })
+		Smithy.board(page, { 0, 32, gw, 0 }, ph - 32)
+		local scroll = UI.scroll(page, { 8, 39, gw - 13, -8 }, { auto = false })
 		scroll.Name = "Recipes"
-		empty = UI.text(page, "", { 20, 110, gw - 40, 60 }, { size = 16, wrap = true, align = "c", color = Theme.muted })
+		empty = UI.text(page, "", { 30, 110, gw - 60, 80 }, { size = 16, font = "bold", wrap = true, align = "c", color = Theme.text })
 		empty.Visible = false
-		local cw = math.floor((gw - 16) / 2)
-		setGrid = UI.vgrid(scroll, { w = cw, h = CARD_H, gap = 5, make = card })
+		local cw = math.floor((gw - 30) / 2)
+		setGrid = UI.vgrid(scroll, { w = cw, h = CARD_H, gap = 6, make = card })
 		detailBox = UI.frame(page, { gw + 8, 0, 0, 0 }, nil, { Name = "Detail" })
 		refreshCards = function()
 			setGrid(list, true)
@@ -1249,6 +1495,9 @@ function Screen.build(ctx: any, params: any)
 	-- materials, coins or smithing changed: new numbers, same place in the book
 	local waiting = false
 	ctx.listen(function(changed)
+		if changed.items or changed.chars then
+			spareList = nil
+		end
 		if waiting or not (changed.mats or changed.coins or changed.essence or changed.items or changed.smith) then
 			return
 		end

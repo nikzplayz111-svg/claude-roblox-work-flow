@@ -1,7 +1,8 @@
 # What was asked for, decided and left open
 
-As of 28 December 2026. Place version 131 is **live**: the owner published it that day and the game is public.
+As of 29 December 2026. Place version 131 is **live**: the owner published it that day and the game is public.
 The description on its Roblox page was rewritten to match.
+Everything from 39 on is saved (version 144) but **not published yet**. The page still says 110 dungeons; it is 50 after the next publish.
 
 ## What the owner asked for, in order
 
@@ -63,6 +64,18 @@ The description on its Roblox page was rewritten to match.
 38. "Show what you can get from each raid and dungeon, with rarity, and a big variety." So: the LOOT button, and at least 20 different drops
     in every place. While at it: the best rarities were made rarer again in late places, because they had become common there.
 
+39. "I want like 50 dungeons total." So: 22 lands and 28 hidden dungeons. The other 60 hidden ones are closed, their clears stay in the saves.
+40. "Why can I craft 2,000 items when I barely played? Slightly harder, slightly grindy." So: recipes open step by step, higher smith levels, higher prices.
+41. "Better descriptions for items." So: every item says what it is good for and which heroes it suits.
+42. "Some items crafted from things you already crafted, searchable, with a recipe tree." So: 5,589 such recipes, a search, and the tree.
+43. "Items from dungeons mostly need to be useful." So: most gear suits the heroes on the team, and upgrades are marked.
+44. "The look of crafting is still too simple." So: a wooden recipe board, pinned cards, an anvil and lines from the parts to the item.
+45. "Leaderboards do not work, I can't see anybody else." So: found and fixed, Roblox had refused every score. The rarest hero list comes first now.
+46. "Add the hidden dungeons to the tutorial." So: a 7th step, and the GO button of the two hidden dungeon goals shows the way.
+47. "Most loot should connect with 2 or 3 dungeons at most, by rarity and type of dungeon." So: every thing has fixed homes, and says where it drops.
+48. "The farther you go, the better the loot." So: every land drops stronger and rarer gear than the one before, and says so.
+49. "Where is chat?" It had been switched off with Roblox's other panels. So: it is back, with its button at the top left.
+
 ## Ideas that were offered but not approved
 
 Do not build these unless the owner asks:
@@ -77,7 +90,7 @@ Do not build these unless the owner asks:
 
 - Saving and loading with real DataStores, also when changing profiles
 - Real purchases of passes
-- Leaderboards, the boss of the week and guilds across several servers
+- Leaderboards (after the fix), chat, the boss of the week and guilds between players on several servers
 - Inviting Roblox friends to a raid, and being brought to their server
 - Duels, trades, raids, guilds and base visits between two real players
 - How the music sounds, and how smooth it is on a real phone

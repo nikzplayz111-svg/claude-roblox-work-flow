@@ -16,7 +16,8 @@ local ProfileId = require(RS.Shared.ProfileId)
 
 local Screen = { title = "LEADERBOARDS", song = "menu" }
 local MEDAL = { 0xF2BE2E, 0xB4BDCC, 0xC98F55 }
-local TABS = { { "INFINITY", "infinity" }, { "RAREST HERO", "rarest" }, { "WEEK BOSS", "weekly" }, { "GUILDS", "guilds" } }
+-- the rarest hero comes first: everybody has one, so that board is never empty
+local TABS = { { "RAREST HERO", "rarest" }, { "INFINITY", "infinity" }, { "WEEK BOSS", "weekly" }, { "GUILDS", "guilds" } }
 local NOTE = {
 	infinity = { "The deepest floor each player has cleared.", "Nobody has cleared a floor yet. Be the first!" },
 	rarest = { "How rare your best find is: the hero's rarity times its finish.", "Nobody here has a hero yet." },
@@ -27,7 +28,7 @@ local NOTE = {
 function Screen.build(ctx: any, params: any)
 	local root, W = ctx.root, ctx.W
 	UI.wall(root)
-	params.tab = params.tab or "infinity"
+	params.tab = params.tab or "rarest"
 	local data: any = nil
 	local note = UI.text(root, "", { 14, 50, -14, 20 }, { size = 15, color = Theme.muted, trunc = true })
 	local scroll = UI.scroll(root, { 10, 74, -6, -64 }, { auto = false })
