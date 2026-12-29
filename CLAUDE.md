@@ -42,7 +42,8 @@ sure it matches Studio: other people or sessions may have worked on the place si
 
 ## Lines not to cross without a clear yes in the chat
 
-- **Publishing the place.** Saving is fine (`save_place` never publishes); players only see what is published.
+- **Publishing the place.** The game is live and public since 28 December 2026 (place version 131). Saving is fine (`save_place` never
+  publishes); players only see what is published.
 - Changing game or account settings (HTTP requests, Studio access to API services, "Allow Mesh / Image APIs"), buying
   anything, downloading files.
 - Never ask for, accept or type a password or token. The owner signs in themselves.
@@ -74,7 +75,7 @@ sure it matches Studio: other people or sessions may have worked on the place si
 
 ## Things that break saves
 
-Players' saves store ids. Once the game is published, never rename or remove hero, item, dungeon, case, quest or guild
+**The game is live, so this counts now.** Players' saves store ids. Never rename or remove hero, item, dungeon, case, quest or guild
 fields and ids, nor `Config.STORE_NAME`. New profile fields go into `newProfile()` in `DataService` with a default; a
 changed meaning needs a step in `migrations` and a higher `Config.DATA_VERSION`.
 

@@ -105,7 +105,7 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
 - Commit with a no-reply GitHub address, not a real one: this repository is public.
 - `git push origin main`. If it asks for a login, the owner signs in themselves in the browser window that Git opens.
 - Confirm that `git rev-parse HEAD` equals `git ls-remote origin refs/heads/main`, then tell the owner in plain words what is new, what was
-  tested, what was not, and that players only see it after publishing.
+  tested, what was not, and that players only see it once the owner publishes it (File, Publish) and new servers start.
 
 ## Mistakes already made, so you do not have to
 

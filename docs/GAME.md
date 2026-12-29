@@ -124,7 +124,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   first win, 20% after). Four heroes per player, 12 to 20 enemies in every fight, played 1.5 times as fast. `Raids.POWER` sets the enemies by number of
   players: many enemies need much health but soft hits. Simulated teams of the right level win about four of five, the last raid one of three.
 - **Raid invitations**: players on the same server get a question on screen; Roblox friends get Roblox's own message, whose launch data
-  carries server and group. `RaidService.arrive` sends them to the right server. Friends who are elsewhere can only be tried once published.
+  carries server and group. `RaidService.arrive` sends them to the right server. Bringing in friends from elsewhere only works in the live game and has not been tried yet.
 - **What drops** (`ItemData.Drops`): chances for every room, read by the server and by the LOOT window. `Rarity.gearWeights` turns a place's
   `shift` into rarities; the best rarities gain less per step, or late places would hand out Secrets. At least one Secret in a run of the first
   land: 1 in 4,500 on Normal, 1 in 52 on Nightmare.

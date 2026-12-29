@@ -1,6 +1,7 @@
 # What was asked for, decided and left open
 
-As of 28 December 2026. The last saved place version is 131. It has **not been published**.
+As of 28 December 2026. Place version 131 is **live**: the owner published it that day and the game is public.
+The description on its Roblox page was rewritten to match.
 
 ## What the owner asked for, in order
 
@@ -72,7 +73,7 @@ Do not build these unless the owner asks:
 - Made-up streamer heroes (Rage Quit Ricky, Lag Spike Lena, One More Game Gabe). The owner said "not now". It came up after the question
   whether real streamers could be used as heroes. Answer: not without their permission.
 
-## Never tested, because it needs the published game or real people
+## Not tested yet, because it needs the live game or real people
 
 - Saving and loading with real DataStores, also when changing profiles
 - Real purchases of passes
@@ -81,14 +82,14 @@ Do not build these unless the owner asks:
 - Duels, trades, raids, guilds and base visits between two real players
 - How the music sounds, and how smooth it is on a real phone
 
-The rules behind all of these are covered by checks with pretend players and a pretend store. After publishing, the owner should try
-them with a friend first. If something is wrong with saving, that comes before everything else.
+The rules behind all of these are covered by checks with pretend players and a pretend store. The game is live now, so the owner should try
+them with a friend soon. If something is wrong with saving, that comes before everything else.
 
 ## Things only the owner can do
 
-- Publish the place
+- Publish each new version (File, Publish in Studio). `save_place` never does, and the owner chose to do it themselves
 - Turn on "Allow Mesh / Image APIs" (faster drawing) and "Enable Studio Access to API Services" (saving in Studio)
-- Answer the maturity questionnaire on the Creator Hub. Coins and gems cannot be bought, but cases are random, so read its questions about
+- Answer the maturity questionnaire on the Creator Hub (Roblox showed no age rating when the game went live; it is needed to reach players under 16). Coins and gems cannot be bought, but cases are random, so read its questions about
   random items carefully
 - Swap the music in `Client.Songs`
 

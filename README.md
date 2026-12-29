@@ -75,7 +75,7 @@ print(require(game.ServerScriptService.Tools.Validate).report())
 
 ## Good to know
 
-- Saving, trading and leaderboards need a published game. In Studio, progress only lasts for the session
+- The game is live on Roblox. Saving and leaderboards work across servers only there. In Studio, progress only lasts for the session
   unless "Enable Studio Access to API Services" is on.
 - Turning on "Allow Mesh / Image APIs" in Game Settings, Security lets the game draw its pixel art as real
   images instead of many small frames.
