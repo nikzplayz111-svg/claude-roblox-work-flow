@@ -64,7 +64,7 @@ local function showOff(ctx: any, items: { any })
 		show.skip = false
 		local def, rarity = Items.get(item.id), Rarity.get(item.r)
 		Reveal.play(show, stage, {
-			tier = rarity.i, color = rarity.color, dark = rarity.dark, rarity = item.r, name = def.name, line = def.slot .. "  |  Dungeon loot",
+			tier = rarity.i, color = rarity.color, dark = rarity.dark, rarity = item.r, name = def.name, line = def.unique and def.slot .. "  |  1 in 40,000" or def.slot .. "  |  Dungeon loot",
 			draw = function(label: ImageLabel, dark: boolean)
 				Sprite.icon(label, def.icon, dark and 0x1A1022 or def.color)
 			end,

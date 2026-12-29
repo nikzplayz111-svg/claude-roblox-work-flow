@@ -9,6 +9,7 @@
 		special pieces                  two dungeons
 		potions                         at most three
 		jokes and treasures             the rarer, the fewer: from three down to a single one
+		uniques                         one dungeon or one raid
 	Only what everybody always needs drops widely: books, keys, sigils, shards and what heroes evolve with.
 ]]
 local RS = game:GetService("ReplicatedStorage")
@@ -30,6 +31,9 @@ local Drops = {
 	BREW = 0.35, -- from treasure rooms and bosses
 	-- each treasure of the place, from treasure rooms and bosses
 	TREASURE = { Common = 0.2, Uncommon = 0.15, Rare = 0.1, Epic = 0.05, Legendary = 0.02, Mythic = 0.01 } :: { [string]: number },
+	-- the piece every raid win ends with: never worse than this, and rolled a little better than the rooms
+	WIN = "Rare", WIN_SHIFT = 0.5,
+	UNIQUE = 1 / 40000, -- each of the 8 uniques of a dungeon or raid, once for every win
 	BIG_BOOK = 0.12, -- times the difficulty: how often a book is the bigger one
 }
 
@@ -173,6 +177,9 @@ end
 -- The dungeons a material or an item drops in, or nil when it is none or many.
 function Drops.where(id: string): { any }?
 	dealt()
+	if Specials.unique[id] then
+		return { Specials.homeOf(Specials.unique[id]) }
+	end
 	local special = id:match("^special%.[%a_]+")
 	if placesOf[special or id] then
 		return placesOf[special or id]
@@ -202,7 +209,7 @@ function Drops.whereText(id: string): string?
 	if not list or #list == 0 then
 		return nil
 	end
-	local text = "Drops in "
+	local text = Specials.unique[id] and Specials.unique[id].raid and "Drops in the raid " or "Drops in "
 	for i, d in list do
 		text ..= (i == 1 and "" or i == #list and " and " or ", ") .. d.name
 	end
@@ -220,8 +227,10 @@ Drops.versions = versions
 --[[ Everything a run can drop: { { title, rows } }, each row { key } for a material or { item }
 	for gear, with chance = how likely at least one is per run (1 = always).
 	steps: { { dungeon, difficulty, kind } }, one for each room.
-	rarity: per rarity the chance of at least one piece of ordinary gear. pieces: how many on average. ]]
-function Drops.list(steps: { any }): any
+	home: the id of the dungeon or raid, to list its uniques too.
+	rarity: per rarity the chance of at least one piece of ordinary gear. pieces: how many on average.
+	raid: also count the piece at the end of a raid. ]]
+function Drops.list(steps: { any }, raid: boolean?, home: string?): any
 	local none: { [string]: number } = {} -- the chance to get none of it
 	local gear: { [string]: number } = {}
 	local pieces, places = 0, {}
@@ -287,10 +296,31 @@ function Drops.list(steps: { any }): any
 		end
 	end
 
+	if raid then
+		local least, low, sum = Rarity.index(Drops.WIN), 0, 0
+		local weights = Rarity.gearWeights(steps[#steps].difficulty.rarityShift + Drops.WIN_SHIFT)
+		for i, w in weights do
+			sum += w[2]
+			low += i <= least and w[2] or 0
+		end
+		for i, w in weights do
+			if i >= least then
+				gear[w[1]] = (gear[w[1]] or 1) * (1 - (i == least and low or w[2]) / sum)
+			end
+		end
+		for _, slot in Items.slots do
+			add("slot:" .. slot, 1 / #Items.slots)
+		end
+		pieces += 1
+	end
+
 	local sections, byTitle = {}, {}
-	for _, title in { "GEAR", "SPECIAL PIECES", "MATERIALS", "BOOKS AND KEYS", "FOOD", "POTIONS", "TREASURE" } do
+	for _, title in { "ONE OF A KIND", "GEAR", "SPECIAL PIECES", "MATERIALS", "BOOKS AND KEYS", "FOOD", "POTIONS", "TREASURE" } do
 		byTitle[title] = {}
 		table.insert(sections, { title = title, rows = byTitle[title] })
+	end
+	for _, one in home and Specials.uniquesOf[home] or {} do
+		table.insert(byTitle["ONE OF A KIND"], { item = one.id, name = one.id, chance = Drops.UNIQUE })
 	end
 	for key, miss in none do
 		local row: any = { chance = 1 - miss }
@@ -323,7 +353,7 @@ function Drops.list(steps: { any }): any
 	for name, miss in gear do
 		gear[name] = 1 - miss
 	end
-	return { sections = sections, rarity = gear, pieces = pieces, places = places }
+	return { sections = sections, rarity = gear, pieces = pieces, places = places, last = raid and Drops.WIN or nil }
 end
 
 return Drops

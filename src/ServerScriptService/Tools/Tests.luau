@@ -1514,6 +1514,7 @@ end
 -- Raids, invitations, the loot list, levels up to the last cap. Up to a minute. Not at the same time
 -- as another check that plays raids.
 function Tests.raids()
+	local RarityOf = require(RS.Shared.Rarity)
 	local check, result = checker()
 	local call = Bot.call
 	local Raids = require(RS.DungeonData.Raids)
@@ -1544,7 +1545,7 @@ function Tests.raids()
 	end
 	check("every raid is its own", #twice == 0, table.concat(twice, " "))
 	check("every raid is complete", #wrong == 0, table.concat(wrong, " "))
-	check("raids go from the start to the last level", climbs and Raids.list[1].level <= 10 and last >= 500 and last <= Config.LEVEL_CAPS[3], last)
+	check("raids go from the start to the last level", climbs and Raids.list[1].level <= 10 and last == Config.LEVEL_CAPS[3], last)
 	local crowd, odd = true, ""
 	for _, raid in Raids.list do
 		for index, kind in raid.rooms do
@@ -1765,17 +1766,114 @@ function Tests.raids()
 		end
 		return Drops.list(steps).rarity.Secret
 	end
+	-- the owner found rare loot too easy to get (29 December 2026)
+	local function odds(d: any, name: string): any
+		local info, steps = Dungeons.difficulties[name], {}
+		for _, kind in Dungeons.rooms(d, info) do
+			table.insert(steps, { dungeon = d, difficulty = info, kind = kind })
+		end
+		return Drops.list(steps).rarity
+	end
+	local first, last = Dungeons.list[1], Dungeons.list[#Dungeons.list]
+	check("rare loot is not easy to get in dungeons", odds(first, "Normal").Epic < 0.17 and odds(first, "Normal").Legendary < 0.055 and odds(last, "Normal").Legendary < 0.17
+		and odds(first, "Nightmare").Legendary < 0.45 and odds(last, "Nightmare").Mythic < 0.36 and odds(last, "Nightmare").Secret < 0.015, odds(last, "Nightmare").Mythic)
+	local function raidOdds(raid: any): any
+		local steps = {}
+		for i, kind in raid.rooms do
+			local d, info = Raids.room(raid, i)
+			table.insert(steps, { dungeon = d, difficulty = info, kind = kind })
+		end
+		return Drops.list(steps, true)
+	end
+	local easy, hard = raidOdds(Raids.list[1]), raidOdds(Raids.list[#Raids.list])
+	check("nor in raids, and late raids pay better", easy.rarity.Epic < 0.6 and easy.rarity.Legendary < 0.25 and hard.rarity.Legendary > 2 * easy.rarity.Legendary and hard.rarity.Legendary < 0.75 and hard.rarity.Secret < 0.02, easy.rarity.Legendary .. " " .. hard.rarity.Legendary)
+	local worst, tops = 10, 0
+	for _ = 1, 3000 do
+		local i = RarityOf.index(Loot.atLeast("forest", 0.9, Drops.WIN).r)
+		worst, tops = math.min(worst, i), tops + (i >= 5 and 1 or 0)
+	end
+	check("a raid win ends with a sure piece, rarely a top one", worst == RarityOf.index(Drops.WIN) and tops > 15 and tops < 200, tops)
 	check("Secret gear stays rare, and harder means more of it", secret("Nightmare") < 0.03 and secret("Nightmare") > secret("Expert") and secret("Expert") > secret("Advanced") and secret("Advanced") > secret("Normal") and secret("Normal") < 0.001, secret("Nightmare"))
 
+	-- uniques: 8 for each place, 1 in 40,000, one home each, nothing makes them
+	do
+		local Specials = require(RS.ItemData.Specials)
+		local Recipes = require(RS.ItemData.Recipes)
+		local homes, n, off = {}, 0, ""
+		for _, d in Dungeons.list do
+			table.insert(homes, d)
+		end
+		table.move(Dungeons.hidden, 1, #Dungeons.hidden, #homes + 1, homes)
+		table.move(Raids.list, 1, #Raids.list, #homes + 1, homes)
+		for _, home in homes do
+			local list, slots = Specials.uniquesOf[home.id] or {}, {}
+			for _, one in list do
+				local def = Items.get(one.id)
+				slots[def.slot] = true
+				n += 1
+				if not def.fixed or RarityOf.index(one.rarity) < 10 or Recipes.get(one.id) or Drops.where(one.id)[1] ~= home or not Drops.whereText(one.id):find(home.name, 1, true) then
+					off = one.id
+				end
+			end
+			if #list ~= 8 or not (slots.Weapon and slots.Helmet and slots.Armor and slots.Boots and slots.Charm) then
+				off = home.id
+			end
+			local shown = 0
+			for _, section in Drops.list({}, false, home.id).sections do
+				for _, row in section.rows do
+					shown += row.item and Specials.unique[row.item] and row.chance == 1 / 40000 and 1 or 0
+				end
+			end
+			if shown ~= 8 then
+				off = "list of " .. home.id
+			end
+		end
+		check("8 uniques for every dungeon and raid, 1 in 40,000", off == "" and n == 8 * #homes and n == 760, off .. " " .. n)
+		local real, hits = Drops.UNIQUE, 0
+		Drops.UNIQUE = 0.01
+		for _ = 1, 20000 do
+			hits += Loot.unique("forest", { loot = 0 }) and 1 or 0
+		end
+		check("they drop as often as they say", math.abs(hits / 20000 - 0.08) < 0.01, hits)
+		check("not in the guild raid or on made-up places", Loot.unique("guild", { loot = 150 }) == nil and Loot.unique("nowhere", { loot = 0 }) == nil)
+		-- a win brings one, also with a full bag
+		Drops.UNIQUE = 1
+		local up, pp = hero(6, 60)
+		local cap = Config.ITEM_CAPACITY
+		Config.ITEM_CAPACITY = 0
+		Bot.runDungeon(up, "forest", "Normal")
+		Config.ITEM_CAPACITY = cap
+		Drops.UNIQUE = real
+		local found = 0
+		for _, item in pp.items do
+			found += Specials.unique[item.id] and Specials.unique[item.id].home == "forest" and 1 or 0
+		end
+		check("a win brings one, and a full bag does not cost it", found == 1, found)
+		-- pretty good: better than Legendary gear of its own place, not better than the best wonders
+		check("they never get weak", Items.tierMult(Items.get("unique.first_branch"), 52) > 0.8 * Items.tierMult({ tier = 10 }, 52) and Items.tierMult(Items.get("unique.first_branch"), 100) > 0.5 * Items.tierMult({ tier = 22 }, 100))
+		Data._profiles[up], Data._marks[up] = nil, nil
+	end
+
 	-- levels
-	check("the last cap is 530", Config.LEVEL_CAPS[3] == 530)
+	check("the last cap is 100", Config.LEVEL_CAPS[3] == 100 and Progress.skillCap({ lv = 100 }) == Config.MAX_SKILL_LEVEL and Progress.skillCap({ lv = 99 }) < Config.MAX_SKILL_LEVEL)
+	for s = 2, Config.MAX_SKILL_LEVEL do
+		local at = Progress.levelForSkill(s)
+		if Progress.skillCap({ lv = at }) < s or Progress.skillCap({ lv = at - 1 }) >= s then
+			check("skill levels open when the game says so", false, s)
+		end
+	end
+	local old = Data._newProfile()
+	old.version, old.stats.toplevel = 2, 260
+	old.chars = { a = { id = "theo", v = "Normal", lv = 260, xp = 900, st = 2, ev = 2, sk = 12, eq = {} }, b = { id = "sumi", v = "Normal", lv = 34, xp = 7, st = 0, ev = 1, sk = 3, eq = {} } }
+	Data._repair(old)
+	check("a hero above 100 comes back at 100 and keeps the rest", old.chars.a.lv == 100 and old.chars.a.xp == 0 and old.chars.a.sk == 12 and old.chars.a.st == 2 and old.chars.b.lv == 34 and old.chars.b.xp == 7 and old.stats.toplevel == 100)
 	local deepest = 0
 	for _, d in Dungeons.hidden do
 		deepest = math.max(deepest, Dungeons.levelOf(d, Dungeons.difficulties.Nightmare))
 	end
-	check("dungeons go all the way", deepest >= 530, deepest)
+	check("dungeons go all the way", deepest >= 100 and deepest <= Dungeons.TOP, deepest)
 	local grows = true
-	for l = 1, 528 do
+	for l = 1, 98 do
 		grows = grows and Config.xpForLevel(l + 1) >= Config.xpForLevel(l)
 	end
 	check("no level is quicker than the one before", grows)
@@ -1795,7 +1893,7 @@ function Tests.raids()
 	hc.lv, hc.xp = 1, 0
 	hc.ev = 2
 	call(pl, "char.study", { uid = uid, mat = "tome_life" })
-	check("the highest level is remembered", level == 530 and hc.lv > 1 and p.stats.toplevel == hc.lv, tostring(p.stats.toplevel) .. " " .. hc.lv)
+	check("the highest level is remembered", level == 100 and hc.lv > 1 and p.stats.toplevel == hc.lv, tostring(p.stats.toplevel) .. " " .. hc.lv)
 	Data._profiles[pl], Data._marks[pl] = nil, nil
 	return result()
 end
@@ -2327,7 +2425,7 @@ function Tests.crafting()
 	check("the version decides the rarity", #wrong == 0, wrong)
 	check("only a few jokes, and thousands of real things to make", #Specials.jokes <= 30 and Recipes.count() - #Specials.jokes >= 8000)
 	coins = p.coins
-	check("no made-up specials", not call(pl, "craft", { id = "special.clover.shiny" }) and not call(pl, "craft", { id = "special.rubber_duck.haunted" }) and not call(pl, "craft", { id = "wonder.nothing" }) and not call(pl, "craft", { id = "joke.nothing" }) and not call(pl, "craft", { id = "special.clover" }) and p.coins == coins)
+	check("no made-up specials", not call(pl, "craft", { id = "special.clover.shiny" }) and not call(pl, "craft", { id = "special.rubber_duck.haunted" }) and not call(pl, "craft", { id = "unique.first_branch" }) and not call(pl, "craft", { id = "wonder.nothing" }) and not call(pl, "craft", { id = "joke.nothing" }) and not call(pl, "craft", { id = "special.clover" }) and p.coins == coins)
 	p.items = {}
 	local clover = give("special.clover.haunted", "Rare")
 	for _ = 1, 3 do

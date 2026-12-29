@@ -197,7 +197,7 @@ function Items.get(id: string): any
 	if def then
 		return def
 	end
-	local relic, single = Items.relics[id], Specials.single[id]
+	local relic, single = Items.relics[id], Specials.single[id] or Specials.unique[id]
 	local thing, version = Specials.split(id)
 	if thing or single then
 		-- fixed: it keeps its own effect, and never merges
@@ -206,7 +206,7 @@ function Items.get(id: string): any
 			stats[stat] = v * STRENGTH[from.slot]
 		end
 		def = { id = id, name = single and single.name or version.name .. " " .. thing.name, slot = from.slot, dungeon = PLACES[from.place], tier = from.place, stats = stats,
-			template = single and single.effect or thing.effect .. " & " .. version.effect, icon = from.icon, color = version and version.color or from.color, flavor = from.line, version = version and version.key, single = single, fixed = true, special = true }
+			template = single and single.effect or thing.effect .. " & " .. version.effect, icon = from.icon, color = version and version.color or from.color, flavor = from.line, version = version and version.key, single = single, unique = single and single.unique, fixed = true, special = true }
 	elseif relic then
 		def = { fixed = true, id = id, name = relic[1], slot = "Charm", dungeon = relic[2], tier = relic[3], stats = relic[4], template = relic[5], icon = relic[6], color = relic[7], flavor = relic[8], relic = true }
 	else
@@ -243,14 +243,14 @@ function Items.awake(item: any): boolean
 	return Items.get(item.id).one == nil or Rarity.index(item.r) >= CHARM_WAKES
 end
 
---[=[ Gear of the lands past the tenth is as much stronger as heroes of that level are, so it always
-	matters the same. A hero below that level cannot use all of it yet. Pieces there is only one
+--[=[ Gear of the lands past the tenth grows a little faster than heroes do. A hero below that level cannot use all of it yet. Pieces there is only one
 	kind of (special pieces, wonders, relics) keep growing with whoever wears them. ]=]
 local HOME = Dungeons.list[10].level
 local CAUGHT_UP = Dungeons.list[15].level
 local FARTHER = 0.01 -- each land's gear is this much better still than its level asks for
+local DEEPER = 1.014 -- and from there on every level adds this much on top, so each land is worth reaching
 local function grown(level: number): number
-	return 1 + 0.055 * (level - 1)
+	return (1 + 0.055 * (level - 1)) * DEEPER ^ math.max(level - HOME, 0)
 end
 function Items.tierMult(def: any, lv: number?): number
 	local at = Dungeons.list[def.tier].level
@@ -258,6 +258,10 @@ function Items.tierMult(def: any, lv: number?): number
 	if def.version and lv then
 		-- special pieces of the first lands turn up again far down, and must be worth wearing there
 		tier += (10 - tier) * 0.8 * math.clamp((lv - HOME) / (CAUGHT_UP - HOME), 0, 1)
+	end
+	if def.unique and lv then
+		-- far too rare to be outgrown: these keep up with the hero from the start
+		tier += (10 - tier) * math.clamp((lv - at) / math.max(HOME - at, 1), 0, 1)
 	end
 	local mult = (1 + 0.36 * (tier - 1)) * (1 + FARTHER * (def.tier - 1))
 	if def.tier > 10 then
@@ -278,7 +282,7 @@ end
 function Items.note(item: any): string
 	local def = Items.get(item.id)
 	local at = Dungeons.list[def.tier].level
-	return (def.tier > 10 and " Full strength from hero level " .. at .. "." or "") .. (def.fixed and " Above level " .. math.max(at, HOME) .. " it grows with its hero." or "")
+	return (def.tier > 10 and " Full strength from hero level " .. at .. "." or "") .. (def.unique and " It grows with its hero." or def.fixed and " Above level " .. math.max(at, HOME) .. " it grows with its hero." or "")
 end
 
 -- Final flat stats of an owned item. lv: the level of the hero who wears it, if there is one.
@@ -352,7 +356,7 @@ function Items.about(id: string): string
 	elseif def.version then
 		text ..= " " .. ItemText.version[def.version]
 	elseif def.single then
-		text ..= def.single.id:sub(1, 6) == "wonder" and " One of the " .. #Specials.wonders .. " wonders, the strongest gear there is." or ""
+		text ..= def.unique and " Nobody can make it. Only 1 run in 40,000 brings one." or def.single.id:sub(1, 6) == "wonder" and " One of the " .. #Specials.wonders .. " wonders, the strongest gear there is." or ""
 	else
 		text = ItemText.base[def.base] .. " " .. ItemText.origin[def.origin] .. " " .. ItemText.power[def.power]
 	end

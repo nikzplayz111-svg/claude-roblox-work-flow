@@ -279,9 +279,14 @@ function Simulator.run(args: any): any
 		return k / (k + defense)
 	end
 
-	-- Each level of difference shifts damage, so levels stay worth having next to gear.
+	-- Each level of difference shifts damage, so levels stay worth having next to gear. Heroes who are
+	-- very far below a place do less and less there: good gear alone must not carry anyone to the end.
 	local function levelGap(src: any, tgt: any): number
-		return math.clamp(1 + Config.LEVEL_GAP * (src.level - tgt.level), 0.35, 1.6)
+		local d = src.level - tgt.level
+		if d < -Config.FAR_BELOW then
+			return (1 - Config.LEVEL_GAP * Config.FAR_BELOW) * Config.FAR_LOSS ^ (-d - Config.FAR_BELOW)
+		end
+		return math.min(1 + Config.LEVEL_GAP * d, 1.6)
 	end
 
 	-- One attack roll. Returns true when it lands.

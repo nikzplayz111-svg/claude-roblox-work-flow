@@ -84,17 +84,19 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 ## Content and numbers
 
 - 27,289 heroes: 180 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
-- 24,082 items, 334 enemies, 50 dungeons, 45 raids, 25,884 recipes.
+- 24,842 items, 334 enemies, 50 dungeons, 45 raids, 25,884 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
 - Ten finishes: Normal, Gold, Shadow, Neon, Ancient, Corrupted, Diamond, Rainbow, Galaxy, Cosmic.
 - 22 lands in order: forest, castle, crypt, desert, frozen, lava, cyber, sky, shadow, cosmic (level 1 to 52), then sunken, clockwork, toybox,
-  circus, sweets, dino, pirates, giant, scrap, peaks, oldgods, bottom (level 62 to 491, all in `DungeonData.DeepLands`). One or two hidden dungeons
-  behind each. All 50 have four difficulties; the last one on Nightmare is level 540.
-- Hero growth: level caps 20, 40, 530 by evolution; skills up to 15; five awakening stars; five prestiges at +25% each, which take level
-  60, 120, 200, 300 and 400 (`Config.PRESTIGE_LEVELS`).
+  circus, sweets, dino, pirates, giant, scrap, peaks, oldgods, bottom (level 56 to 96, all in `DungeonData.DeepLands`). One or two hidden dungeons
+  behind each. All 50 have four difficulties; harder ones add levels, less and less the deeper the place is, so nothing goes above 106 (`Dungeons.TOP`).
+- Hero growth: level caps 20, 40, 100 by evolution; skills up to 15 (the last five at hero level 60, 70, 80, 90 and 100); five awakening stars; five prestiges at +25% each, which take level
+  60, 70, 80, 90 and 100 (`Config.PRESTIGE_LEVELS`). The cap was 530 in version 131: `migrations[2]` in `DataService` brings such heroes back to 100, and they keep everything else.
+- Far below a place: up to 14 levels each one costs 4.5% damage, after that every level takes 8% of what is left (`Config.FAR_BELOW`, `FAR_LOSS`). Without it a level 41
+  team with good gear won at level 85, because the lands now lie only 3 or 4 levels apart. Bots reach the last land after about 215 to 250 runs, with heroes near level 70.
 - Player level 10 opens trading, after roughly half an hour of play.
-- Levels get slower on purpose. Heroes: `Config.xpForLevel` rises faster from level 15: about 2.8 runs a level at 60, 3.5 at 200, 4.6 at the top. What dungeons pay follows
+- Levels get slower on purpose. Heroes: `Config.xpForLevel` rises faster from level 15: about 2.8 runs a level at 40, 4.3 at 60, 7 at 80, 12 at the top. What dungeons pay follows
   `Config.xpBase`, the old curve; if both used the same one, the change would cancel itself out. The player's own level: `PlayerLevel.need`
   (about 16 minutes for a level at 20, over an hour at 50), with bigger gifts later on.
 
@@ -120,20 +122,24 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Daily gifts** wait for a player who was away; nothing starts over. Claiming all three daily quests pays a bonus (`Quests.dailyAll`).
 - **Infinity dungeon** (`DungeonData.Endless`): deeper floors give more and rarer loot. A spin gives one blessing every three
   floors. Boss every tenth floor.
-- **Raids** (`DungeonData.Raids`): 45, from level 8 to 530, plus the guild raid with three other places every week, as strong as the
+- **Raids** (`DungeonData.Raids`): 45, from level 8 to 100, plus the guild raid with three other places every week, as strong as the
   heroes who enter. Each has three wings with a boss, its own rule, one thing it pays best and one prize nothing else drops (always on the
-  first win, 20% after). Four heroes per player, 12 to 20 enemies in every fight, played 1.5 times as fast. `Raids.POWER` sets the enemies by number of
-  players: many enemies need much health but soft hits. Simulated teams of the right level win about four of five, the last raid one of three.
+  first win, 1 in 8 after). Four heroes per player, 12 to 20 enemies in every fight, played 1.5 times as fast. `Raids.POWER` sets the enemies by number of
+  players: many enemies need much health but soft hits. Simulated teams of the right level with Epic gear
+  win nearly always, the last raid about half the time.
 - **Raid invitations**: players on the same server get a question on screen; Roblox friends get Roblox's own message, whose launch data
   carries server and group. `RaidService.arrive` sends them to the right server. Bringing in friends from elsewhere only works in the live game and has not been tried yet.
 - **What drops** (`ItemData.Drops`): chances for every room, read by the server and by the LOOT window. `Rarity.gearWeights` turns a place's
   `shift` into rarities; the best rarities gain less per step, or late places would hand out Secrets. At least one Secret in a run of the first
-  land: 1 in 4,500 on Normal, 1 in 52 on Nightmare.
+  land: 1 in 10,000 on Normal, 1 in 175 on Nightmare. The sure piece of a win is Rare or better.
+- **One of a kind items** (`ItemData.Uniques`, `RaidUniques`, built in `Specials`): 8 for each of the 50 dungeons and 45 raids, 760 in all, each 1 in 40,000 for every win (loot luck helps).
+  One row is a key, name, slot, icon, colour, kind and line; slot and kind make the effect (`Specials.uniqueEffect`). They grow with their hero from the start
+  (`Items.tierMult`). `Loot.unique` rolls them once at the end of a won run, not in the Infinity dungeon or the guild raid. In a playtest, `Dev` with `unique = true` makes every win bring one.
 - **Where things drop** (`Drops.where`): gear, materials, food and relics in a land and the hidden dungeons behind it; special pieces in two dungeons; potions in at
   most three; jokes and treasures in three down to one, the rarer the fewer. Books, keys, sigils, shards and evolution materials drop widely on purpose.
   Every info window says "Drops in ...".
-- **The farther, the better** (`Drops.far`, `Items.step`): each land's gear is 9 to 37% stronger than the one before, and rarer. On Normal a Legendary turns up in 8% of the runs in the
-  first land and 24% in the last, a Secret in 0.02% and 0.23%.
+- **The farther, the better** (`Drops.far`, `Items.step`): each land's gear is 8 to 37% stronger than the one before, and rarer. On Normal a Legendary turns up in 5% of the runs in the
+  first land and 15% in the last, a Secret in 0.01% and 0.08%.
 - **Useful drops** (`Shared.Fit`, `Drops.FITS`): three of four pieces of gear are picked to suit the heroes on the team. The result screen marks an UPGRADE.
 - **Crowded fights**: with more than 12 fighters `Effects` turns calm (`fx.calm`): fewer numbers at once and skill effects on a few targets only.
 - **Leaderboards** (`BoardService`): a new score is written within seconds and read every 20 seconds while somebody looks. Until version 131 scores never reached other

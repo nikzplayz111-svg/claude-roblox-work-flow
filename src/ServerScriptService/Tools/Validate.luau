@@ -248,7 +248,11 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 		end
 		task.wait()
 	end
-	for _, w in Specials.single do
+	local ones = table.clone(Specials.single)
+	for id, one in Specials.unique do
+		ones[id] = one
+	end
+	for _, w in ones do
 		local ok, e = pcall(Items.hooks, { id = w.id, r = w.rarity })
 		if not ok then
 			bad(w.id, tostring(e))

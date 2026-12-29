@@ -107,8 +107,8 @@ local BASE = { hp = 400, atk = 36, def = 28, sp = 36, res = 24 }
 -- Enemies outgrow a bare character of the same level, because players also bring gear,
 -- synergies and blessings. Per-level extra growth, checked with Tools.Bot.
 -- early: a step up over the first few levels, once players have a team and some gear.
-UnitBuilder.tune = { hp = 1.05, atk = 1.25, early = 0.6, hpRamp = 0.009, atkRamp = 0.0112, late = 0.1, boss = 1.2 }
--- late: past level 60 heroes gain little besides levels, so the extra grows much slower there.
+UnitBuilder.tune = { hp = 1.05, atk = 1.25, early = 0.6, hpRamp = 0.009, atkRamp = 0.0112, late = 1.6, boss = 1.2 }
+-- late: past level 60 gear grows faster than heroes do, so enemies get this many times the extra there.
 
 function UnitBuilder.enemy(id: string, level: number, x: number, y: number, tough: number?): any
 	local def = Enemies.get(id)

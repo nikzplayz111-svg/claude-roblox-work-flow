@@ -56,12 +56,12 @@ Quests.journey = {
 	{ id = "j25", name = "The Last Place?", desc = "Clear the Cosmic Dimension", stat = "clear:cosmic", goal = 1, reward = { gems = 100, tome_grand = 3 }, go = "Dungeons" },
 	{ id = "j26", name = "Start Over, Stronger", desc = "Prestige a character", stat = "prestiges", goal = 1, reward = { gems = 80, rift_key = 3 }, go = "Characters" },
 	{ id = "j29", name = "Hold Your Breath", desc = "Clear the Sunken City", stat = "clear:sunken", goal = 1, reward = { gems = 100, tome_life = 1 }, go = "Dungeons" },
-	{ id = "j30", name = "Three Digits", desc = "Reach level 100 with a hero", stat = "toplevel", goal = 100, reward = { gems = 100, tome_life = 2 }, go = "Dungeons" },
+	{ id = "j30", name = "Getting Serious", desc = "Reach level 60 with a hero", stat = "toplevel", goal = 60, reward = { gems = 100, tome_life = 2 }, go = "Dungeons" },
 	{ id = "j31", name = "Right on Time", desc = "Clear Clockwork Town", stat = "clear:clockwork", goal = 1, reward = { gems = 110, tome_life = 2 }, go = "Dungeons" },
 	{ id = "j32", name = "Playtime Is Over", desc = "Clear the Lost Toy Box", stat = "clear:toybox", goal = 1, reward = { gems = 120, tome_life = 3 }, go = "Dungeons" },
 	{ id = "j33", name = "Front Row Seat", desc = "Clear the Night Circus", stat = "clear:circus", goal = 1, reward = { gems = 130, rift_key = 4 }, go = "Dungeons" },
 	{ id = "j34", name = "Brush Twice", desc = "Clear Sugar Mountain", stat = "clear:sweets", goal = 1, reward = { gems = 140, tome_life = 4 }, go = "Dungeons" },
-	{ id = "j35", name = "Halfway Down", desc = "Reach level 250 with a hero", stat = "toplevel", goal = 250, reward = { gems = 250, tome_master = 1 }, go = "Dungeons" },
+	{ id = "j35", name = "Three Quarters", desc = "Reach level 75 with a hero", stat = "toplevel", goal = 75, reward = { gems = 250, tome_master = 1 }, go = "Dungeons" },
 	{ id = "j36", name = "Big Footprints", desc = "Clear Dinosaur Valley", stat = "clear:dino", goal = 1, reward = { gems = 150, rift_key = 5 }, go = "Dungeons" },
 	{ id = "j37", name = "Take the Ship", desc = "Clear the Pirate Sea", stat = "clear:pirates", goal = 1, reward = { gems = 160, tome_master = 1 }, go = "Dungeons" },
 	{ id = "j38", name = "Do Not Wake the Cat", desc = "Clear the Giant's Garden", stat = "clear:giant", goal = 1, reward = { gems = 170, tome_master = 1 }, go = "Dungeons" },
@@ -70,7 +70,7 @@ Quests.journey = {
 	{ id = "j41", name = "No More Prayers", desc = "Clear the Hall of the Old Gods", stat = "clear:oldgods", goal = 1, reward = { gems = 200, tome_master = 2 }, go = "Dungeons" },
 	{ id = "j42", name = "Rock Bottom", desc = "Clear the Bottom of the Dungeon", stat = "clear:bottom", goal = 1, reward = { gems = 400, tome_master = 4 }, go = "Dungeons" },
 	{ id = "j43", name = "Meet the Builder", desc = "Clear the Last Room", stat = "clear:last_room", goal = 1, reward = { gems = 600, rift_key = 15 }, go = "Dungeons" },
-	{ id = "j44", name = "Nothing Above You", desc = "Reach level 530 with a hero", stat = "toplevel", goal = 530, reward = { gems = 1000, tome_master = 8 }, go = "Dungeons" },
+	{ id = "j44", name = "Nothing Above You", desc = "Reach level 100 with a hero", stat = "toplevel", goal = 100, reward = { gems = 1000, tome_master = 8 }, go = "Dungeons" },
 } :: { any }
 
 local function tiers(id: string, name: string, desc: string, stat: string, goals: { number }, gems: { number }): { any }
@@ -90,7 +90,7 @@ for _, group in {
 	tiers("a_star", "Star Hunter", "Earn %d dungeon stars", "chstars", { 10, 30, 60, 120, 240, 400, 600 }, { 15, 40, 90, 200, 350, 600, 1200 }),
 	tiers("a_dare", "Troublemaker", "Win %d harder fights", "dares", { 5, 50, 250 }, { 10, 40, 120 }),
 	tiers("a_hidden", "Explorer", "Clear %d different hidden dungeons", "hidden", { 3, 8, 14, 20, 24, 28 }, { 15, 40, 100, 200, 300, 500 }),
-	tiers("a_level", "Going Up", "Reach level %d with a hero", "toplevel", { 20, 60, 120, 200, 300, 400, 530 }, { 10, 30, 80, 120, 180, 250, 500 }),
+	tiers("a_level", "Going Up", "Reach level %d with a hero", "toplevel", { 20, 40, 60, 70, 80, 90, 100 }, { 10, 30, 80, 120, 180, 250, 500 }),
 	tiers("a_craft", "Artisan", "Craft %d things", "crafts", { 10, 60, 300 }, { 8, 25, 80 }),
 	tiers("a_recipe", "By the Book", "Make %d different recipes", "recipes", { 10, 50, 250, 1000 }, { 10, 40, 120, 400 }),
 	tiers("a_master", "Master Smith", "Forge %d Masterworks", "masterworks", { 1, 10, 50 }, { 15, 40, 120 }),

@@ -42,10 +42,10 @@ end
 -- How often gear of each rarity turns up, as { name, weight }. shift tilts the table towards
 -- rarer results; floor leaves out everything below it. Drops, the forge and the odds on the
 -- Craft screen all use this one table.
-local GEAR = { 50, 28, 14, 5.5, 1.8, 0.5, 0.15, 0.05, 0.012, 0.003 }
+local GEAR = { 50, 28, 12, 4, 1.1, 0.28, 0.08, 0.025, 0.006, 0.0015 }
 -- How much each rarity gains from shift. The top gains less and less per step, or the best
 -- places would hand out Secrets in every other run.
-local TILT = { 0, 1, 1.9, 2.7, 3.4, 4, 4.5, 4.9, 5.2, 5.4 }
+local TILT = { 0, 1, 1.8, 2.5, 3.1, 3.6, 4, 4.3, 4.5, 4.6 }
 function Rarity.gearWeights(shift: number, floor: string?): { { any } }
 	local out, low = {}, floor and Rarity.index(floor) or 1
 	for i, name in Rarity.order do

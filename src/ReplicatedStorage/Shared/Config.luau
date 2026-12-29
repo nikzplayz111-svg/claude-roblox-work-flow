@@ -2,7 +2,7 @@
 -- Every tunable number that is not content lives here.
 local Config = {}
 
-Config.DATA_VERSION = 2
+Config.DATA_VERSION = 3
 Config.STORE_NAME = "PixelDungeon_v1"
 Config.AUTOSAVE_SECONDS = 120
 
@@ -26,12 +26,12 @@ Config.ITEM_CAPACITY = 400
 Config.CAPACITY_PASS_BONUS = 300
 
 -- Progression
-Config.LEVEL_CAPS = { 20, 40, 530 } -- by evolution stage 0,1,2
+Config.LEVEL_CAPS = { 20, 40, 100 } -- by evolution stage 0,1,2
 Config.MAX_STARS = 5 -- awakening
 Config.STAR_BONUS = 0.08
 Config.EVO_BONUS = 0.12
 Config.PRESTIGE_MAX = 5
-Config.PRESTIGE_LEVELS = { 60, 120, 200, 300, 400 } -- the level each prestige takes
+Config.PRESTIGE_LEVELS = { 60, 70, 80, 90, 100 } -- the level each prestige takes
 Config.PRESTIGE_BONUS = 0.25 -- main stats, for good, per prestige
 Config.PRESTIGE_XP = 0.5 -- and this much faster levels
 Config.MAX_SKILL_LEVEL = 15
@@ -45,13 +45,13 @@ function Config.xpBase(level: number): number
 end
 
 function Config.xpForLevel(level: number): number
-	-- from level 15 on every level is harder than the curve alone: a level takes about 2.8 runs at 60,
-	-- 3.5 at 200 and 4.6 at the very top
-	return math.floor(24 * level ^ 1.55 * (1 + 0.95 * (math.max(level - 15, 0) / 515) ^ 0.7))
+	-- from level 15 on every level is harder than the curve alone: a level takes about 2.8 runs at 40,
+	-- 4.3 at 60, 7 at 80 and 12 at the very top
+	return math.floor(24 * level ^ 1.55 * (1 + 4 * (math.max(level - 15, 0) / 85) ^ 2.5))
 end
 
 function Config.skillCost(level: number): (number, number) -- coins, essence
-	local late = level >= 10 and level - 7 or 1 -- the last five are for heroes past level 100
+	local late = level >= 10 and level - 7 or 1 -- the last five are for heroes from level 60 on
 	return math.floor(80 * level ^ 1.6 * late), (2 + level * 2) * late
 end
 
@@ -79,6 +79,8 @@ Config.FREE_PLAYBACK_SPEED = 2
 Config.BATTLE_LIMIT = 90
 Config.SUDDEN_DEATH_AT = 45
 Config.LEVEL_GAP = 0.045 -- damage change per level of difference
+Config.FAR_BELOW = 14 -- further below than this, every level takes this much of what is left
+Config.FAR_LOSS = 0.92
 
 -- For Robux. An id of 0 means "not set up on Roblox": the shop hides it and the server never
 -- grants it. robux is what it was set up with; the shop shows the live price from Roblox.

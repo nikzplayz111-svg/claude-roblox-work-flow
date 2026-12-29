@@ -393,7 +393,7 @@ end
 -- reading ----------------------------------------------------------------------------------
 -- The whole recipe, or nil.
 function Recipes.get(id: any): any
-	if type(id) ~= "string" then
+	if type(id) ~= "string" or Specials.unique[id] then -- nobody can make a unique
 		return nil
 	elseif byId[id] then
 		return byId[id]

@@ -6,7 +6,7 @@ local Hidden = require(script.Parent.Hidden)
 
 local DeepLands = require(script.Parent.DeepLands)
 
-local Dungeons = { TOP = 540 }
+local Dungeons = { TOP = 106 }
 
 Dungeons.difficulties = {
 	Normal = { i = 1, levels = 0, reward = 1, rarityShift = 0, rooms = { "battle", "battle", "treasure", "elite", "boss" }, color = 0x6BD66B },
@@ -71,13 +71,13 @@ for i, land in Dungeons.list do
 	end
 end
 
--- The level of the enemies. Near the very end the harder difficulties come closer together, so
+-- The level of the enemies. From level 52 on the harder difficulties come closer together, so
 -- nothing goes past TOP.
 function Dungeons.levelOf(d: any, difficulty: any): number
 	if difficulty.levels == 0 then
 		return d.level
 	end
-	return d.level + math.floor(difficulty.levels * math.clamp((Dungeons.TOP - d.level) / 30, 0, 1) + 0.5)
+	return d.level + math.floor(difficulty.levels * math.clamp((Dungeons.TOP - d.level) / 54, 0, 1) + 0.5)
 end
 
 -- The rooms of a run.

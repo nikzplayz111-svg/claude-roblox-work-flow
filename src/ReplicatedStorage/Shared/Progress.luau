@@ -8,11 +8,11 @@ local Categories = require(RS.CharacterData.Categories)
 local Progress = {}
 
 function Progress.levelForSkill(skillLevel: number): number
-	return if skillLevel <= 10 then (skillLevel - 1) * 5 else (skillLevel - 10) * 100
+	return if skillLevel <= 10 then (skillLevel - 1) * 5 else 50 + (skillLevel - 10) * 10
 end
 
 function Progress.skillCap(c: any): number
-	return math.min(math.min(1 + math.floor(c.lv / 5), 10) + math.floor(c.lv / 100), Config.MAX_SKILL_LEVEL)
+	return math.min(math.min(1 + math.floor(c.lv / 5), 10) + math.max(math.floor(c.lv / 10) - 5, 0), Config.MAX_SKILL_LEVEL)
 end
 
 -- Lower rarities evolve for less, which keeps a favourite Common worth raising.

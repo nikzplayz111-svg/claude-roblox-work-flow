@@ -22,6 +22,7 @@ local Dungeons = require(RS.DungeonData.Dungeons)
 local Endless = require(RS.DungeonData.Endless)
 local Raids = require(RS.DungeonData.Raids)
 local Items = require(RS.ItemData.Items)
+local Drops = require(RS.ItemData.Drops)
 local Specials = require(RS.ItemData.Specials)
 local Materials = require(RS.ItemData.Materials)
 local Quests = require(RS.QuestData.Quests)
@@ -326,19 +327,25 @@ local function finish(player: Player, outcome: string, rate: number): any
 	loot.xp = math.floor(loot.xp * rate)
 	local firstClear = false
 	loot.gems = run.gems or 0
+	if outcome == "won" and run.mode ~= "infinity" then
+		local unique = Loot.unique(run.mode == "raid" and run.raidId or run.dungeon.id, economyMods(p, run))
+		if unique then
+			table.insert(loot.items, unique)
+		end
+	end
 	if run.mode == "raid" then
 		if outcome == "won" then
 			firstClear = (p.raids[run.raidId] or 0) == 0
 			p.raids[run.raidId] = (p.raids[run.raidId] or 0) + 1
 			Data.mark(player, "raids", run.raidId)
 			QuestService.bump(player, "raids")
-			local best = "Epic"
+			local best = Drops.WIN
 			if run.raidId == "guild" then
 				-- the first one each day pays the most
 				local day = os.time() // 86400
 				firstClear = false
 				loot.gems += p.guild.raidDay ~= day and 20 or 4
-				best = p.guild.raidDay ~= day and "Legendary" or best
+				best = p.guild.raidDay ~= day and "Epic" or best
 				p.guild.raidDay = day
 				Data.mark(player, "guild")
 				QuestService.bump(player, "guildraids")
@@ -350,7 +357,7 @@ local function finish(player: Player, outcome: string, rate: number): any
 					table.insert(loot.items, { id = prize, r = Specials.rarityOf(prize) })
 				end
 			end
-			table.insert(loot.items, Loot.gear(run.dungeon.land, run.difficulty.rarityShift + 0.5, nil, best, economyMods(p, run).fit))
+			table.insert(loot.items, Loot.atLeast(run.dungeon.land, run.difficulty.rarityShift + Drops.WIN_SHIFT, best, economyMods(p, run).fit))
 		end
 	elseif run.mode == "infinity" then
 		QuestService.bump(player, "floors", run.won and run.banked == run.index and run.index - run.from + 1 or run.index - run.from)
@@ -396,7 +403,7 @@ local function finish(player: Player, outcome: string, rate: number): any
 	local space = Economy.itemCapacity(player) - Economy.count(p.items)
 	local sold = 0
 	for _, item in loot.items do
-		if space > 0 then
+		if space > 0 or Specials.unique[item.id] then -- a full bag never costs anyone a unique
 			item.uid = Economy.addItem(player, item)
 			space -= 1
 		else

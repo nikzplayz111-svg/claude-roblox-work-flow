@@ -89,6 +89,18 @@ migrations[1] = function(p: any)
 	end
 end
 
+-- 2 > 3: level 100 became the highest level (it was 530).
+migrations[2] = function(p: any)
+	for _, c in p.chars or {} do
+		if (c.lv or 1) > Config.LEVEL_CAPS[3] then
+			c.lv, c.xp = Config.LEVEL_CAPS[3], 0
+		end
+	end
+	if p.stats and (p.stats.toplevel or 0) > Config.LEVEL_CAPS[3] then
+		p.stats.toplevel = Config.LEVEL_CAPS[3]
+	end
+end
+
 -- Fill gaps left by older saves and drop references to content that no longer exists.
 local function repair(p: any)
 	SaveCodec.unpack(p)

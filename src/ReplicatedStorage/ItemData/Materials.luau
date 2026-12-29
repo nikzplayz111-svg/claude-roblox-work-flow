@@ -67,7 +67,7 @@ local list: { [string]: { any } } = {
 	tome_large = { "Training Manual", "consumable", "Rare", "book", "blue", "Gives one hero 900 XP. Use it on the hero's Grow page.", 50, { xp = 900 } },
 	tome_grand = { "Master's Codex", "consumable", "Epic", "book", "purple", "Gives one hero 5,000 XP. Use it on the hero's Grow page.", 240, { xp = 5000 } },
 	tome_life = { "Book of a Lifetime", "consumable", "Legendary", "book", "gold", "Gives one hero 25,000 XP. Use it on the hero's Grow page.", 900, { xp = 25000 } },
-	tome_master = { "The Whole Library", "consumable", "Mythic", "book", "crimson", "Gives one hero 250,000 XP. Use it on the hero's Grow page.", 5000, { xp = 250000 } },
+	tome_master = { "The Whole Library", "consumable", "Mythic", "book", "crimson", "Gives one hero 120,000 XP. Use it on the hero's Grow page.", 5000, { xp = 120000 } },
 	-- keys
 	rift_key = { "Rift Key", "key", "Epic", "key", "violet", "Opens one Nightmare dungeon run. Dropped by Expert bosses, or crafted.", 100 },
 	nightmare_shard = { "Nightmare Shard", "material", "Mythic", "shard", "magenta", "Only Nightmare bosses drop it. The best gear cannot be made without.", 400 },

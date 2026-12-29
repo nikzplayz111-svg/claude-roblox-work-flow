@@ -41,6 +41,15 @@ function Loot.gear(dungeonId: string, shift: number, slot: string?, floor: strin
 	return best
 end
 
+-- The same, lifted to the minimum afterwards, so a promise does not raise the odds of the very top.
+function Loot.atLeast(dungeonId: string, shift: number, least: string, fit: any?): any
+	local item = Loot.gear(dungeonId, shift, nil, nil, fit)
+	if Rarity.index(item.r) < Rarity.index(least) then
+		item.r = least
+	end
+	return item
+end
+
 local SHARE = { battle = 0.6, elite = 1, treasure = 0.8, boss = 2 }
 
 -- A special piece of this dungeon, in one of its versions, never worse than least.
@@ -50,6 +59,16 @@ function Loot.find(dungeon: any, shift: number, least: string?): any
 		rarity = least
 	end
 	return { id = Specials.id(thing, Rng.pick(rng, Drops.versions[rarity])), r = rarity }
+end
+
+-- One of the 8 uniques of a dungeon or raid, or nearly always nothing. Rolled once for every win.
+function Loot.unique(home: string, mods: any): any
+	local list = Specials.uniquesOf[home]
+	if list and rng:NextNumber() < Drops.UNIQUE * #list * (1 + math.clamp(mods.loot, 0, 150) / 100) then
+		local one = Rng.pick(rng, list)
+		return { id = one.id, r = one.rarity }
+	end
+	return nil
 end
 
 -- mods: { loot, coins, xp } percentages from traits, gear and blessings; coinsX, xpX and

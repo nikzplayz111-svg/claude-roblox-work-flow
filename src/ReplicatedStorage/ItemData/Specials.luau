@@ -7,9 +7,15 @@
 		          Every thing in every version is an item: "special.katana.venomous", 5,000 in all.
 		wonders   22 one-of-a-kind pieces, the strongest gear in the game: "wonder.crown_of_kings"
 		jokes     30 one-of-a-kind silly pieces, most of them weak: "joke.pet_rock"
+		uniques   8 for each of the 50 dungeons and 45 raids, 760 in all (Uniques, RaidUniques). Nobody can make
+		          them, and each drops 1 time in 40,000 in its one place: "unique.first_branch"
 	Stats are for tier 1, Common, like in Items. [a+b] in an effect grows with the rarity.
 	Items turns all of this into items, Recipes into recipes.
 ]]
+local DungeonData = game:GetService("ReplicatedStorage").DungeonData
+local Dungeons = require(DungeonData.Dungeons)
+local Raids = require(DungeonData.Raids)
+
 local Specials = {}
 
 -- { key, name, slot, icon, colour, stats, effect, line }. Ten for each place, in order.
@@ -269,6 +275,62 @@ for i, w in JOKES do
 	Specials.jokes[i] = single("joke", w, i > #JOKES - 3)
 end
 
+-- What a unique is worth at tier 1, Common, and what every one of its slot does. Strong, but the
+-- best wonders stay better. magic: a weapon for casters.
+local UNIQUE: { [string]: { any } } = {
+	Weapon = { { atk = 26, crit = 6, cdmg = 12 }, "always: dmg 60, crit 12, cdmg 25" },
+	Magic = { { sp = 26, regen = 0.8, crit = 4 }, "always: dmg 42, sp 32, crit 10" },
+	Helmet = { { hp = 110, atk = 12, sp = 12, def = 10 }, "always: dmg 26, taken -16" },
+	Armor = { { hp = 130, def = 15, res = 15 }, "always: taken -28, hp 28" },
+	Boots = { { spd = 18, eva = 5, hp = 50 }, "always: spd 32, eva 10, dmg 14" },
+	Charm = { { atk = 16, sp = 16, hp = 60 }, "always: atk 22, sp 22, dmg 18" },
+}
+-- The second half of the effect: on a weapon or charm, and on what is worn.
+local KINDS: { [string]: { string } } = {
+	fire = { "every 5 > all:mag 1.2,burn 0.4/4", "onhurt 25% cd3 > all:burn 0.35/4" },
+	ice = { "onhit 20% cd4 > enemy:freeze 1.4 & vsdebuff: dmg 25", "onhurt 20% cd4 > rand:freeze 1.5 & onstart > all:slow 30/8" },
+	poison = { "onhit 35% > enemy:poison 0.4/5 & vsdebuff: dmg 20", "every 6 > all:poison 0.35/5" },
+	blood = { "onhit 30% > enemy:bleed 0.4/4 & onkill > self:heal 1.5", "onhurt 25% cd1 > self:heal 1.2" },
+	heavy = { "onhit 20% cd3 > splash:dmg 1.3,knock 2", "onstart > self:thorns 60/30 & onhurt 15% cd3 > all:dmg 0.7" },
+	holy = { "every 6 > allies:heal 0.9 & team: atk 5, sp 5", "every 7 > allies:heal 0.8,cleanse 1" },
+	storm = { "onhit 25% cd1 > rand*3:mag 0.7", "every 7 > all:mag 1,slow 20/4" },
+	dark = { "onhit 20% cd4 > enemy:weaken 30/5,sunder 30/5 & vslow: dmg 30", "onstart > all:weaken 25/10 & always: eva 6" },
+	stun = { "onhit 14% cd4 > enemy:stun 1.3 & vsdebuff: dmg 20", "onhurt 18% cd4 > all:stun 0.8" },
+	guard = { "onhit 12% cd4 > self:shield 1 & always: taken -14", "onlow > self:shield 4,guard 50/7 & always: def 20, res 20" },
+	life = { "onhit 12% cd1 > self:heal 0.8 & always: heal 25", "every 5 > self:heal 0.9 & onlow > self:heal 3" },
+	speed = { "always: spd 28 & onkill > self:spdup 30/5", "early: spd 30 & ondodge cd1 > rand:dmg 1.2,mag 1.2" },
+	call = { "onstart > self:summon spirit 2 & every 14 > self:summon skeleton 1", "onstart > self:summon spirit 2 & every 14 > self:summon skeleton 1" },
+	boss = { "vsboss: dmg 45 & vsstrong: dmg 20", "vsboss: dmg 25, taken -12" },
+	luck = { "always: loot 25, coins 25, crit 8", "always: loot 25, coins 25 & onlow > self:heal 2" },
+	power = { "onkill > self:atkup 25/6,spup 25/6 & team: atk 6, sp 6", "team: atk 8, sp 8, def 8" },
+	magic = { "oncast > rand*2:mag 1 & always: sp 20", "oncast > self:energy 8 & always: sp 20, res 15" },
+	energy = { "always: regen 40 & oncast > self:energy 10", "always: regen 45 & onstart > self:energy 40" },
+}
+function Specials.uniqueEffect(slot: string, kind: string): string
+	return UNIQUE[slot][2] .. " & " .. KINDS[kind][(slot == "Weapon" or slot == "Magic" or slot == "Charm") and 1 or 2]
+end
+
+Specials.unique = {} :: { [string]: any } -- by item id
+Specials.uniquesOf = {} :: { [string]: { any } } -- the 8 of each dungeon or raid, by its id
+for _, list in { require(script.Parent.Uniques), require(script.Parent.RaidUniques) } do
+	for home, rows in list do
+		local raid = Raids.byId[home]
+		local place = (raid and raid.land or Dungeons.byId[home]).i
+		Specials.uniquesOf[home] = {}
+		for i, u in rows do
+			local one = { id = "unique." .. u[1], key = u[1], name = u[2], slot = u[3] == "Magic" and "Weapon" or u[3], icon = u[4], color = u[5], rarity = "Secret", place = place, home = home, raid = raid ~= nil,
+				stats = UNIQUE[u[3]][1], effect = Specials.uniqueEffect(u[3], u[6]), line = u[7], unique = true }
+			Specials.unique[one.id] = one
+			Specials.uniquesOf[home][i] = one
+		end
+	end
+end
+
+-- The dungeon or raid a unique is from.
+function Specials.homeOf(one: any): any
+	return one.raid and Raids.byId[one.home] or Dungeons.byId[one.home]
+end
+
 function Specials.id(thing: any, version: any): string
 	return "special." .. thing.key .. "." .. version.key
 end
@@ -285,7 +347,7 @@ end
 
 -- The one rarity a piece from this list has, or nil when it is something else.
 function Specials.rarityOf(id: string): string?
-	local one = Specials.single[id]
+	local one = Specials.single[id] or Specials.unique[id]
 	if one then
 		return one.rarity
 	end
@@ -294,7 +356,11 @@ function Specials.rarityOf(id: string): string?
 end
 
 function Specials.count(): number
-	return #Specials.things * #Specials.versions + #Specials.wonders + #Specials.jokes
+	local uniques = 0
+	for _, list in Specials.uniquesOf do
+		uniques += #list
+	end
+	return #Specials.things * #Specials.versions + #Specials.wonders + #Specials.jokes + uniques
 end
 
 return Specials

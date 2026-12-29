@@ -168,7 +168,7 @@ GuildService.start()
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { team = true, prestige = 2, noGuide = true, gear = 40 })   newest heroes on the team
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { passes = { "speed", "coins" } })   as if they were bought
 	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { smith = 1000, mossbark = 50 })   smithing XP, any material
-	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { items = { "axe.dewglass.shattering:Epic" } })   one exact item
+	game.ServerScriptService.Dev:Invoke(game.Players.YourName, { items = { "axe.dewglass.shattering:Epic" }, unique = true })   one exact item, and a one of a kind item for every win
 	It does not exist in a live game. ]]
 if game:GetService("RunService"):IsStudio() then
 	local dev = Instance.new("BindableFunction")
@@ -243,6 +243,9 @@ if game:GetService("RunService"):IsStudio() then
 				end
 			end
 			Data.mark(player, "book")
+		end
+		if give.unique then -- every win of this playtest brings a 1 in 40,000 item
+			require(game.ReplicatedStorage.ItemData.Drops).UNIQUE, give.unique = 1, nil
 		end
 		for _, what in give.items or {} do
 			local id, rarity = table.unpack(what:split(":"))
