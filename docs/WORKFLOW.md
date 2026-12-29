@@ -26,9 +26,9 @@ First run `tools/studio/refresh.luau`, or the tests use old code. Then, side by 
 ```lua
 return require(game.ServerScriptService.Tools.Tests).run()        -- 144 checks, 12 s
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
-return require(game.ServerScriptService.Tools.Tests).extras()     -- 41 checks, a few seconds
+return require(game.ServerScriptService.Tools.Tests).extras()     -- 48 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
-return require(game.ServerScriptService.Tools.Tests).profiles()   -- 49 checks; not at the same time as run()
+return require(game.ServerScriptService.Tools.Tests).profiles()   -- 50 checks; not at the same time as run()
 return require(game.ServerScriptService.Tools.Tests).crafting()   -- 55 checks, a few seconds
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
@@ -108,8 +108,8 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
 
 ## Mistakes already made, so you do not have to
 
-- Packs are hidden while their ids in `Config` are 0. To look at them, put made-up ids in for one playtest and take them out again
-  before saving. Buying cannot be tried with made-up ids.
+- Every `refresh.luau`, test round and bot run leaves old copies in Studio's script memory. Near 4 GB Studio crashes ("not enough memory").
+  Look at `gcinfo()` (in KB) now and then. Above 2 GB: save, then close the place and open it again. Team Create kept all edits in the crash.
 - `Dev:Invoke(player, { passes = { "speed" } })` gives passes for one playtest, `{ passes = {} }` takes them away (the owner owns them all).
 - Roblox's own buy window does not show in `screen_capture`, but it is there and blocks clicks. Its text is in `CoreGui.FoundationOverlay`.
 - If Windows refuses to run `.ps1` files, do not change that setting: the same checksum takes a few lines of Node.

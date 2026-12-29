@@ -237,8 +237,9 @@ function Screen.build(ctx: any, params: any)
 		UI.icon(cell, relic.icon, relic.color, { "c", "c", 32, 32 })
 		UI.tip(cell, "<b>" .. relic.name .. "</b>\nRare boss relic. " .. Items.describe({ id = relic.id, r = "Legendary", lv = 0 }))
 		local new = (p.cleared[d.id] or 0) < diff.i
+		local less = math.floor((1 - Config.REPEAT_COINS) * 100 + 0.5)
 		if ph >= 90 then
-			UI.text(a, ph >= 112 and #Dungeons.rooms(d, diff) .. " rooms, then gear, coins, XP" .. (new and " and first-clear gems." or ".") or #Dungeons.rooms(d, diff) .. " rooms" .. (new and ", first-clear gems" or ""), { 12, 73, -10, ph >= 112 and 34 or 17 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+			UI.text(a, #Dungeons.rooms(d, diff) .. " rooms" .. (ph >= 112 and (new and ", then gear, coins, XP and first-clear gems." or ", then gear, XP and coins. " .. less .. "% fewer coins than the first time.") or new and ", first-clear gems" or ", " .. less .. "% fewer coins now"), { 12, 73, -10, ph >= 112 and 34 or 17 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
 		end
 
 		local b = UI.panel(main, { half + 8, y, half, ph }, {})

@@ -1175,6 +1175,35 @@ function Tests.extras()
 	check("a day away changes nothing", back({ day = day - 5, streak = 3, claimed = true }) == 4 and not p.login.claimed)
 	check("an unclaimed gift waits", back({ day = day - 1, streak = 3, claimed = false }) == 3 and back({ day = day - 9, streak = 1, claimed = false }) == 1)
 	check("after day 7 comes day 1", back({ day = day - 1, streak = 7, claimed = true }) == 1)
+
+	-- a beaten dungeon pays a little less, a new difficulty pays in full
+	local function share(cleared: any, difficulty: string): number
+		p.cleared = cleared
+		local ok, r = call(pl, "run.start", { dungeon = "forest", difficulty = difficulty })
+		assert(ok, r)
+		local x = Dungeon.economyMods(p, Dungeon._runs[pl]).coinsX
+		call(pl, "run.leave", {})
+		return x
+	end
+	check("the first time pays in full", share({}, "Normal") == 1)
+	check("the same dungeon again pays a little less", share({ forest = 1 }, "Normal") == Config.REPEAT_COINS and Config.REPEAT_COINS >= 0.8 and Config.REPEAT_COINS < 1)
+	check("a harder difficulty pays in full the first time", share({ forest = 1 }, "Advanced") == 1 and share({ forest = 2 }, "Advanced") == Config.REPEAT_COINS)
+
+	-- swapping coins and gems
+	local ShopData = require(RS.ItemData.Shop)
+	local dearest, cheapest = 0, math.huge -- coins one gem brings, coins one gem costs
+	for _, o in ShopData.list do
+		if o.cost.gems and o.give.coins then
+			dearest = math.max(dearest, o.give.coins / o.cost.gems)
+		elseif o.cost.coins and o.give.gems then
+			cheapest = math.min(cheapest, o.cost.coins / o.give.gems)
+		end
+	end
+	check("swapping back and forth always loses", dearest > 0 and cheapest < math.huge and cheapest > dearest * 1.15, dearest .. " " .. cheapest)
+	p.coins, p.gems = 1200, 0
+	check("coins become gems", call(pl, "shop.buy", { id = "s_gems1" }) and p.coins == 0 and p.gems == 10)
+	check("gems become coins", call(pl, "shop.buy", { id = "g_coins1" }) and p.coins == 600 and p.gems == 0)
+	check("no swap without the money", not call(pl, "shop.buy", { id = "s_gems1" }) and not call(pl, "shop.buy", { id = "g_coins1" }) and p.coins == 600 and p.gems == 0)
 	Data._profiles[pl], Data._marks[pl] = nil, nil
 	return result()
 end
@@ -1308,10 +1337,10 @@ function Tests.profiles()
 		return none.coinsX == 1 and none.xpX == 1 and both.coinsX == 2 and both.xpX == 2 and half.coinsX == 0.5 and half.xpX == 1 and half.tokensX == 0.5
 	end)())
 
-	-- gems and coins for Robux
-	local product = Config.PRODUCTS[1]
-	local oldProduct = product.id
-	product.id = 777001
+	-- gems and coins are not for sale; the rules for it are checked with a pretend pack
+	check("no coins or gems for Robux", #Config.PRODUCTS == 0 and not Config.sellsCurrency())
+	local product = { key = "test", id = 777001, robux = 49, give = { gems = 80 } }
+	table.insert(Config.PRODUCTS, product)
 	local function receipt(id, what)
 		return Shop._receipt(g, { PlayerId = 601, ProductId = what or 777001, PurchaseId = id })
 	end
@@ -1334,7 +1363,7 @@ function Tests.profiles()
 	Economy.policy[g] = { sell = false, trade = false }
 	check("no sale where Roblox forbids it", not call(g, "robux.buy", { key = product.key }))
 	Economy.policy[g] = nil
-	product.id = oldProduct
+	table.clear(Config.PRODUCTS)
 	Data.release(g)
 
 	-- closing the server in the middle of a change

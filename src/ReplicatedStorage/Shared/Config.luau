@@ -69,6 +69,7 @@ Config.MAX_OPEN_AT_ONCE = 1000
 -- Dungeon
 Config.GRIT_BONUS = 10 -- each loss in a row at one dungeon adds this much damage and HP there
 Config.GRIT_MAX = 5
+Config.REPEAT_COINS = 0.85 -- coins of a dungeon already beaten on that difficulty
 Config.ROOM_HEAL = 0.22
 Config.MAX_PLAYBACK_SPEED = 3 -- with the pass
 Config.FREE_PLAYBACK_SPEED = 2
@@ -87,15 +88,10 @@ Config.PASSES = {
 	{ key = "storage", id = 2134890556, robux = 99, name = "Deep Pockets", desc = "Room for 300 more items.", icon = "bag", color = 0xC98F55 },
 	{ key = "presets", id = 2134664851, robux = 79, name = "Tactician", desc = "6 saved teams instead of 3.", icon = "banner", color = 0xE0803A },
 } :: { any }
-Config.PRODUCTS = {
-	{ key = "gems1", id = 0, robux = 49, give = { gems = 80 } },
-	{ key = "gems2", id = 0, robux = 129, give = { gems = 250 } },
-	{ key = "gems3", id = 0, robux = 299, give = { gems = 700 } },
-	{ key = "gems4", id = 0, robux = 749, give = { gems = 2000 } },
-	{ key = "coins1", id = 0, robux = 39, give = { coins = 5000 } },
-	{ key = "coins2", id = 0, robux = 129, give = { coins = 20000 } },
-	{ key = "coins3", id = 0, robux = 399, give = { coins = 75000 } },
-} :: { any }
+-- Packs of coins or gems: { key, id, robux, give = { gems = 80 } }. Empty on purpose: the owner
+-- does not want them sold for Robux, players swap one for the other in the shop. Anything in here
+-- would make cases count as paid random items on Roblox.
+Config.PRODUCTS = {} :: { any }
 
 function Config.pass(key: string): any
 	for _, pass in Config.PASSES do

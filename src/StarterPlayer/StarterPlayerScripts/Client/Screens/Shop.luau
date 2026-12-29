@@ -46,7 +46,7 @@ end
 function Screen.build(ctx: any, params: any)
 	local root, W = ctx.root, ctx.W
 	UI.wall(root)
-	local tabs = { "TODAY", "TOKENS", "GEMS", "COINS" }
+	local tabs = { "TODAY", "SWAP", "TOKENS", "GOODS" }
 	for _, list in { Config.PASSES, Config.PRODUCTS } do
 		for _, one in list do
 			if one.id > 0 and not table.find(tabs, "ROBUX") then
@@ -80,14 +80,24 @@ function Screen.build(ctx: any, params: any)
 
 	local function offers(tab: string)
 		local scroll = UI.scroll(body, { 0, 0, 0, 0 }, { auto = false })
-		local per = math.max(math.floor((bw - 10) / 170), 1)
+		local swap = tab == "SWAP" -- a row to get gems, a row to get coins
+		local per = swap and 3 or math.max(math.floor((bw - 10) / 170), 1)
 		local cw = math.floor((bw - 12) / per)
+		local top = swap and 26 or 0
+		local th = 140
+		if swap then -- both rows fit on a phone: lower tiles, with the name beside the icon
+			th = math.clamp(math.floor((ctx.H - 58 - top) / 2) - 6, 90, 140)
+		end
+		local low = th < 140
+		if swap then
+			UI.text(scroll, "Swap coins for gems, or gems for coins. Swapping back always gives you less.", { 4, 0, bw - 20, 20 }, { size = 15, trunc = true, color = Theme.muted })
+		end
 		local i = 0
 		for _, o in ShopData.list do
 			if o.tab:upper() == tab then
-				local box = UI.panel(scroll, { i % per * cw, math.floor(i / per) * 146, cw - 7, 140 }, {})
-				UI.icon(box, o.icon, o.color, { "c", 10, 48, 48 })
-				local label = UI.text(box, o.name, { 6, 60, -6, 34 }, { size = 15, font = "bold", align = "c", wrap = true })
+				local box = UI.panel(scroll, { i % per * cw, top + math.floor(i / per) * (th + 6), cw - 7, th }, {})
+				UI.icon(box, o.icon, o.color, low and { 14, math.floor((th - 45 - 40) / 2) + 2, 40, 40 } or { "c", 10, 48, 48 })
+				local label = UI.text(box, o.name, low and { 62, 2, -6, th - 47 } or { 6, 60, -6, 34 }, { size = low and 18 or 15, font = "bold", align = low and "l" or "c", wrap = true })
 				local key = next(o.give)
 				if key then
 					local _, _, name, tip = Cards.info(key)
@@ -102,7 +112,7 @@ function Screen.build(ctx: any, params: any)
 				i += 1
 			end
 		end
-		scroll.CanvasSize = UDim2.fromOffset(0, math.ceil(i / per) * 146)
+		scroll.CanvasSize = UDim2.fromOffset(0, top + math.ceil(i / per) * (th + 6))
 	end
 
 	local function shelf()

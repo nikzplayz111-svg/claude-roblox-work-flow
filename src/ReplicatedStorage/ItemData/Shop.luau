@@ -23,14 +23,20 @@ end
 add("t_sigil", "Tokens", "sigil", "red", "Boss Sigil", { tokens = 6 }, { boss_sigil = 1 })
 add("t_key", "Tokens", "key", "violet", "Rift Key", { tokens = 18 }, { rift_key = 1 })
 add("t_tome", "Tokens", "book", "blue", "Training Manual", { tokens = 4 }, { tome_large = 1 })
-add("g_coins1", "Gems", "coin", "gold", "600 Coins", { gems = 10 }, { coins = 600 })
-add("g_coins2", "Gems", "coin", "gold", "4,000 Coins", { gems = 55 }, { coins = 4000 })
-add("g_essence", "Gems", "spark", "violet", "60 Essence", { gems = 15 }, { essence = 60 })
-add("g_codex", "Gems", "book", "purple", "Master's Codex", { gems = 25 }, { tome_grand = 1 })
-add("c_notes", "Coins", "scroll", "cream", "3 Training Notes", { coins = 240 }, { tome_small = 3 })
-add("c_might", "Coins", "potion", "red", "Might Potion", { coins = 160 }, { potion_might = 1 })
-add("c_stone", "Coins", "potion", "slate", "Stone Potion", { coins = 160 }, { potion_stone = 1 })
-add("c_luck", "Coins", "potion", "lime", "Luck Potion", { coins = 300 }, { potion_luck = 1 })
+-- Swaps. A gem must always cost more coins than it can be swapped back for, or players could
+-- make coins out of nothing (there is a check for that in Tests).
+add("s_gems1", "Swap", "gem", "cyan", "10 Gems", { coins = 1200 }, { gems = 10 })
+add("s_gems2", "Swap", "gem", "cyan", "55 Gems", { coins = 6000 }, { gems = 55 })
+add("s_gems3", "Swap", "gem", "cyan", "200 Gems", { coins = 20000 }, { gems = 200 })
+add("g_coins1", "Swap", "coin", "gold", "600 Coins", { gems = 10 }, { coins = 600 })
+add("g_coins2", "Swap", "coin", "gold", "4,000 Coins", { gems = 55 }, { coins = 4000 })
+add("g_coins3", "Swap", "coin", "gold", "16,000 Coins", { gems = 200 }, { coins = 16000 })
+add("g_essence", "Goods", "spark", "violet", "60 Essence", { gems = 15 }, { essence = 60 })
+add("g_codex", "Goods", "book", "purple", "Master's Codex", { gems = 25 }, { tome_grand = 1 })
+add("c_notes", "Goods", "scroll", "cream", "3 Training Notes", { coins = 240 }, { tome_small = 3 })
+add("c_might", "Goods", "potion", "red", "Might Potion", { coins = 160 }, { potion_might = 1 })
+add("c_stone", "Goods", "potion", "slate", "Stone Potion", { coins = 160 }, { potion_stone = 1 })
+add("c_luck", "Goods", "potion", "lime", "Luck Potion", { coins = 300 }, { potion_luck = 1 })
 
 function Shop.today(): number
 	return math.floor(workspace:GetServerTimeNow() / 86400)

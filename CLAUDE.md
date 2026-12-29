@@ -55,9 +55,10 @@ sure it matches Studio: other people or sessions may have worked on the place si
 - **The server decides everything.** The client only asks and shows. Every request is checked on the server.
 - **No wagering.** Roblox does not allow gambling with things of value, so nobody can stake items, heroes or coins
   in duels. The game pays the prizes. Plain trading is fine, from player level 10.
-- Cases cost coins or tokens, never Robux directly. But the owner chose to sell coins and gems for Robux, so cases count as
-  **paid random items**: the exact odds are shown before opening, `PolicyService` is asked for every player (no coin or gem sale
-  where it is restricted, no trading where that is not allowed), and the owner declares it in the maturity questionnaire.
+- **Coins and gems are never sold for Robux** (the owner decided that). Players swap one for the other in the shop, and swapping back
+  must always lose. Only game passes cost Robux. Cases cost coins, gems or tokens, and show their exact odds. Selling coins or gems would
+  make cases **paid random items** with extra Roblox rules.
+- A dungeon already beaten on a difficulty pays slightly fewer coins (15%), never much less: replaying must stay worth it.
 - Crafting has no luck in it, and the owner wants it that way: a recipe always makes one fixed item in one fixed rarity, and the quality
   of the work only changes its stats. Rare and better must stay hard to make.
 - Joke items stay few (30). At least 8,000 crafts must be real, usable things, from weak to overpowered, the strong ones much harder to make.
@@ -81,7 +82,7 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()` | 144, 60, 41, 5, 49 and 55 checks, all passed. Not `run` and `profiles` at the same time, nor `more` and `guildRaid` |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()` | 144, 60, 48, 5, 50 and 55 checks, all passed. Not `run` and `profiles` at the same time, nor `more` and `guildRaid` |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
 | `tools/studio/client-check.luau` | 44 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |

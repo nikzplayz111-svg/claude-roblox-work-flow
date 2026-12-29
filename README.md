@@ -19,7 +19,7 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 - A battle camera that follows the action, and a low effects mode for weak devices
 - How rare every hero is (1 in how many), shown the moment it comes out of a case
 - Several save profiles per account, and an ironman mode: no buying, no crafting, no trading, half the prizes, a helmet by the name
-- Six optional game passes, and packs of coins and gems (the packs are hidden until they are created on Roblox)
+- Six optional game passes. Coins and gems cannot be bought, only swapped for each other
 - Quests, daily gifts, a tutorial, and screens that fit computers, tablets and phones
 
 ## Working on it with Claude on another computer

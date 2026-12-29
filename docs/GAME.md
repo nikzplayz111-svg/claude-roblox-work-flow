@@ -40,7 +40,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 | `Services.QuestService` | Counts events (`bump`), pays quests, achievements, book and login rewards. Guild points listen here through `onBump` |
 | `Services.LevelService` | The player's own level |
 | `Services.ProfileService` | Several profiles per account: list, open, new |
-| `Services.ShopService` | Shop, settings, game passes, coin and gem packs for Robux |
+| `Services.ShopService` | Shop, coin and gem swaps, settings, game passes |
 | `Combat.UnitBuilder` | Turns heroes and enemies into fighters |
 | `Combat.Simulator` | Runs a whole fight in a few milliseconds and returns a list of events |
 | `Tools.*` | `Tests`, `Validate`, `Bot` (plays the real game rules), `JobCheck` |
@@ -157,10 +157,14 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Ironman** (`Shared.Ironman`): chosen when a profile is made, never changed. No shop, passes, crafting or trading; half the coins, gems and
   tokens; 2x speed at most. `Main` blocks the actions, `Economy.reward` cuts the prizes. In a simulation of 90 runs two ironmen
   reached the last dungeon at run 74, two normal players at 35 and 60. Nobody got stuck.
-- **Robux** (`Config.PASSES`, `Config.PRODUCTS`): an id of 0 hides the offer. The six passes exist on Roblox, the packs do not yet.
+- **Robux** (`Config.PASSES`, `Config.PRODUCTS`): an id of 0 hides the offer. The six passes exist on Roblox. `PRODUCTS` (coins or gems for Robux) is empty on purpose.
   The owner of the game owns every pass by default, so the shop says OWNED for them.
-  Prices on screen come live from Roblox. Packs go through one `ProcessReceipt`, which answers "granted" only after the save worked and
+  Prices on screen come live from Roblox. Packs, should there ever be any, go through one `ProcessReceipt`, which answers "granted" only after the save worked and
   remembers the purchase, so nothing is paid twice.
+- **Swaps** (`ItemData.Shop`, tab SWAP): 10, 55 or 200 gems cost 1,200, 6,000 or 20,000 coins, and bring 600, 4,000 or 16,000 coins.
+  A gem never costs less than it brings, or players could make coins out of nothing. A check guards that.
+- **Dungeons again** (`Config.REPEAT_COINS`): 0.85 of the coins once that dungeon is beaten on that difficulty. Nothing else gets less.
+  Not in Infinity, raids or the boss of the week.
 - **1 in X** (`Rarest.score`): the chance of that hero with that finish in a basic case. Better cases have better odds than the badge says.
   The DETAILS button on a case lists the exact chance of every hero in it.
 
@@ -179,4 +183,3 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - Sprites are built from many small frames, because `EditableImage` needs "Allow Mesh / Image APIs" in the game's security settings.
   Only the owner may turn that on. It would make the game faster. The code already uses it when available.
 - In Studio nothing is saved unless "Enable Studio Access to API Services" is on: every playtest starts from zero.
-- The ids in `Config.PRODUCTS` are 0 until the packs are created on Roblox. Until then only the passes are on the Robux tab.

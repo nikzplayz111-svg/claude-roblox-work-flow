@@ -82,8 +82,8 @@ local function economyMods(p: any, run: any): any
 		mods.xp += ((event.xp or 1) - 1) * 100
 		mods.loot += event.loot or 0
 	end
-	-- on top of all that: half for an ironman, double with a pass
-	mods.coinsX = p.iron and Ironman.SHARE or run.owner and Economy.pass(run.owner, "coins") and 2 or 1
+	-- on top of all that: half for an ironman, double with a pass, a little less in a beaten dungeon
+	mods.coinsX = (p.iron and Ironman.SHARE or run.owner and Economy.pass(run.owner, "coins") and 2 or 1) * (run.again and Config.REPEAT_COINS or 1)
 	mods.xpX = run.owner and Economy.pass(run.owner, "xp") and 2 or 1
 	mods.tokensX = p.iron and Ironman.SHARE or 1
 	return mods
@@ -462,6 +462,7 @@ H["run.start"] = function(player: Player, a: any)
 		return false, err
 	end
 	run.dungeon, run.difficulty, run.difficultyName, run.rooms = dungeon, difficulty, a.difficulty, Dungeons.rooms(dungeon, difficulty)
+	run.again = (p.cleared[dungeon.id] or 0) >= difficulty.i
 	if dungeon.rule then
 		for _, h in Dungeons.ruleHooks(dungeon, "team") do
 			table.insert(extra, h)

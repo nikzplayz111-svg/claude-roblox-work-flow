@@ -1,9 +1,10 @@
 --!strict
 --[[
 	The shop: fixed trades, a daily gear shelf, settings, and what is sold for Robux.
-	Coins and gems open cases, so once they are for sale Roblox counts cases as paid random
-	items: exact odds are shown on the case screen (DETAILS), players in places where that is
-	not allowed cannot buy coins or gems, and players who may not trade paid things cannot trade.
+	Only passes are for sale: coins and gems are swapped for each other, never sold. Should
+	Config.PRODUCTS ever get something, Roblox counts cases as paid random items. The rules for
+	that are ready: exact odds on the case screen (DETAILS), no sale to players in places where that
+	is not allowed, and no trading for players who may not trade paid things.
 ]]
 local MarketplaceService = game:GetService("MarketplaceService")
 local PolicyService = game:GetService("PolicyService")
