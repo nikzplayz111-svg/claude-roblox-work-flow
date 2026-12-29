@@ -54,15 +54,15 @@ local function stat(key: string, n: number): (any) -> boolean
 		return (p.stats[key] or 0) >= n
 	end
 end
-local BOSS_ICON = { "wood", "crown", "bell", "idol", "gem", "flame", "chip", "feather", "mask", "star" }
+local BOSS_ICON = { "wood", "crown", "bell", "idol", "gem", "flame", "chip", "feather", "mask", "star", "trident", "gear", "doll", "whip", "icecream", "fang", "sabre", "claws", "battery", "egg", "sun", "key" }
 local BOSS_COLOR = { 0x7C8442, 0xF2BE2E, 0x8E99B0, 0xE8B923, 0x9FF0FF, 0xF0833A, 0xD1459F, 0x6DB9F2, 0xA878F0, 0xF2F2F7 }
 for i, d in Dungeons.list do
-	add("boss_" .. d.id, Enemies.get(d.boss).name, "Beat the boss of " .. d.name, BOSS_ICON[i], BOSS_COLOR[i], function(p)
+	add("boss_" .. d.id, Enemies.get(d.boss).name, "Beat the boss of " .. d.name, BOSS_ICON[i] or "skull", BOSS_COLOR[i] or d.palette[5], function(p)
 		return (p.cleared[d.id] or 0) >= 1
 	end)
 end
 for _, raid in Raids.list do
-	add("raid_" .. raid.id, raid.name, "Win this raid", "skull", raid.color, function(p)
+	add("raid_" .. raid.id, raid.name, "Win this raid", raid.icon, raid.color, function(p)
 		return (p.raids[raid.id] or 0) >= 1
 	end)
 end

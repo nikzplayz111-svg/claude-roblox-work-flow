@@ -18,6 +18,7 @@ local Dungeons = require(RS.DungeonData.Dungeons)
 local WeekBoss = require(RS.DungeonData.WeekBoss)
 local Synergy = require(RS.Shared.Synergy)
 local Quests = require(RS.QuestData.Quests)
+local Ironman = require(RS.Shared.Ironman)
 
 local Home = { title = "PIXEL RAID", song = "menu" }
 
@@ -80,7 +81,7 @@ function Home.build(ctx: any)
 	local rw = math.min(W * 0.34, 330)
 	local bx = W - rw - 14
 	local bh = math.min((H - navH - 24) * 0.3, 84)
-	local midY = math.max(H - navH - bh * 2 - 26, 90)
+	local midY = math.max(H - navH - bh * 2 - 26, 102)
 	local free = 0
 	for _, n in p.free do
 		free += n
@@ -118,7 +119,7 @@ function Home.build(ctx: any)
 					Cards.toastReward(r.reward)
 				end
 			else
-				App.go(q.go or "Dungeons")
+				require(Client.Guide).go(q)
 			end
 		end })
 	end
@@ -189,6 +190,12 @@ function Home.build(ctx: any)
 	end
 	drawLevel()
 
+	local medals = UI.button(root, { bx, 61, rw, 35 }, { text = "", kind = "plain", name = "Achievements", z = 6, onClick = open("Achievements") })
+	UI.icon(medals.body, "trophy", 0xF2BE2E, { 8, "c", 24, 24 })
+	UI.text(medals.body, "ACHIEVEMENTS", { 40, 0, -80, 0 }, { font = "title", size = 9 })
+	local medalText = UI.text(medals.body, "", { -12, 0, 80, 0 }, { size = 15, align = "r" })
+	local medalBadge = mark(medals)
+
 	-- navigation
 	local bar = UI.frame(root, { 0, -0.01, 0, navH }, Theme.ink, { ZIndex = 6 })
 	UI.wall(bar, { h = navH, bw = 84, bh = 21, stone = Theme.hex(0x2A2731), seed = 5 })
@@ -211,7 +218,16 @@ function Home.build(ctx: any)
 		badges[n[1]].Visible = false
 	end
 	local function drawBadges()
-		local quests, book = State.claimable()
+		local quests, book, achievements = State.claimable()
+		medalBadge.Visible = achievements > 0
+		local done, all = 0, 0
+		for _, q in Quests.achievements do
+			if not (State.p.iron and Ironman.noQuest[q.stat]) then
+				all += 1
+				done += State.p.claimed[q.id] and 1 or 0
+			end
+		end
+		medalText.Text = done .. "/" .. all
 		badges.Quests.Visible, badges.Book.Visible = quests > 0, book > 0
 		local empty = table.find(p.teams[p.team].slots, "")
 		badges.Team.Visible = empty ~= nil and State.count(p.chars) > 5 - State.count(p.teams[p.team].slots) and #bobbers < math.min(State.count(p.chars), 5)

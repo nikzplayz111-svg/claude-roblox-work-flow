@@ -75,6 +75,7 @@ function Cards.character(parent: Instance, onClick: (data: any) -> ()): any
 	function self.set(data: any)
 		self.data = data
 		local c = data.uid and State.p.chars[data.uid]
+		gui:SetAttribute("uid", data.uid)
 		local def = Characters.get(c and c.id or data.id)
 		if not def then
 			return
@@ -202,10 +203,13 @@ end
 -- rewards and costs ---------------------------------------------------------------
 -- Where a material comes from, in words.
 local sources: { [string]: string } = {}
+local found: { [string]: number } = {}
 for _, d in Dungeons.list do
 	for _, list in { d.mats, d.evo } do
 		for _, id in list do
-			sources[id] = (sources[id] and sources[id] .. ", " or "Found in ") .. d.name
+			found[id] = (found[id] or 0) + 1
+			-- three names are enough
+			sources[id] = found[id] == 1 and "Found in " .. d.name or found[id] <= 3 and sources[id] .. ", " .. d.name or found[id] == 4 and sources[id] .. " and later lands" or sources[id]
 		end
 	end
 end
@@ -368,7 +372,7 @@ function Cards.itemText(parent: Instance, x: number, y: number, w: number, item:
 			cy += 19
 		end
 	end
-	local effect = UI.text(parent, Items.describe(item), { x, cy + 4, w, 60 }, { size = 15, wrap = true, valign = "t", color = Theme.info })
+	local effect = UI.text(parent, Items.describe(item) .. Items.note(item), { x, cy + 4, w, 60 }, { size = 15, wrap = true, valign = "t", color = Theme.info })
 	local lines = math.ceil(#effect.Text * 7.6 / w) + 1
 	effect.Size = UDim2.fromOffset(w, lines * 16)
 	cy += lines * 16 + 6

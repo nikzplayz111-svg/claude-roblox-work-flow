@@ -26,14 +26,15 @@ Config.ITEM_CAPACITY = 400
 Config.CAPACITY_PASS_BONUS = 300
 
 -- Progression
-Config.LEVEL_CAPS = { 20, 40, 60 } -- by evolution stage 0,1,2
+Config.LEVEL_CAPS = { 20, 40, 530 } -- by evolution stage 0,1,2
 Config.MAX_STARS = 5 -- awakening
 Config.STAR_BONUS = 0.08
 Config.EVO_BONUS = 0.12
 Config.PRESTIGE_MAX = 5
+Config.PRESTIGE_LEVELS = { 60, 120, 200, 300, 400 } -- the level each prestige takes
 Config.PRESTIGE_BONUS = 0.25 -- main stats, for good, per prestige
 Config.PRESTIGE_XP = 0.5 -- and this much faster levels
-Config.MAX_SKILL_LEVEL = 10
+Config.MAX_SKILL_LEVEL = 15
 Config.SKILL_LEVEL_BONUS = 0.05
 Config.MAX_ITEM_LEVEL = 15
 Config.ITEM_LEVEL_BONUS = 0.08
@@ -44,12 +45,14 @@ function Config.xpBase(level: number): number
 end
 
 function Config.xpForLevel(level: number): number
-	-- from level 15 on every level is harder than the curve alone: x1.5 at 30, x2.2 at 45, x3 at 60
-	return math.floor(24 * level ^ 1.55 * (1 + 1.2 * (math.max(level - 15, 0) / 30) ^ 1.2))
+	-- from level 15 on every level is harder than the curve alone: a level takes about 2.8 runs at 60,
+	-- 3.5 at 200 and 4.6 at the very top
+	return math.floor(24 * level ^ 1.55 * (1 + 0.95 * (math.max(level - 15, 0) / 515) ^ 0.7))
 end
 
 function Config.skillCost(level: number): (number, number) -- coins, essence
-	return math.floor(80 * level ^ 1.6), 2 + level * 2
+	local late = level >= 10 and level - 7 or 1 -- the last five are for heroes past level 100
+	return math.floor(80 * level ^ 1.6 * late), (2 + level * 2) * late
 end
 
 function Config.itemUpgradeCost(level: number, rarityIndex: number): number

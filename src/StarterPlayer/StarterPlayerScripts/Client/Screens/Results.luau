@@ -202,7 +202,7 @@ function Screen.build(ctx: any, params: any)
 		if infinity then
 			App.screen("Infinity").enter(r.from)
 		elseif raid then
-			App.go("Raids")
+			App.go("Raids", { id = r.raid })
 		else
 			App.screen("Dungeons").enter(r.dungeon, r.difficulty)
 		end
@@ -212,8 +212,8 @@ function Screen.build(ctx: any, params: any)
 			App.go("Dungeons", { id = canGoOn.id })
 		end })
 	else
-		UI.button(root, { x0 + 2 * (bw + 8), -10, bw, 42 }, { text = infinity and "LEADERBOARD" or won and "DUNGEONS" or "GROW STRONGER", kind = won and "good" or "primary", onClick = function()
-			App.go(infinity and "Boards" or won and "Dungeons" or "Team")
+		UI.button(root, { x0 + 2 * (bw + 8), -10, bw, 42 }, { text = infinity and "LEADERBOARD" or won and (raid and "RAIDS" or "DUNGEONS") or "GROW STRONGER", kind = won and "good" or "primary", onClick = function()
+			App.go(infinity and "Boards" or won and (raid and "Raids" or "Dungeons") or "Team")
 		end })
 	end
 

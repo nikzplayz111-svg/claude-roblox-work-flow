@@ -92,7 +92,7 @@ H["char.autoequip"] = function(player: Player, a: any)
 		end
 	end
 	local function powerWith(eq: any): number
-		return Stats.power(Stats.compute(def, c, (Items.gear({ eq = eq }, p.items))))
+		return Stats.power(Stats.compute(def, c, (Items.gear({ eq = eq, lv = c.lv }, p.items))))
 	end
 	-- the best of each type on its own, then the two best types of gear
 	local bare = powerWith({})

@@ -22,7 +22,7 @@ local Guilds = require(RS.Shared.Guilds)
 
 local GuildService = { handlers = {} :: { [string]: any }, _offline = false }
 local H = GuildService.handlers
-local EVERY, TOP = 60, 30
+local EVERY, TOP = 20, 30
 local store: any = nil
 local mem: { [string]: any } = {} -- stands in for the store in Studio
 local cache: { [string]: any } = {} -- id -> { rec, at }
@@ -234,7 +234,7 @@ end
 
 -- the board ------------------------------------------------------------------------
 local function readTop()
-	if offline() or os.clock() - boardAt < 110 then
+	if offline() or os.clock() - boardAt < (BoardService.watched() and 20 or 180) then
 		return
 	end
 	boardAt = os.clock()
@@ -627,7 +627,7 @@ function GuildService.start()
 		while true do
 			GuildService.flush()
 			readTop()
-			task.wait(EVERY + math.random(0, 15))
+			task.wait(EVERY + math.random(0, 5))
 		end
 	end)
 	game:BindToClose(GuildService.flush)

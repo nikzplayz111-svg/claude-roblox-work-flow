@@ -1,6 +1,7 @@
 --!strict
 --[[
-	Gear that never drops: a smith has to make it.
+	Gear with something of its own. A smith can make all of it; each dungeon boss also drops a few of
+	the special pieces now and then (Drops), and each raid has one as its prize.
 		things    100 special pieces, ten from every place, each with an effect of its own
 		versions  50 ways to finish one. The version decides the rarity and adds a second effect.
 		          Every thing in every version is an item: "special.katana.venomous", 5,000 in all.
@@ -201,7 +202,7 @@ local WONDERS = {
 	{ "erasing_staff", "Staff of Erasing", "Weapon", "staff", "red", "Secret", 10, { sp = 30, crit = 8 }, "onhit 8% cd3 > enemy:mag 8 & always: sp 45, dmg 35 & vslow: dmg 60", "Where it points, there was never anything.", { quantum_chip = 200, data_cell = 300, potion_mind_5 = 20 } },
 	{ "kingslayer", "Kingslayer", "Weapon", "greatsword", "crimson", "Secret", 10, { atk = 32, crit = 10, cdmg = 20 }, "always: dmg 105, crit 25, cdmg 70 & vsboss: dmg 50 & onkill > allies:heal 2,energy 15", "Ten kings had it made. For each other.", { first_coin = 5, soul_lantern = 300, potion_giant_5 = 20 } },
 	{ "titan_armor", "Armor of the First Titan", "Armor", "mecha", "gold", "Secret", 10, { hp = 160, def = 18, res = 18 }, "always: taken -38, hp 40 & onlow > self:shield 5,guard 60/8 & every 8 > self:heal 1.5", "It was made for somebody much larger.", { tome_life = 10, potion_stone_5 = 20, potion_health_5 = 20 } },
-	{ "endless_feast", "The Endless Feast", "Charm", "chalice", "gold", "Secret", 10, { hp = 120, atk = 14, sp = 14, def = 10, res = 10 }, "team: atk 11, sp 11, def 11, hp 11 & every 8 > allies:heal 0.7", "Every dish from every land on one table.", {} },
+	{ "endless_feast", "The Endless Feast", "Charm", "chalice", "gold", "Secret", 10, { hp = 120, atk = 14, sp = 14, def = 10, res = 10 }, "team: atk 11, sp 11, def 11, hp 11 & every 8 > allies:heal 0.7", "Every dish from the first ten lands on one table.", {} },
 	{ "sleeping_eye", "The Sleeping Eye", "Charm", "eye", "red", "Secret", 10, { atk = 20, sp = 20, spd = 10 }, "onstart > all:stun 3,sunder 60/12; self:energy 60 & always: dmg 60, taken -15", "It opens once, at the very start.", { wonder_core = 5, scarab_eye = 300 } },
 	{ "fallen_god_crown", "Crown of the Fallen God", "Helmet", "crown", "crimson", "Secret", 10, { hp = 150, atk = 16, sp = 16, def = 12 }, "always: dmg 30, taken -25 & onstart > all:weaken 35/12", "It chose him. It can choose again.", { boss_sigil = 400 } },
 	{ "wind_shoes", "Shoes of the Wind", "Boots", "wingboots", "mint", "Secret", 10, { spd = 24, eva = 8, hp = 60 }, "always: spd 45, eva 18 & ondodge cd1 > rand:dmg 1.5,mag 1.5", "Nobody has seen them standing still.", { potion_dodge_5 = 20, potion_speed_5 = 20 } },

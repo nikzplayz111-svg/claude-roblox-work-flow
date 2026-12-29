@@ -210,7 +210,7 @@ function Screen.build(ctx: any, params: any)
 	task.spawn(function()
 		while ctx.alive() do
 			refresh()
-			for _ = 1, 20 do
+			for _ = 1, 8 do
 				clockText.Text = "Leaves in " .. span(WeekBoss.secondsLeft())
 				task.wait(1)
 				if not ctx.alive() then

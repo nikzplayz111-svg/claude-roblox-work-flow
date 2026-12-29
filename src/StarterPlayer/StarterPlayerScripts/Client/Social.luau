@@ -1,6 +1,9 @@
 --!strict
 -- Messages about other players: raids, trades, and your own level going up.
 local RS = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local SocialService = game:GetService("SocialService")
 local App = require(script.Parent.App)
 local UI = require(script.Parent.UI)
 local Theme = require(script.Parent.Theme)
@@ -63,6 +66,25 @@ function Social.setGroup(group: any)
 	changed()
 end
 
+-- Roblox's own window to invite friends who are not here. The launch data brings them to this group.
+function Social.inviteFriends()
+	local group, me = Social.group, Players.LocalPlayer
+	if not group then
+		return
+	end
+	local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, me)
+	if not ok or not can then
+		UI.toast("Roblox does not let this account send invites right now.", "bad")
+		return
+	end
+	local options = Instance.new("ExperienceInviteOptions")
+	options.PromptMessage = "Ask a friend to join your raid!"
+	options.LaunchData = HttpService:JSONEncode({ raid = group.id, job = group.job })
+	if not pcall(SocialService.PromptGameInvite, SocialService, me, options) then
+		UI.toast("The invite window did not open. Try again in a moment.", "bad")
+	end
+end
+
 local function asked(from: any)
 	if occupied() or Social.trade then
 		State.request("trade.answer", { id = from.id, yes = false }, true)
@@ -106,6 +128,30 @@ local handle: { [string]: (any) -> () } = {
 		if not occupied() then
 			UI.toast(data.name .. " is forming a group for " .. Raids.byId[data.raid].name .. ". Open RAIDS to join.", "gold", "banner", 0xE0803A)
 		end
+	end,
+	-- someone wants you in their group
+	raidAsk = function(data)
+		local raid = Raids.byId[data.raid]
+		if occupied() or Social.trade then
+			UI.toast(data.name .. " invites you to " .. raid.name .. ". Find the group under RAIDS.", "gold", raid.icon, raid.color)
+			return
+		end
+		Sfx.play("claim")
+		local close = UI.modal({ title = "RAID INVITATION", w = 440, h = 210, edge = Theme.hex(raid.color) }, function(body, close)
+			Cards.sign(body, { 0, 4, 56, 56 }, raid.icon, raid.color)
+			UI.text(body, data.name .. " wants you in their raid!", { 68, 4, -30, 24 }, { size = 18, font = "bold", trunc = true })
+			UI.text(body, raid.name .. (raid.id ~= "guild" and ", level " .. raid.level or "") .. ". You bring your 4 strongest heroes and get your own loot.", { 68, 28, 0, 40 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+			UI.button(body, { 0, -0.01, 150, 44 }, { text = "NOT NOW", kind = "quiet", sound = "back", onClick = close })
+			UI.button(body, { -0.01, -0.01, 190, 44 }, { text = "JOIN", name = "AcceptRaid", kind = "good", onClick = function()
+				close()
+				local ok, r = State.request("raid.join", { id = data.id })
+				if ok then
+					Social.setGroup(r.mine)
+					App.go("Raids", { id = data.raid })
+				end
+			end })
+		end)
+		task.delay(data.seconds, close)
 	end,
 	raidGroup = function(data)
 		Social.setGroup(data)

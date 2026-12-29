@@ -62,6 +62,8 @@ sure it matches Studio: other people or sessions may have worked on the place si
 - Crafting has no luck in it, and the owner wants it that way: a recipe always makes one fixed item in one fixed rarity, and the quality
   of the work only changes its stats. Rare and better must stay hard to make.
 - Joke items stay few (30). At least 8,000 crafts must be real, usable things, from weak to overpowered, the strong ones much harder to make.
+- Raids: four heroes per player, 12 to 20 enemies in every fight, 40 to 50 raids that follow the levels up to 530, each one its own. The owner set all of that.
+- The LOOT window shows exactly what drops. Loot chances live in `ItemData.Drops` only; the server rolls with the same numbers.
 - Ironman profiles buy nothing, craft nothing, trade nothing and get half the prizes. Passes never count for them.
 - Passes and products on Roblox cannot be deleted once made. Look at the existing ones before creating any.
 - No heroes based on real famous people or brands without their permission, not even with a letter changed.
@@ -82,9 +84,9 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()` | 144, 60, 48, 5, 52 and 55 checks, all passed. Not `run` and `profiles` at the same time, nor `more` and `guildRaid` |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()` | 144, 60, 48, 5, 52, 55 and 26 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
-| `tools/studio/client-check.luau` | 46 modules, none bad |
+| `tools/studio/client-check.luau` | 48 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |
 | Play it, on desktop and on a simulated phone | looks right, console clean |
 

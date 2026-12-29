@@ -15,8 +15,10 @@ local Cards = require(Client.Cards)
 local Daily = require(Client.Daily)
 local Quests = require(RS.QuestData.Quests)
 local Cases = require(RS.CaseData.Cases)
+local Config = require(RS.Shared.Config)
+local Progress = require(RS.Shared.Progress)
 
-local Guide = { active = false, step = 1, replaying = false, visited = false }
+local Guide = { active = false, step = 1, replaying = false, visited = false, lesson = nil :: string? }
 
 local function onTeam(): number
 	return State.count(State.p.teams[State.p.team].slots) - (function()
@@ -134,6 +136,7 @@ local arrow: ImageLabel
 local bubble: Frame
 local bubbleText: TextLabel
 local bubbleTitle: TextLabel
+local skip: any
 local shownText = ""
 local bw, bh = 380, 88
 
@@ -149,8 +152,13 @@ local function make()
 	UI.icon(bubble, "compass", 0xF2BE2E, { 10, 10, 40, 40 })
 	bubbleTitle = UI.text(bubble, "", { 60, 10, -100, 14 }, { font = "title", size = 9, color = Theme.gold })
 	bubbleText = UI.text(bubble, "", { 60, 27, -12, 56 }, { size = 16, wrap = true, valign = "t" })
-	UI.button(bubble, { -8, 6, 82, 22 }, { text = "SKIP GUIDE", size = 7, kind = "quiet", name = "SkipGuide", onClick = function()
-		Guide.finish(false)
+	skip = UI.button(bubble, { -8, 6, 82, 22 }, { text = "SKIP GUIDE", size = 7, kind = "quiet", name = "SkipGuide", onClick = function()
+		if Guide.lesson then
+			Guide.lesson = nil
+			layer.Visible = false
+		else
+			Guide.finish(false)
+		end
 	end })
 end
 
@@ -204,7 +212,7 @@ end
 local function closing(gift: any?)
 	UI.modal({ title = "YOU KNOW THE ROPES", w = 500, h = 306, edge = Theme.gold }, function(body, close)
 		for i, line in {
-			State.p.iron and { "iron", 0xB4BDCC, "Ironman: everything you have, you earned yourself." } or { "anvil", 0x8E99B0, "Craft: 15,000 recipes for gear, potions and food." },
+			State.p.iron and { "iron", 0xB4BDCC, "Ironman: everything you have, you earned yourself." } or { "anvil", 0x8E99B0, "Craft: 25,000 recipes for gear, potions and food." },
 			{ "trophy", 0xF2BE2E, "Arena: duel other teams for prizes. You never lose your own things." },
 			{ "gift", 0xE0506A, "Daily gift: one every day, and a big one on day seven." },
 			{ "book", 0xB36BF2, "Book: every job you complete pays Gems and Essence." },
@@ -244,6 +252,135 @@ end
 
 local function busyScreen(): boolean
 	return #UI.modalLayer:GetChildren() > 0 or #UI.overlayLayer:GetChildren() > 0
+end
+
+-- lessons ---------------------------------------------------------------------------------
+-- A short guide for one quest, started by its GO button. It looks at where you are and what you
+-- have, and returns { say, target } or nil to stay out of the way. Over when the prize is claimed.
+local LESSONS: { [string]: { name: string, look: () -> (string?, GuiObject?) } } = {}
+
+local function canLearn(c: any): boolean
+	return c.sk < Progress.skillCap(c)
+end
+
+LESSONS.j6 = { name = "HOW TO UPGRADE A SKILL", look = function()
+	local p, at = State.p, App.current
+	local _, ready = State.quest((State.journeyStep()))
+	if ready then
+		if at == "Home" then
+			return "You did it! Claim your reward.", Guide.find("Goal")
+		elseif at == "Quests" then
+			return "You did it! Claim your reward.", Guide.find("j6")
+		end
+		return "Skill upgraded! Every skill of this hero hits harder now. Go back and claim your reward.", Guide.find("Back")
+	end
+	local need = Progress.levelForSkill(2)
+	local able, top: any, topUid = false, nil, nil
+	for uid, c in p.chars do
+		able = able or canLearn(c)
+		if not top or c.lv > top.lv then
+			top, topUid = c, uid
+		end
+	end
+	if not top then
+		return "You need a hero first. Open a case.", at == "Home" and Guide.find("Cases") or Guide.find("Back")
+	end
+	local screen = UI.screenLayer:FindFirstChild(at or "")
+	local open = at == "Inspect" and screen and screen:GetAttribute("uid") or nil
+	local books = State.has("tome_small") + State.has("tome_large") + State.has("tome_grand") > 0
+	local function card(good: (string) -> boolean): GuiObject?
+		local best: GuiObject? = nil
+		for _, g in screen and screen:GetDescendants() or {} do
+			local uid = g:GetAttribute("uid")
+			if uid and g:IsA("GuiObject") and g.Visible and p.chars[uid] and good(uid) then
+				if not best or g.AbsolutePosition.Y * 4 + g.AbsolutePosition.X < best.AbsolutePosition.Y * 4 + best.AbsolutePosition.X then
+					best = g
+				end
+			end
+		end
+		return best
+	end
+	if not able and not books then
+		local say = "A hero needs level " .. need .. " to upgrade skills. Your best one is level " .. top.lv .. ". Win some dungeons first."
+		if at == "Home" then
+			return say, Guide.find("Dungeons")
+		elseif at == "Characters" or at == "Inspect" then
+			return say, Guide.find("Back")
+		end
+		return nil
+	end
+	if at == "Home" then
+		return "Skills belong to a hero. Open your heroes.", Guide.find("Characters")
+	elseif at == "Characters" then
+		if able then
+			return "Tap a hero who is level " .. need .. " or higher. Only they can upgrade skills.", card(function(uid)
+				return canLearn(p.chars[uid])
+			end)
+		end
+		return "A hero needs level " .. need .. " to upgrade skills. Tap your best one, you have tomes to train them.", card(function(uid)
+			return uid == topUid
+		end)
+	elseif open and p.chars[open] then
+		local c = p.chars[open]
+		if canLearn(c) then
+			local button = Guide.find("SkillUp")
+			if not button then
+				return "This page is about the skills. Open it.", Guide.find("TabSKILLS")
+			end
+			local coins, essence = Config.skillCost(c.sk)
+			if not State.canPay({ coins = coins, essence = essence }) then
+				return "This costs " .. coins .. " coins and " .. essence .. " Essence, and you do not have enough yet. Dungeons pay both.", button
+			end
+			return "Press UPGRADE. It costs " .. coins .. " coins and " .. essence .. " Essence, and makes all skills of this hero stronger.", button
+		elseif able then
+			return "This hero cannot upgrade right now. Go back and pick one with a higher level.", Guide.find("Back")
+		end
+		for _, id in { "tome_small", "tome_large", "tome_grand" } do
+			if State.has(id) > 0 and Guide.find(id) then
+				return "Tomes give XP. Use them until this hero is level " .. need .. ".", Guide.find(id)
+			end
+		end
+		return "This hero needs level " .. need .. ". The GROW page is where you train them.", Guide.find("TabGROW")
+	end
+	return nil
+end }
+
+-- The GO button of a quest: opens the right screen, and shows how when there is a lesson for it.
+function Guide.go(q: any)
+	if LESSONS[q.id] and not Guide.active then
+		Guide.lesson = q.id
+	end
+	App.go(q.go or "Dungeons")
+end
+
+local function teach()
+	local lesson = LESSONS[Guide.lesson :: string]
+	local q = State.journeyStep()
+	if not q or q.id ~= Guide.lesson then
+		Guide.lesson = nil
+		layer.Visible = false
+		return
+	end
+	local say: string?, target: GuiObject? = nil, nil
+	if not busyScreen() then
+		say, target = lesson.look()
+	end
+	if not say then
+		layer.Visible = false
+		return
+	end
+	if target then
+		reveal(target)
+	end
+	layer.Visible, bubble.Visible = true, true
+	bubbleTitle.Text = lesson.name
+	if say ~= shownText then
+		shownText = say
+		bubbleText.Text = say
+		skip.set({ text = "CLOSE" })
+		Sfx.play("hover")
+	end
+	place(target, target ~= nil)
 end
 
 local function tick()
@@ -303,6 +440,7 @@ local function tick()
 	if say ~= shownText then
 		shownText = say
 		bubbleText.Text = say
+		skip.set({ text = "SKIP GUIDE" })
 		Sfx.play("hover")
 	end
 	-- somewhere else entirely: only the back button glows, so looking around stays easy
@@ -312,7 +450,7 @@ end
 
 -- Picks up where the open profile is.
 function Guide.follow()
-	Guide.active, Guide.replaying, Guide.visited = false, false, false
+	Guide.active, Guide.replaying, Guide.visited, Guide.lesson = false, false, false, nil
 	layer.Visible = false
 	Daily.again()
 	local p = State.p
@@ -334,6 +472,10 @@ function Guide.start()
 			if Guide.active then
 				calm = 0
 				tick()
+				task.wait(0.05)
+			elseif Guide.lesson then
+				calm = 0
+				teach()
 				task.wait(0.05)
 			else
 				-- the gift calendar waits until Home has been quiet for a moment

@@ -19,7 +19,9 @@ local Ability = require(RS.AbilityData.Ability)
 local Characters = require(RS.CharacterData.Characters)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Endless = require(RS.DungeonData.Endless)
+local Raids = require(RS.DungeonData.Raids)
 local Items = require(RS.ItemData.Items)
+local Specials = require(RS.ItemData.Specials)
 local Materials = require(RS.ItemData.Materials)
 local Quests = require(RS.QuestData.Quests)
 local Config = require(RS.Shared.Config)
@@ -90,18 +92,51 @@ local function economyMods(p: any, run: any): any
 end
 
 -- The enemies of a room. Public so balance tests use the real thing.
--- raid: { tough, more } makes a room for several teams.
+-- raid: { foes, tough, hit, boss } makes a room for several teams: how many there are in all, how
+-- tough the crowd is and how hard it hits, and how strong the boss is. Just { tough } makes an
+-- ordinary room harder.
 function DungeonService.enemies(dungeon: any, difficulty: any, kind: string, roomIndex: number, r: Random, raid: any?): { any }
-	local level = dungeon.level + difficulty.levels + math.floor((roomIndex - 1) / 2)
+	local level = Dungeons.levelOf(dungeon, difficulty) + math.floor((roomIndex - 1) / 2)
 	local out = {}
 	local function place(id: string, row: number, y: number, tough: number?)
-		local foe = UnitBuilder.enemy(id, level, 22 - row * 2.6, y, (tough or 1) * (raid and raid.tough or 1) * (dungeon.tough or 1))
+		local k = raid and (id == dungeon.boss and raid.boss or raid.tough) or 1 -- raid.boss is only there in a raid
+		local foe = UnitBuilder.enemy(id, level, 22 - row * 2.6, y, (tough or 1) * k * (dungeon.tough or 1))
+		if raid and raid.hit and id ~= dungeon.boss then
+			foe.stats.atk *= raid.hit
+			foe.stats.sp *= raid.hit
+		end
 		if dungeon.rule then
 			for _, h in Dungeons.ruleHooks(dungeon, "foes") do
 				table.insert(foe.hooks, h)
 			end
 		end
 		table.insert(out, foe)
+	end
+	if raid and raid.foes then
+		-- a crowd: one kind of enemy leads the room, and it stands in one of four ways
+		local lead, way, n = Rng.pick(r, dungeon.foes), r:NextInteger(1, 4), raid.foes
+		if kind == "boss" then
+			place(dungeon.boss, 1, 3)
+			n -= 1
+		elseif kind == "elite" then
+			place(dungeon.elite, 1.5, 2)
+			place(dungeon.elite, 1.5, 4)
+			n -= 2
+		end
+		for i = 1, n do
+			local id = r:NextNumber() < 0.45 and lead or Rng.pick(r, dungeon.foes)
+			local part = (i - 0.5) / n
+			if way == 1 then -- four lines
+				place(id, i % 4, part * 6)
+			elseif way == 2 then -- a wedge with its tip at your team
+				place(id, 3.4 - math.abs(part - 0.5) * 6.4, part * 6)
+			elseif way == 3 then -- two groups, one at the top and one at the bottom
+				place(id, i % 5 * 0.8, i % 2 == 0 and part * 2 or 4 + part * 2)
+			else -- a ring
+				place(id, 1.7 + math.cos(part * math.pi * 2) * 1.7, 3 + math.sin(part * math.pi * 2) * 2.8)
+			end
+		end
+		return out
 	end
 	if kind == "boss" then
 		place(dungeon.boss, 1, 3, 1 + 0.12 * (difficulty.i - 1))
@@ -111,16 +146,12 @@ function DungeonService.enemies(dungeon: any, difficulty: any, kind: string, roo
 		if difficulty.i >= 3 then
 			place(Rng.pick(r, dungeon.foes), 0, 5)
 		end
-		for i = 1, raid and raid.more or 0 do
-			place(Rng.pick(r, dungeon.foes), 2, i * 6 / (raid.more + 1))
-		end
 		return out
 	end
 	if kind == "elite" then
 		place(dungeon.elite, 2, 3, 1)
 	end
 	local n = kind == "elite" and 2 or math.min(3 + math.floor((roomIndex + difficulty.i + dungeon.i / 3) / 3), 5)
-	n += raid and raid.more or 0
 	for i = 1, n do
 		local id = Rng.pick(r, dungeon.foes)
 		place(id, i % 3, (i - 0.5) / n * 6)
@@ -221,7 +252,7 @@ local function playRoom(player: Player, run: any): any
 		return { index = run.index, kind = kind, loot = run.roomLoot, time = 0, boons = run.boons, place = run.dungeon.id }
 	end
 	local units = UnitBuilder.team(run.team, p.items, run.formation, run.extra, run.carry)
-	local foes = DungeonService.enemies(run.dungeon, run.difficulty, kind, run.index, rng, dare and { tough = Dungeons.DARE.tough, more = 0 } or nil)
+	local foes = DungeonService.enemies(run.dungeon, run.difficulty, kind, run.index, rng, dare and { tough = Dungeons.DARE.tough } or nil)
 	for _, foe in foes do
 		table.insert(units, foe)
 	end
@@ -304,9 +335,14 @@ local function finish(player: Player, outcome: string, rate: number): any
 				Data.mark(player, "guild")
 				QuestService.bump(player, "guildraids")
 			else
-				loot.gems += firstClear and 40 * run.raidTier or 5 * run.raidTier
+				loot.gems += Raids.gems(Raids.byId[run.raidId], firstClear)
+				-- the first win always brings the prize of this raid
+				if firstClear or rng:NextNumber() < Raids.PRIZE then
+					local prize = Raids.byId[run.raidId].prize
+					table.insert(loot.items, { id = prize, r = Specials.rarityOf(prize) })
+				end
 			end
-			table.insert(loot.items, Loot.gear(run.dungeon.id, run.difficulty.rarityShift + 0.5, nil, best))
+			table.insert(loot.items, Loot.gear(run.dungeon.land, run.difficulty.rarityShift + 0.5, nil, best))
 		end
 	elseif run.mode == "infinity" then
 		QuestService.bump(player, "floors", run.won and run.banked == run.index and run.index - run.from + 1 or run.index - run.from)

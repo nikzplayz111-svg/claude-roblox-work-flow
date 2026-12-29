@@ -28,7 +28,7 @@ local Arena = require(RS.Shared.Arena)
 
 local WeeklyService = { handlers = {} :: { [string]: any }, SHARDS = 10 }
 local H = WeeklyService.handlers
-local EVERY = 60
+local EVERY = 25
 local BOSS_HP = 1e12 -- more than anyone can do
 WeeklyService.ATTACK = 3.6 -- hits like the giant it is; good teams last the whole minute
 local rng = Random.new()
@@ -260,7 +260,7 @@ function WeeklyService.start()
 		while true do
 			WeeklyService.flush()
 			read(WeekBoss.week())
-			task.wait(EVERY + math.random(0, 15))
+			task.wait(EVERY + math.random(0, 5))
 		end
 	end)
 	game:BindToClose(WeeklyService.flush)

@@ -8,11 +8,11 @@ local Categories = require(RS.CharacterData.Categories)
 local Progress = {}
 
 function Progress.levelForSkill(skillLevel: number): number
-	return (skillLevel - 1) * 5
+	return if skillLevel <= 10 then (skillLevel - 1) * 5 else (skillLevel - 10) * 100
 end
 
 function Progress.skillCap(c: any): number
-	return math.min(1 + math.floor(c.lv / 5), Config.MAX_SKILL_LEVEL)
+	return math.min(math.min(1 + math.floor(c.lv / 5), 10) + math.floor(c.lv / 100), Config.MAX_SKILL_LEVEL)
 end
 
 -- Lower rarities evolve for less, which keeps a favourite Common worth raising.
@@ -47,18 +47,23 @@ function Progress.awakenCost(stars: number): number
 	return 150 * (stars + 1) ^ 2
 end
 
---[[ Prestige: a hero at the very top starts over at level 1 and is stronger for good, in a
+--[[ Prestige: a hero who got far enough starts over at level 1 and is stronger for good, in a
 	new colour. Stars, skill levels and gear stay. ]]
 Progress.ranks = {
 	{ name = "Crimson", color = 0xFF5C72 }, { name = "Azure", color = 0x5AA8FF }, { name = "Emerald", color = 0x4FE08A },
 	{ name = "Violet", color = 0xB98CFF }, { name = "Radiant", color = 0xFFE27A },
 } :: { any }
 
+-- The level the next prestige takes.
+function Progress.prestigeLevel(c: any): number
+	return Config.PRESTIGE_LEVELS[math.min((c.pr or 0) + 1, Config.PRESTIGE_MAX)]
+end
+
 function Progress.canPrestige(c: any): (boolean, string?)
 	if (c.pr or 0) >= Config.PRESTIGE_MAX then
 		return false, "This hero has every prestige."
-	elseif c.ev < 2 or c.lv < Config.LEVEL_CAPS[3] then
-		return false, "Reach level " .. Config.LEVEL_CAPS[3] .. " at the final stage first."
+	elseif c.ev < 2 or c.lv < Progress.prestigeLevel(c) then
+		return false, "Reach level " .. Progress.prestigeLevel(c) .. " at the final stage first."
 	end
 	return true
 end

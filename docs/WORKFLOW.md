@@ -30,6 +30,7 @@ return require(game.ServerScriptService.Tools.Tests).extras()     -- 48 checks, 
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
 return require(game.ServerScriptService.Tools.Tests).profiles()   -- 52 checks; not at the same time as run()
 return require(game.ServerScriptService.Tools.Tests).crafting()   -- 55 checks, a few seconds
+return require(game.ServerScriptService.Tools.Tests).raids()      -- 26 checks, up to a minute; not at the same time as more() or guildRaid()
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
 ```
@@ -118,6 +119,9 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
 - `require` on the running Server from `execute_luau` gives a separate copy of a module, without the live data. Use `Dev`.
 - `user_mouse_input` counts y from below Roblox's top bar, like `AbsolutePosition`; a `screen_capture` starts 58 pixels higher.
 - To look at the start screen with full profiles, put a made-up list in place of the answer to `profile.list` in `Screens.Title`, and take it out again.
+- Clicking INVITE ROBLOX FRIENDS in Studio opens a window that cannot be seen and swallows clicks. It is not a bug in the game.
+- Raids and the harder fight both use `DungeonService.enemies`. A change for one once broke the other: `Tests.extras()` and `Tests.raids()` catch it.
+- Hats and held things of new enemies must be words from `LookSpec`. `Validate` lists the wrong ones.
 - A compile check does not find errors inside functions. The effects check exists because of that.
 - The first look at big effect animations froze the game for half a second. They are now drawn ahead of time (`Effects.prepare`) and frame
   by frame. Do not compute a whole big film during a fight.

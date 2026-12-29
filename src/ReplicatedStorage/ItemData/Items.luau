@@ -2,9 +2,9 @@
 --[[
 	Equipment catalogue. An item id is "base.origin.power", e.g. "dagger.frostiron.thirst".
 		base   (36) sets type, main stats, playstyle and who can use it
-		origin (30) sets the dungeon it drops in, its tier and a secondary stat
+		origin (66) sets the dungeon it drops in, its tier and a secondary stat
 		power  (6 per type, 12 for charms) sets the special effect
-	That makes 8,640 definitions that differ in numbers and effect, plus boss relics, plus
+	That makes 19,008 definitions that differ in numbers and effect, plus boss relics, plus
 	5,052 pieces that can only be crafted (Specials).
 	Definitions are built on demand, so the catalogue costs nothing until used.
 
@@ -20,6 +20,7 @@ local Describe = require(RS.AbilityData.Describe)
 local Config = require(RS.Shared.Config)
 local Rarity = require(RS.Shared.Rarity)
 local Specials = require(script.Parent.Specials)
+local Dungeons = require(RS.DungeonData.Dungeons)
 
 local Items = {}
 
@@ -30,7 +31,10 @@ Items.isGear = { Helmet = true, Armor = true, Boots = true } :: { [string]: bool
 local STRENGTH = { Weapon = 1.15, Helmet = 1.5, Armor = 1.5, Boots = 1.5, Charm = 1.35 } :: { [string]: number }
 -- What a one-stat charm gives at tier 1, Common.
 local ONE = { hp = 50, atk = 10, sp = 10, def = 12, res = 12, crit = 5, cdmg = 13, eva = 3.5, acc = 7, spd = 7, regen = 0.8 } :: { [string]: number }
-local PLACES = { "forest", "castle", "crypt", "desert", "frozen", "lava", "cyber", "sky", "shadow", "cosmic" }
+local PLACES = {} :: { string }
+for i, d in Dungeons.list do
+	PLACES[i] = d.id
+end
 local CHARM_WAKES = Rarity.index("Legendary")
 
 local CASTER = { "Mage", "Support", "Summoner", "Controller", "Specialist" }
@@ -90,6 +94,18 @@ Items.origins = {
 	cloudspun = { "Cloudspun", "sky", 8, { eva = 1, spd = 1 }, "white" }, stormcalled = { "Stormcalled", "sky", 8, { sp = 2, crit = 1 }, "yellow" }, halcyon = { "Halcyon", "sky", 8, { hp = 8, regen = 0.1 }, "sky" },
 	umbral = { "Umbral", "shadow", 9, { eva = 1, atk = 1 }, "purple" }, nightglass = { "Nightglass", "shadow", 9, { cdmg = 4 }, "navy" }, hollow = { "Hollow", "shadow", 9, { sp = 3 }, "slate" },
 	starforged = { "Starforged", "cosmic", 10, { atk = 2, sp = 2 }, "violet" }, nebula = { "Nebula", "cosmic", 10, { regen = 0.2 }, "pink" }, singularity = { "Singularity", "cosmic", 10, { crit = 1, cdmg = 2 }, "black" },
+	drowned = { "Drowned", "sunken", 11, { hp = 12, res = 1 }, "teal" }, coral = { "Coral", "sunken", 11, { def = 2 }, "pink" }, abyssal = { "Abyssal", "sunken", 11, { sp = 2, crit = 1 }, "navy" },
+	clockwork = { "Clockwork", "clockwork", 12, { spd = 2 }, "gold" }, brass = { "Brass", "clockwork", 12, { def = 2 }, "amber" }, windup = { "Wind-Up", "clockwork", 12, { spd = 1, atk = 1 }, "brown" },
+	painted = { "Painted", "toybox", 13, { atk = 2 }, "red" }, plastic = { "Plastic", "toybox", 13, { eva = 1 }, "yellow" }, stuffed = { "Stuffed", "toybox", 13, { hp = 14 }, "tan" },
+	striped = { "Striped", "circus", 14, { crit = 1, atk = 1 }, "crimson" }, velvet = { "Velvet", "circus", 14, { res = 2 }, "purple" }, glittering = { "Glittering", "circus", 14, { cdmg = 4 }, "silver" },
+	sugared = { "Sugared", "sweets", 15, { spd = 1, regen = 0.1 }, "pink" }, caramel = { "Caramel", "sweets", 15, { def = 2 }, "amber" }, sour = { "Sour", "sweets", 15, { atk = 3 }, "lime" },
+	fossil = { "Fossil", "dino", 16, { def = 1, res = 2 }, "cream" }, raptor = { "Raptor", "dino", 16, { spd = 2 }, "olive" }, amber = { "Amber", "dino", 16, { regen = 0.2 }, "amber" },
+	buccaneer = { "Buccaneer", "pirates", 17, { atk = 2, acc = 1 }, "red" }, tarred = { "Tarred", "pirates", 17, { hp = 14 }, "black" }, plundered = { "Plundered", "pirates", 17, { crit = 1, cdmg = 2 }, "gold" },
+	gnomemade = { "Gnome-Made", "giant", 18, { sp = 3 }, "red" }, petal = { "Petal", "giant", 18, { eva = 1, spd = 1 }, "pink" }, beetle = { "Beetle", "giant", 18, { def = 2 }, "green" },
+	rusted = { "Rusted", "scrap", 19, { atk = 3 }, "rust" }, welded = { "Welded", "scrap", 19, { def = 1, hp = 10 }, "slate" }, radioactive = { "Radioactive", "scrap", 19, { sp = 2, crit = 1 }, "lime" },
+	dragonscale = { "Dragonscale", "peaks", 20, { def = 2, res = 1 }, "crimson" }, ashen = { "Ashen", "peaks", 20, { atk = 2, cdmg = 2 }, "slate" }, dragonbone = { "Dragonbone", "peaks", 20, { hp = 16 }, "cream" },
+	marble = { "Marble", "oldgods", 21, { res = 3 }, "white" }, bronze = { "Bronze", "oldgods", 21, { atk = 2, def = 1 }, "amber" }, blessed = { "Blessed", "oldgods", 21, { sp = 2, regen = 0.1 }, "yellow" },
+	deepstone = { "Deepstone", "bottom", 22, { def = 3 }, "slate" }, torchlit = { "Torchlit", "bottom", 22, { atk = 2, sp = 2 }, "orange" }, nameless = { "Nameless", "bottom", 22, { crit = 1, cdmg = 3 }, "black" },
 } :: { [string]: any }
 
 -- key = { suffix, slot, template }. {n} scales with rarity k: a + b*k. Written as [a+b]
@@ -121,6 +137,18 @@ Items.relics = {
 	tempest_crown = { "Tempest Regalia", "sky", 8, { atk = 10, sp = 10 }, "every 6 > rand*3:mag 0.5,dmg 0.5 & onult > allies:spdup 20/6", "circlet", "yellow", "Weather, but personal." },
 	mirror_of_nobody = { "Mirror of the Faceless", "shadow", 9, { eva = 6, crit = 6 }, "onstart > self:summon clone 1 & onlow > self:summon clone 2,evaup 30/6", "mirror", "purple", "It waves back a little late." },
 	last_star = { "The Last Star", "cosmic", 10, { atk = 12, sp = 12, hp = 60 }, "always: dmg 12 & onallydeath > self:atkup 30/10,spup 30/10 & onult > all:mag 0.8,dmg 0.8", "star", "white", "Someone has to stay up." },
+	mayors_chain = { "The Mayor's Chain", "sunken", 11, { hp = 70, res = 10 }, "every 8 > allies:shield 0.5 & onlow > all:slow 30/5", "amulet", "teal", "The office is still open." },
+	masters_watch = { "The Watchmaker's Own Watch", "clockwork", 12, { spd = 9, crit = 5 }, "every 10 > self:energy 25 & oncast > self:spdup 12/4", "hourglass", "gold", "Two minutes fast, on purpose." },
+	dolls_button = { "The Doll's Left Eye", "toybox", 13, { eva = 6, cdmg = 14 }, "onhit 16% cd2 > enemy:bleed 0.2/4 & onkill > self:heal 1.5", "button", "pink", "She would like it back." },
+	ringmasters_whip = { "The Ringmaster's Whip", "circus", 14, { atk = 13, sp = 13 }, "onstart > allies:atkup 20/10,spup 20/10 & onkill > allies:energy 6", "whip", "crimson", "It has never touched a lion. The lions remember." },
+	last_scoop = { "The King's Last Scoop", "sweets", 15, { hp = 70, regen = 0.8 }, "every 4 > self:heal 0.7 & onult > allies:heal 1", "icecream", "pink", "It has not melted since he died." },
+	tyrants_tooth = { "The Tyrant's Tooth", "dino", 16, { atk = 18, crit = 5 }, "vslow: dmg 25 & onkill > self:atkup 25/8", "fang", "cream", "He had sixty. This is the big one." },
+	captains_eye = { "The Captain's Other Eye", "pirates", 17, { crit = 7, acc = 8 }, "vsstrong: dmg 16 & oncrit cd2 > self:energy 6", "eye", "crimson", "It always looks north." },
+	cats_bell = { "The Cat's Bell", "giant", 18, { eva = 7, spd = 7 }, "ondodge > self:critup 25/4 & ondodge cd2 > rand:dmg 1,mag 1", "bell", "orange", "Somebody was brave enough to put it on." },
+	good_battery = { "The Last Good Battery", "scrap", 19, { sp = 16, regen = 0.8 }, "onstart > self:energy 60 & onult > rand*4:mag 0.7,dmg 0.7", "battery", "lime", "It was at the bottom of the drawer." },
+	eldest_egg = { "The Eldest Egg", "peaks", 20, { hp = 80, atk = 10, sp = 10 }, "onhit 20% > enemy:burn 0.25/4 & onallydeath > allies:heal 1.2", "egg", "crimson", "It has been about to hatch for an age." },
+	first_halo = { "The First Halo", "oldgods", 21, { res = 12, sp = 14 }, "every 7 > allies:heal 0.6,cleanse 1 & onlow > self:guard 45/8", "circlet", "gold", "Slightly bent on one side." },
+	heart_of_the_dungeon = { "Heart of the Dungeon", "bottom", 22, { atk = 16, sp = 16, hp = 80 }, "always: dmg 18, taken -10 & onkill > self:heal 1 & onult > all:dmg 1,mag 1", "heart", "red", "Every wall you ever walked past was breathing." },
 } :: { [string]: any }
 
 -- What a smith can quench in: extra stats at tier 1, Common. They grow with the item.
@@ -213,12 +241,38 @@ function Items.awake(item: any): boolean
 	return Items.get(item.id).one == nil or Rarity.index(item.r) >= CHARM_WAKES
 end
 
--- Final flat stats of an owned item.
-function Items.stats(item: any): { [string]: number }
+--[=[ Gear of the lands past the tenth is as much stronger as heroes of that level are, so it always
+	matters the same. A hero below that level cannot use all of it yet. Pieces there is only one
+	kind of (special pieces, wonders, relics) keep growing with whoever wears them. ]=]
+local HOME = Dungeons.list[10].level
+local function grown(level: number): number
+	return 1 + 0.055 * (level - 1)
+end
+function Items.tierMult(def: any, lv: number?): number
+	local at = Dungeons.list[def.tier].level
+	local mult = 1 + 0.36 * (math.min(def.tier, 10) - 1)
+	if def.tier > 10 then
+		mult *= grown(math.min(at, math.max(lv or at, HOME))) / grown(HOME)
+	end
+	if def.fixed and lv and lv > math.max(at, HOME) then
+		mult *= grown(lv) / grown(math.max(at, HOME))
+	end
+	return mult
+end
+
+-- What to know about a piece and the level of its hero. "" when there is nothing to say.
+function Items.note(item: any): string
+	local def = Items.get(item.id)
+	local at = Dungeons.list[def.tier].level
+	return (def.tier > 10 and " Full strength from hero level " .. at .. "." or "") .. (def.fixed and " Above level " .. math.max(at, HOME) .. " it grows with its hero." or "")
+end
+
+-- Final flat stats of an owned item. lv: the level of the hero who wears it, if there is one.
+function Items.stats(item: any, lv: number?): { [string]: number }
 	local def = Items.get(item.id)
 	local mult = (Items.rarityMult[item.r] or 1) * Items.quality(item.q)
 	local level = 1 + Config.ITEM_LEVEL_BONUS * (item.lv or 0)
-	local tier = 1 + 0.36 * (def.tier - 1)
+	local tier = Items.tierMult(def, lv)
 	local out = {}
 	local from = Items.awake(item) and def.stats or def.one
 	local bath = item.b and Items.bath[item.b]
@@ -230,7 +284,7 @@ function Items.stats(item: any): { [string]: number }
 	end
 	for stat, v in from do
 		if FLAT[stat] then
-			out[stat] = math.floor(v * math.sqrt(mult) * (1 + (level - 1) * 0.4) * (def.relic and 1 or 1 + 0.03 * def.tier) * 10 + 0.5) / 10
+			out[stat] = math.floor(v * math.sqrt(mult) * (1 + (level - 1) * 0.4) * (def.relic and 1 or 1 + 0.03 * math.min(def.tier, 10) + 0.01 * math.max(def.tier - 10, 0)) * 10 + 0.5) / 10
 		else
 			out[stat] = math.floor(v * mult * level * tier + 0.5)
 		end
@@ -301,7 +355,7 @@ function Items.gear(inst: any, owned: { [string]: any }): ({ [string]: number },
 		local uid = inst.eq and inst.eq[slot]
 		local item = uid and owned[uid]
 		if item then
-			for stat, v in Items.stats(item) do
+			for stat, v in Items.stats(item, inst.lv or 1) do
 				stats[stat] = (stats[stat] or 0) + v
 			end
 			for _, h in Items.hooks(item) do

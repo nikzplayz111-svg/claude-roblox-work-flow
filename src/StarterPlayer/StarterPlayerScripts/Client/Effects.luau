@@ -225,7 +225,7 @@ function Effects.prepare()
 end
 
 function Effects.new(layer: Instance): any
-	local self: any = { shake = 0, q = 1, px = 3 }
+	local self: any = { shake = 0, q = 1, px = 3, calm = false } -- calm: a big crowd, so less of everything
 	local films: { [string]: { any } } = {}
 	local boxes = 0
 	local built = 0 -- boxes made in this step
@@ -614,6 +614,16 @@ function Effects.new(layer: Instance): any
 				r.y -= 26 * (1 - (1 - r.age / r.life) ^ 2) -- goes on from where it is
 				r.y = math.max(r.y, r.floor)
 				r.size, r.age = math.min(math.max(r.size + 1, size), 22), 0
+				return
+			end
+		end
+		if self.calm and size < 18 then
+			-- crits always show, small numbers only while there is room for them
+			local shown = 0
+			for _, o in texts do
+				shown += o.on and 1 or 0
+			end
+			if shown >= 7 then
 				return
 			end
 		end
@@ -1038,7 +1048,7 @@ function Effects.new(layer: Instance): any
 	function self.watch(real: number)
 		-- too slow for a while: draw less. Fine again: draw more.
 		slowFrames = math.clamp(slowFrames + (real > 1 / 28 and 1 or -0.5), 0, 40)
-		self.q = math.clamp(self.q + (slowFrames >= 24 and -0.02 or slowFrames <= 2 and 0.004 or 0), 0.35, 1)
+		self.q = math.clamp(self.q + (slowFrames >= 24 and -0.02 or slowFrames <= 2 and 0.004 or 0), 0.35, self.calm and 0.55 or 1)
 	end
 
 	function self.step(dt: number)

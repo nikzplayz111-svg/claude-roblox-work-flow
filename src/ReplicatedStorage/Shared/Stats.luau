@@ -32,6 +32,8 @@ Stats.limits = {
 Stats.main = { hp = true, atk = true, def = true, sp = true, res = true } :: { [string]: boolean }
 Stats.growth = { hp = 0.060, atk = 0.055, def = 0.045, sp = 0.055, res = 0.042, spd = 0.0028 } :: { [string]: number }
 
+Stats.SPEED_UNTIL = 60 -- speed stops growing here, or everyone would end up at the limit
+
 local function role(name: string, color: number, tip: string, threat: number, s: { number }): any
 	local base = {}
 	for i, key in Stats.order do
@@ -66,7 +68,7 @@ function Stats.compute(def: any, inst: any, gear: { [string]: number }?): { [str
 		local value = def.base[stat]
 		local growth = def.growth[stat]
 		if growth then
-			value *= 1 + growth * (lv - 1)
+			value *= 1 + growth * ((stat == "spd" and math.min(lv, Stats.SPEED_UNTIL) or lv) - 1)
 		end
 		if Stats.main[stat] then
 			value *= (1 + Config.STAR_BONUS * stars) * (1 + Config.EVO_BONUS * evo) * (1 + Config.PRESTIGE_BONUS * (inst.pr or 0))

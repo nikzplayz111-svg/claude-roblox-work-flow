@@ -2,7 +2,7 @@
 --[[
 	Potions and meals. Both are used up by one dungeon run: one potion and one meal at a time.
 		potion  24 kinds in 5 strengths, and every pair of kinds mixed in one bottle
-		meal    4 dishes from each of the 10 places
+		meal    4 dishes from each place
 	Materials turns these lists into things you can own, Recipes into things you can make.
 ]]
 local Brews = {}
@@ -59,7 +59,8 @@ function Brews.id(a: string, b: string?, strength: number): string
 end
 
 -- What the food is called in each place.
-Brews.foods = { "Mushroom", "Royal", "Pumpkin", "Cactus", "Snowberry", "Chili", "Instant", "Honey", "Blackberry", "Star Fruit" }
+Brews.foods = { "Mushroom", "Royal", "Pumpkin", "Cactus", "Snowberry", "Chili", "Instant", "Honey", "Blackberry", "Star Fruit",
+	"Seaweed", "Tin Can", "Alphabet", "Popcorn", "Caramel", "Fern", "Coconut", "Giant Pea", "Leftover", "Dragon Pepper", "Olive", "Mystery" }
 -- { key, name, icon, colour, effect, value in the first place, more per place }
 Brews.dishes = {
 	{ key = "soup", name = "Soup", icon = "bowl", color = "orange", effect = "always: hp {1}", from = 6, more = 1.5 },
@@ -68,6 +69,7 @@ Brews.dishes = {
 	{ key = "tea", name = "Tea", icon = "cup", color = "mint", effect = "always: heal {1}", from = 10, more = 3 },
 } :: { any }
 function Brews.dish(d: any, place: number): string
+	place = math.min(place, 10) + 0.4 * math.max(place - 10, 0) -- past the tenth place they grow slower
 	return (d.effect:gsub("{1}", tostring(math.floor(d.from + d.more * (place - 1)))))
 end
 

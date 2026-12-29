@@ -153,6 +153,7 @@ function Screen.build(ctx: any, params: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
 	UI.wall(root)
 	local uid = params.uid
+	ctx.root:SetAttribute("uid", uid)
 	if not State.p.chars[uid] then
 		UI.text(root, "This hero has left.", { 0, 60, 0, 30 }, { align = "c", size = 18 })
 		return
@@ -269,7 +270,7 @@ function Screen.build(ctx: any, params: any)
 			local cost = { coins = coins, essence = essence }
 			Cards.bundle(head, pw - 330, 13, cost, { cost = true })
 			local capped = c.sk >= Progress.skillCap(c)
-			UI.button(head, { -8, 8, 130, 34 }, { text = capped and "LV " .. Progress.levelForSkill(c.sk + 1) .. " NEEDED" or "UPGRADE", size = 9, kind = "primary", sound = "upgrade", disabled = capped or not State.canPay(cost), why = capped and "Raise this hero's level first." or "Not enough coins or Essence.", onClick = function()
+			UI.button(head, { -8, 8, 130, 34 }, { text = capped and "LV " .. Progress.levelForSkill(c.sk + 1) .. " NEEDED" or "UPGRADE", name = "SkillUp", size = 9, kind = "primary", sound = "upgrade", disabled = capped or not State.canPay(cost), why = capped and "Raise this hero's level first." or "Not enough coins or Essence.", onClick = function()
 				if State.request("char.skill", { uid = uid }) then
 					UI.toast("Skills are now level " .. State.p.chars[uid].sk .. ".", "good", "star", 0xF2BE2E)
 				end
@@ -325,7 +326,7 @@ function Screen.build(ctx: any, params: any)
 				UI.text(tag, "EQUIPPED", { 0, 0, 0, 0 }, { size = 12, font = "bold", align = "c", stroke = 1.5 })
 				UI.text(box, def.name, { s + 18, 23, -8, 34 }, { size = 15, font = "bold", wrap = true, valign = "t", color = Rarity.get(item.r).color })
 				local bits = {}
-				local stats = Items.stats(item)
+				local stats = Items.stats(item, State.p.chars[uid].lv)
 				for _, stat in Stats.order do
 					if stats[stat] and #bits < 4 then
 						table.insert(bits, Stats.info[stat].short .. " " .. (stats[stat] >= 0 and "+" or "") .. stats[stat])
@@ -450,7 +451,7 @@ function Screen.build(ctx: any, params: any)
 			local cost = Progress.prestigeCost(pr)
 			Cards.bundle(e, 192, 100, cost, { cost = true, size = 20 })
 			local ready, why = Progress.canPrestige(c)
-			UI.button(e, { -10, -10, 126, 38 }, { text = ready and "PRESTIGE" or "LV " .. Config.LEVEL_CAPS[3] .. " NEEDED", name = "Prestige", size = 9, kind = "primary", disabled = not ready or not State.canPay(cost), why = why or "Not enough coins or Essence.", onClick = function()
+			UI.button(e, { -10, -10, 126, 38 }, { text = ready and "PRESTIGE" or "LV " .. Progress.prestigeLevel(c) .. " NEEDED", name = "Prestige", size = 9, kind = "primary", disabled = not ready or not State.canPay(cost), why = why or "Not enough coins or Essence.", onClick = function()
 				if UI.confirm({ title = "PRESTIGE?", h = 230, text = def.name .. " goes back to level 1 and has to evolve again, and is weaker until then. In return: +" .. math.round(Config.PRESTIGE_BONUS * 100) .. "% main stats for good and the " .. after.name .. " look. Stars, skills and gear stay.", yes = "PRESTIGE" }) and State.request("char.prestige", { uid = uid }) then
 					celebrate(after.name:upper() .. " PRESTIGE!", def.look, c.v, 10 * (pr + 1), def.name .. " starts over, stronger than ever.")
 				end

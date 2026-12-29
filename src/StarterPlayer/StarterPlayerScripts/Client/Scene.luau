@@ -15,6 +15,7 @@ local weatherStyles: { [string]: any } = {
 	embers = { n = 18, w = 3, h = 3, vx = 8, vy = -34, sway = 12, color = 0xF0833A },
 	rain = { n = 26, w = 2, h = 12, vx = -40, vy = 330, sway = 0, color = 0x9FD8FF, alpha = 0.5 },
 	clouds = { n = 5, w = 90, h = 30, vx = -14, vy = 0, sway = 0, color = 0xFFFFFF, sprite = "cloud" },
+	bubbles = { n = 18, w = 4, h = 4, vx = 3, vy = -26, sway = 10, color = 0xBFEFFF, alpha = 0.45 },
 	stars = { n = 26, w = 3, h = 3, vx = -5, vy = 0, sway = 0, color = 0xFFFFFF, twinkle = true },
 }
 

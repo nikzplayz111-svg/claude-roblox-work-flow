@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Crafting, inside the smithy (Client.Smithy). Left: what kind of thing. Middle: the recipe book, about 15,000 recipes, to search and
+	Crafting, inside the smithy (Client.Smithy). Left: what kind of thing. Middle: the recipe book, about 25,000 recipes, to search and
 	filter; READY has everything you can make right now. Right: the recipe itself, what it needs and what comes out. IMPROVE is the workbench for
 	gear you already have. The rules and prices are in Shared.Crafting, the recipes in ItemData.Recipes.
 	A recipe always makes the same item; good work at the forge only makes its stats higher.

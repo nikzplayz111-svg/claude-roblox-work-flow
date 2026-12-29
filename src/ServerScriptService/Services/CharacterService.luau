@@ -39,6 +39,10 @@ function CharacterService.addXp(player: Player, uid: string, amount: number): nu
 	end
 	if gained > 0 then
 		QuestService.bump(player, "levels", gained)
+		local top = Data.get(player).stats.toplevel or 0
+		if c.lv > top then
+			QuestService.bump(player, "toplevel", c.lv - top)
+		end
 	end
 	Data.mark(player, "chars", uid)
 	return gained

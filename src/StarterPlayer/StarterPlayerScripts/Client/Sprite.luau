@@ -271,6 +271,26 @@ local function number(c: any): number
 	return c or 0xFFFFFF
 end
 
+-- Any other picture: make returns a grid. Big ones are worth dropping when their screen closes.
+function Sprite.grid(label: ImageLabel, key: string, make: () -> any, flip: boolean?)
+	show(label, key, make, flip)
+end
+
+function Sprite.drop(prefix: string)
+	for id, t in templates do
+		if id:sub(1, #prefix) == prefix then
+			t:Destroy()
+			templates[id] = nil
+			templateCount -= 1
+		end
+	end
+	for key, cell in cells do
+		if key:sub(1, #prefix) == prefix and not cell.content then
+			cells[key] = nil
+		end
+	end
+end
+
 function Sprite.icon(label: ImageLabel, name: string, color: any?)
 	local c = number(color)
 	show(label, "i|" .. name .. "|" .. c, function()

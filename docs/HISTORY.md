@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 28 December 2026. The last saved place version is 117. It has **not been published**.
+As of 28 December 2026. The last saved place version is 131. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -53,6 +53,14 @@ As of 28 December 2026. The last saved place version is 117. It has **not been p
 29. "In smithing, something like ready to craft." So: a big green READY button that shows only what can be made right now.
 30. "Make the smithing look way better." So: a drawn smithy with furnace, anvil and light, the item floating above the anvil, calmer cards, a new bench.
 31. "There is no start screen. Make an animation for it." So: the start screen, with the profiles right on it because the owner could not find them.
+32. "When you go to quests it shows achievements too, fix that." So: achievements have their own screen, quests only show daily and journey goals.
+33. "The start screen looks AI and crappy." So: redrawn. The ground is cut open and you see the people at work in the dungeon below.
+34. "When you do the skill quest, show a mini tutorial." So: SHOW ME leads by hand from the goal to the upgrade button and the reward.
+35. "Level cap 530, and dungeons all the way to that." So: 12 more lands with 48 more hidden dungeons, 178 new enemies, prestige from level 60 on.
+36. "Leaderboards don't update fast enough." So: seconds instead of minutes.
+37. "Raids where you can invite friends, 40 to 50 of them by level, four heroes each, 12 to 20 opponents, each one unique." So: 45 raids.
+38. "Show what you can get from each raid and dungeon, with rarity, and a big variety." So: the LOOT button, and at least 20 different drops
+    in every place. While at it: the best rarities were made rarer again in late places, because they had become common there.
 
 ## Ideas that were offered but not approved
 
@@ -69,6 +77,7 @@ Do not build these unless the owner asks:
 - Saving and loading with real DataStores, also when changing profiles
 - Real purchases of passes
 - Leaderboards, the boss of the week and guilds across several servers
+- Inviting Roblox friends to a raid, and being brought to their server
 - Duels, trades, raids, guilds and base visits between two real players
 - How the music sounds, and how smooth it is on a real phone
 

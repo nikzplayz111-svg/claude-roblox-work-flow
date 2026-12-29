@@ -29,8 +29,8 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 | `Services.CharacterService` | Levels, skills, evolution, prestige, awakening, release, teams |
 | `Services.InventoryService` | Wearing, upgrading, selling, bulk clean-up, crafting and the forge |
 | `Services.DungeonService` | Runs: builds rooms, simulates, holds the loot, pays out. Also Infinity |
-| `Services.LootService` | Drop tables |
-| `Services.RaidService` | Raid groups, fifteen rooms for up to four players, hired help for one player |
+| `Services.LootService` | Rolls the loot. The chances are in `ItemData.Drops` |
+| `Services.RaidService` | Raid groups, invitations (also from other servers), the rooms for up to four players, hired help for one player |
 | `Services.DuelService` | Duels against house teams or players on the same server |
 | `Services.TradeService` | Trading: any change removes both ready marks; then a pause and a second yes |
 | `Services.WeeklyService` | Boss of the week, damage shared by all servers |
@@ -70,34 +70,36 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - `Effects` + `Films`: everything that flies and flashes. Films are frame-by-frame pixel animations. `Effects` lowers its own
   amount when the frame rate drops, and `UI.low` (the FX button) lowers it further.
 - `Moves`: how fighters move when they attack. `Faces`: boss faces that react.
-- `Screens.Title`: the start screen, always first (`App.start`). The title drops in letter by letter, the team runs up to a gate with a dragon
-  behind it; a tap, space, enter or A shows the profiles, PLAY sends the team through the gate. `UI.bleed` lets it paint beside a phone's notch.
+- `Screens.Title`: the start screen, always first (`App.start`). The ground is cut open: people at work in the rooms under the grass, a dragon at the
+  bottom. The view climbs up, the title falls into the sky, PLAY sends the team down the shaft. Its pictures are in `UIAssets.TitleArt`. `UI.bleed` lets it paint beside a phone's notch.
   The tutorial and the daily gift wait until it is gone. With motion off it stands still. Making and opening profiles is shared with `Screens.Profiles`.
 - `Smithy`: draws the smithy from blocks (wall, furnace, anvil, tub, tool rack, soft light) for `Screens.Craft` and `Screens.Forge`.
 - `Board`: the battlefield is a flat board in the 3D world, filmed by the real camera. See "The camera" below.
 - `Screens.Battle`: plays the events back. The biggest client file.
-- `Guide` (tutorial), `Daily` (daily gift), `Duels` and `Social` (messages from other players), `Reveal` (big moments).
+- `LootList`: the LOOT window of dungeons and raids.
+- `Guide` (tutorial, and the short lessons that show how to do a goal, such as the first skill upgrade), `Daily` (daily gift), `Duels` and `Social` (messages from other players), `Reveal` (big moments).
 - `Songs`: the music. To change it, swap the ids there and nothing else. All songs come from Roblox's own free library.
 
 ## Content and numbers
 
 - 27,289 heroes: 180 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
-- 13,702 items, 156 enemies, 50 dungeons, 15,347 recipes.
+- 24,082 items, 334 enemies, 110 dungeons, 45 raids, 25,884 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
 - Ten finishes: Normal, Gold, Shadow, Neon, Ancient, Corrupted, Diamond, Rainbow, Galaxy, Cosmic.
-- Ten lands in order: forest, castle, crypt, desert, frozen, lava, cyber, sky, shadow, cosmic. Four hidden dungeons behind each. All 50 have
-  four difficulties.
-- Hero growth: level caps 20, 40, 60 by evolution; five awakening stars; five prestiges at +25% each.
+- 22 lands in order: forest, castle, crypt, desert, frozen, lava, cyber, sky, shadow, cosmic (level 1 to 52), then sunken, clockwork, toybox,
+  circus, sweets, dino, pirates, giant, scrap, peaks, oldgods, bottom (level 62 to 491, all in `DungeonData.DeepLands`). Four hidden dungeons
+  behind each. All 110 have four difficulties; the last one on Nightmare is level 540.
+- Hero growth: level caps 20, 40, 530 by evolution; skills up to 15; five awakening stars; five prestiges at +25% each, which take level
+  60, 120, 200, 300 and 400 (`Config.PRESTIGE_LEVELS`).
 - Player level 10 opens trading, after roughly half an hour of play.
-- Levels get slower on purpose. Heroes: `Config.xpForLevel` rises faster from level 15 (x1.5 at 30, x3 at 60). What dungeons pay follows
+- Levels get slower on purpose. Heroes: `Config.xpForLevel` rises faster from level 15: about 2.8 runs a level at 60, 3.5 at 200, 4.6 at the top. What dungeons pay follows
   `Config.xpBase`, the old curve; if both used the same one, the change would cancel itself out. The player's own level: `PlayerLevel.need`
-  (about 16 minutes for a level at 20, over an hour at 50), with bigger gifts later on. In bot runs heroes went from about one level per
-  run early on to one per five runs from level 50.
+  (about 16 minutes for a level at 20, over an hour at 50), with bigger gifts later on.
 
 ## The larger systems
 
-- **Hidden dungeons** (`DungeonData.Hidden`, their enemies in `HiddenFoes`): 40, four per land (`d.land`, `d.nr`). The first opens when the land is
+- **Hidden dungeons** (`DungeonData.Hidden`, their enemies in `HiddenFoes`, both in `DeepLands` for the later lands): 88, four per land (`d.land`, `d.nr`). The first opens when the land is
   cleared, each next one when the one before it is. They are never needed to go on. Each has its own boss, scenery, order of rooms,
   one rule for the whole run (`rule`, written in the ability language) and one thing it is best for (`pay`: more materials, more coins,
   only boots and so on). `tough` sets how hard its enemies are. Teams that just cleared the land won about 85, 65, 45 and 20 of 100 tries
@@ -112,13 +114,22 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   one rare blessing. Only in normal dungeons, never on treasure, and not offered in the very first run. Bots win 72% (elites 87%, bosses 68%);
   normal fights about 96%. At +40% HP there was no risk, bots that always took it did best.
 - **Stars** (`Dungeons.stars`, profile `stars`): win, no hero down after any fight, boss within 40 seconds of fight time. Saved as bits
-  per dungeon and difficulty. 3 gems each in the ten lands, 1 in hidden dungeons.
-- **Goals** (`Quests.journey`): 28 steps, from the free cases to the first prestige. The Home screen always shows the next one.
+  per dungeon and difficulty. 3 gems each in the lands, 1 in hidden dungeons.
+- **Goals** (`Quests.journey`): 44 steps, from the free cases to the bottom of the dungeon. Achievements have a screen of their own. The Home screen always shows the next one.
 - **Daily gifts** wait for a player who was away; nothing starts over. Claiming all three daily quests pays a bonus (`Quests.dailyAll`).
 - **Infinity dungeon** (`DungeonData.Endless`): deeper floors give more and rarer loot. A spin gives one blessing every three
   floors. Boss every tenth floor.
-- **Raids** (`DungeonData.Raids`): three fixed raids, plus the guild raid with three other places every week, as strong as the
-  heroes who enter.
+- **Raids** (`DungeonData.Raids`): 45, from level 8 to 530, plus the guild raid with three other places every week, as strong as the
+  heroes who enter. Each has three wings with a boss, its own rule, one thing it pays best and one prize nothing else drops (always on the
+  first win, 20% after). Four heroes per player, 12 to 20 enemies in every fight, played 1.5 times as fast. `Raids.POWER` sets the enemies by number of
+  players: many enemies need much health but soft hits. Simulated teams of the right level win about four of five, the last raid one of three.
+- **Raid invitations**: players on the same server get a question on screen; Roblox friends get Roblox's own message, whose launch data
+  carries server and group. `RaidService.arrive` sends them to the right server. Friends who are elsewhere can only be tried once published.
+- **What drops** (`ItemData.Drops`): chances for every room, read by the server and by the LOOT window. `Rarity.gearWeights` turns a place's
+  `shift` into rarities; the best rarities gain less per step, or late places would hand out Secrets. At least one Secret in a run of the first
+  land: 1 in 4,500 on Normal, 1 in 52 on Nightmare.
+- **Crowded fights**: with more than 12 fighters `Effects` turns calm (`fx.calm`): fewer numbers at once and skill effects on a few targets only.
+- **Leaderboards** (`BoardService`): a new score is written within seconds and read every 20 seconds while somebody looks.
 - **Boss of the week** (`DungeonData.WeekBoss`): changes Monday 00:00 UTC. Three attacks a day, sixty seconds each. Ten levels
   that all players beat together; each beaten level pays everyone who hit the boss. The total is spread over ten keys and
   written once a minute, to stay inside the DataStore limits. Last week's rewards can still be claimed.
@@ -131,9 +142,9 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Base** (`Shared.Base`): 8 rooms, 9 pieces of furniture, 7 heroes, 8 shelf places, 34 trophies that must be won.
 - **Forge** (`Shared.Smithing`): heat, hammer, quench. The server works the score out again from the raw taps. Bad work is never worse than
   quick craft.
-- **Recipes** (`ItemData.Recipes`): 15,347. One recipe, one fixed thing. Every one of the 8,640 pieces of gear has its own, at a rarity that
+- **Recipes** (`ItemData.Recipes`): 25,884. One recipe, one fixed thing. Every one of the 19,008 pieces of gear has its own, at a rarity that
   only depends on its id: in each place 210 Common, 210 Uncommon, 190 Rare, 120 Epic, 70 Legendary, 35 Mythic, 17 Divine, 8 Celestial,
-  3 Transcendent and 1 Secret. Ten relics from Legendary to Secret, 1,500 potions, 40 meals, 50 parts, 5 books and keys. `get(id)` builds a
+  3 Transcendent and 1 Secret. Every land's relic from Legendary to Secret, 1,500 potions, 88 meals, 98 parts, 6 books and keys. `get(id)` builds a
   recipe, `book(tab)` lists them for the screen, `maker(material)` finds what makes an ingredient.
 - **Special pieces, wonders and jokes** (`ItemData.Specials`): 100 special pieces (ten per place: a flail, a harpoon, a chainsaw) in 50 versions, so
   5,000; the version adds a second effect, fixes the rarity, and wants a fitting potion worked into the metal (a Venomous one takes Thorn
@@ -143,7 +154,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   cosmic Nightmare boss: strong wonders hold 1.1 to 1.9 times what gear of their own rarity does, the best Secret ones 2.3 to 3.1 times.
 - **What a rarity costs**, in runs of its dungeon: Rare about 2, Epic 4 to 8, Legendary 10 to 30, Mythic 25 to 110, Divine 40 and more,
   Transcendent about 200 Nightmare runs, Secret more still. Epic needs fine ingots, Legendary a perfect ingot and a boss mark (10% per boss on Normal, 40% on
-  Nightmare), Divine and up Nightmare Shards (one per Nightmare boss), Secret perfect ingots from all ten places. The bill is `BILL`.
+  Nightmare), Divine and up Nightmare Shards (one per Nightmare boss), Secret perfect ingots from ten places. The bill is `BILL`.
 - **Crafting rules** (`Shared.Crafting`, both sides use it): smith levels 1 to 20 (`profile.smith` is the XP). Rare opens at 4, Epic 8, Legendary
   12, Mythic 15, Divine 17, Celestial 18, Transcendent 19, Secret 20. Each level takes 2% off the coins. The first time a recipe is
   made counts double (`profile.made`). Up to 12 recipes can be pinned (`profile.pins`). The screen can make missing parts in one go.

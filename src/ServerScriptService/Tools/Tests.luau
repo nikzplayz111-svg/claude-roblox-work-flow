@@ -383,6 +383,10 @@ function Tests.run()
 			local LootService = require(Services.LootService)
 			local Tier = require(RS.Shared.Rarity)
 			local none = { loot = 0, coins = 0, xp = 0 }
+			local silly = {}
+			for _, joke in require(RS.ItemData.Specials).jokes do
+				silly[joke.id] = true
+			end
 			local function haul(floor: number): (number, number, boolean)
 				local d, diff = Endless.floor(floor)
 				local money, drops, fine = 0, 0, true
@@ -390,8 +394,8 @@ function Tests.run()
 					local l = LootService.room(d, diff, "boss", none)
 					money += l.coins
 					for _, item in l.items do
-						if not item.id:find("%.") then
-							continue -- a relic
+						if not item.id:find("%.") or silly[item.id] then
+							continue -- a relic, or something silly
 						end
 						drops += 1
 						fine = fine and Tier.index(item.r) >= Tier.index(Endless.bossGear(floor))
@@ -1112,7 +1116,8 @@ function Tests.extras()
 		for _ = 1, 200 do
 			for _, item in Loot.room(Dungeons.get("old_prison"), normal, "boss", none).items do
 				local def = Items.get(item.id)
-				kind = kind and (def.slot == "Armor" or def.relic ~= nil)
+				local extra = item.id:sub(1, 8) == "special." or item.id:sub(1, 5) == "joke."
+				kind = kind and (def.slot == "Armor" or def.relic ~= nil or extra)
 			end
 		end
 		check("the prison only gives armor", kind)
@@ -1130,7 +1135,7 @@ function Tests.extras()
 		for l = 1, 98 do
 			slower = slower and Config.xpForLevel(l + 1) / Config.xpBase(l + 1) >= Config.xpForLevel(l) / Config.xpBase(l) - 0.01 and PlayerLevel.need(l + 1) > PlayerLevel.need(l)
 		end
-		check("every level takes longer", slower and Config.xpForLevel(10) == Config.xpBase(10) and Config.xpForLevel(60) > 2.5 * Config.xpBase(60))
+		check("every level takes longer", slower and Config.xpForLevel(10) == Config.xpBase(10) and Config.xpForLevel(60) > 1.1 * Config.xpBase(60))
 		check("trading still opens after half an hour", PlayerLevel.minutesToTrade(0) >= 25 and PlayerLevel.minutesToTrade(0) <= 35, PlayerLevel.minutesToTrade(0))
 		local books = p.mats.tome_large or 0
 		local from = PlayerLevel.of(p.pxp)
@@ -1391,6 +1396,214 @@ function Tests.profiles()
 		fine = fine and math.abs(sum - 100) < 1e-6
 	end
 	check("every case's odds make 100%", fine)
+	return result()
+end
+
+-- Raids, invitations, the loot list, levels up to the last cap. Up to a minute. Not at the same time
+-- as another check that plays raids.
+function Tests.raids()
+	local check, result = checker()
+	local call = Bot.call
+	local Raids = require(RS.DungeonData.Raids)
+	local Dungeons = require(RS.DungeonData.Dungeons)
+	local Enemies = require(RS.DungeonData.Enemies)
+	local Drops = require(RS.ItemData.Drops)
+	local Quests = require(RS.QuestData.Quests)
+	local Progress = require(RS.Shared.Progress)
+	local Dungeon = require(Services.DungeonService)
+	local Loot = require(Services.LootService)
+	local Raid = require(Services.RaidService)
+
+	-- the list
+	check("between 40 and 50 raids", #Raids.list >= 40 and #Raids.list <= 50, #Raids.list)
+	local ids, names, prizes, looks, climbs, last = {}, {}, {}, {}, true, 0
+	local twice, wrong = {}, {}
+	for _, raid in Raids.list do
+		local look = table.concat(raid.wings, " ") .. " " .. #raid.rooms
+		if ids[raid.id] or names[raid.name] or prizes[raid.prize] or looks[look] then
+			table.insert(twice, raid.id)
+		end
+		ids[raid.id], names[raid.name], prizes[raid.prize], looks[look] = true, true, true, true
+		climbs, last = climbs and raid.level > last, raid.level
+		local item = Items.get(raid.prize)
+		if #raid.wings ~= 3 or not item or not raid.rule and Dungeons.bestFor(raid) == "" or raid.rooms[#raid.rooms] ~= "boss" then
+			table.insert(wrong, raid.id)
+		end
+	end
+	check("every raid is its own", #twice == 0, table.concat(twice, " "))
+	check("every raid is complete", #wrong == 0, table.concat(wrong, " "))
+	check("raids go from the start to the last level", climbs and Raids.list[1].level <= 10 and last >= 500 and last <= Config.LEVEL_CAPS[3], last)
+	local crowd, odd = true, ""
+	for _, raid in Raids.list do
+		for index, kind in raid.rooms do
+			if kind == "treasure" then
+				continue
+			end
+			local dungeon, difficulty = Raids.room(raid, index)
+			for teams = 2, Raids.MAX_PLAYERS do
+				local n = Raids.foes(raid, index, teams)
+				local foes = Dungeon.enemies(dungeon, difficulty, kind, 1, Random.new(index), { foes = n, tough = 1, hit = 1, boss = 1 })
+				local bosses = 0
+				for _, f in foes do
+					bosses += f.defId == dungeon.boss and 1 or 0
+				end
+				if #foes < 12 or #foes > 20 or bosses ~= (kind == "boss" and 1 or 0) then
+					crowd, odd = false, raid.id .. " " .. index .. ": " .. #foes
+				end
+			end
+		end
+	end
+	check("12 to 20 enemies in every fight", crowd, odd)
+
+	-- groups and invitations
+	local function hero(k: number, level: number): (any, any)
+		local pl, p = Bot.new(3200 + k)
+		pl.DisplayName = "Raider" .. k
+		p.pxp = 5000
+		for i, id in { "captain_ada", "theo", "sumi", "solace", "velvet" } do
+			local uid = Economy.addCharacter(pl, id, "Normal")
+			p.chars[uid].lv, p.chars[uid].ev, p.chars[uid].st, p.chars[uid].sk = level, 2, 5, 5
+			p.teams[1].slots[i] = uid
+		end
+		return pl, p
+	end
+	local a, pa = hero(1, 60)
+	local b, pb = hero(2, 60)
+	local c = hero(3, 60)
+	pa.cleared.forest, pb.cleared.forest = 1, 1
+	check("no group, no invitation", not Raid.invite(a, b))
+	assert(call(a, "raid.create", { raid = "vault" }))
+	check("someone who has not unlocked it cannot be invited", not Raid.invite(a, c))
+	check("an invitation goes out", (Raid.invite(a, b)))
+	check("but not twice in a row", not Raid.invite(a, b))
+	check("nobody invites themselves or a stranger", not Raid.invite(a, a) and not Raid.invite(a, {}) and not call(a, "raid.invite", { id = "x" }) and not call(a, "raid.invite", {}))
+	check("a guest joins the group", call(b, "raid.join", { id = Raid._groups[a].id }) and #Raid._groups[a].members == 2)
+	check("someone in a group cannot be invited", not Raid.invite(b, a))
+	assert(call(a, "raid.start"))
+	local run = Dungeon._runs[a]
+	local four = 0
+	for _, m in run.team do
+		four += m and 1 or 0
+	end
+	check("four heroes for each player", four == Raids.HEROES and Raids.HEROES == 4, four)
+	call(a, "run.leave", {})
+	call(b, "run.leave", {})
+	-- the prize
+	local function count(p: any, id: string): number
+		local n = 0
+		for _, item in p.items do
+			n += item.id == id and 1 or 0
+		end
+		return n
+	end
+	local prize = Raids.byId.vault.prize
+	local rooms, wins = Bot.raid({ a }, "vault")
+	check("the first win always brings the prize", wins == 1 and count(pa, prize) == 1, rooms .. " " .. wins .. " " .. count(pa, prize))
+	check("and gems, once", Raids.gems(Raids.byId.vault, true) > 4 * Raids.gems(Raids.byId.vault, false))
+	for _, pl in { a, b, c } do
+		Raid.cleanup(pl)
+		Data._profiles[pl], Data._marks[pl] = nil, nil
+	end
+
+	-- what the loot window says is what drops
+	local none = { loot = 0, coins = 0, xp = 0 }
+	local function compare(id: string, difficulty: string): string?
+		local d, info = Dungeons.get(id), Dungeons.difficulties[difficulty]
+		local steps = {}
+		for _, kind in Dungeons.rooms(d, info) do
+			table.insert(steps, { dungeon = d, difficulty = info, kind = kind })
+		end
+		local list = Drops.list(steps)
+		local N, seen = 3000, {}
+		for n = 1, N do
+			local got = {}
+			for _, s in steps do
+				local l = Loot.room(s.dungeon, s.difficulty, s.kind, none)
+				for key in l.mats do
+					got[key] = true
+				end
+				for _, item in l.items do
+					local def = Items.get(item.id)
+					got[item.id:sub(1, 8) == "special." and "item" or (def.relic or item.id:sub(1, 5) == "joke.") and "item:" .. item.id or "slot:" .. def.slot] = true
+				end
+			end
+			for key in got do
+				seen[key] = (seen[key] or 0) + 1
+			end
+			if n % 500 == 0 then
+				task.wait()
+			end
+		end
+		for _, section in list.sections do
+			for _, row in section.rows do
+				if row.thing then -- one of the special pieces: counted together as "item"
+					continue
+				end
+				local real, sigma = (seen[row.name] or 0) / N, math.sqrt(row.chance * (1 - row.chance) / N)
+				if math.abs(real - row.chance) > 4.5 * sigma + 0.002 then
+					return row.name .. ": says " .. row.chance .. ", is " .. real
+				end
+				seen[row.name] = nil
+			end
+		end
+		seen.item = nil
+		local extra = next(seen)
+		return extra and "not listed: " .. extra or nil
+	end
+	for _, what in { { "forest", "Normal" }, { "bottom", "Expert" }, { "mushroom_cellar", "Nightmare" } } do
+		local problem = compare(what[1], what[2])
+		check("the loot list is honest: " .. what[1], problem == nil, problem)
+	end
+	local kinds, thin = 0, ""
+	for _, d in Dungeons.list do
+		local list, n = Drops.list({ { dungeon = d, difficulty = Dungeons.difficulties.Normal, kind = "boss" } }), 0
+		for _, section in list.sections do
+			n += #section.rows
+		end
+		if n < 20 then
+			kinds, thin = kinds + 1, d.id .. " " .. n
+		end
+	end
+	check("every land drops many things", kinds == 0, thin)
+	local function secret(name: string): number
+		local info, steps = Dungeons.difficulties[name], {}
+		for _, kind in Dungeons.rooms(Dungeons.list[1], info) do
+			table.insert(steps, { dungeon = Dungeons.list[1], difficulty = info, kind = kind })
+		end
+		return Drops.list(steps).rarity.Secret
+	end
+	check("Secret gear stays rare, and harder means more of it", secret("Nightmare") < 0.03 and secret("Nightmare") > secret("Expert") and secret("Expert") > secret("Advanced") and secret("Advanced") > secret("Normal") and secret("Normal") < 0.001, secret("Nightmare"))
+
+	-- levels
+	check("the last cap is 530", Config.LEVEL_CAPS[3] == 530)
+	local deepest = 0
+	for _, d in Dungeons.hidden do
+		deepest = math.max(deepest, Dungeons.levelOf(d, Dungeons.difficulties.Nightmare))
+	end
+	check("dungeons go all the way", deepest >= 530, deepest)
+	local grows = true
+	for l = 1, 528 do
+		grows = grows and Config.xpForLevel(l + 1) >= Config.xpForLevel(l)
+	end
+	check("no level is quicker than the one before", grows)
+	local pl, p = hero(4, 39)
+	local uid = p.teams[1].slots[1]
+	local hc = p.chars[uid]
+	hc.ev, hc.lv, hc.pr = 2, Config.PRESTIGE_LEVELS[1] - 1, 0
+	p.coins, p.essence = 1e7, 1e5
+	check("prestige has a level to reach", not call(pl, "char.prestige", { uid = uid }) and Progress.prestigeLevel(hc) == Config.PRESTIGE_LEVELS[1])
+	hc.lv += 1
+	check("and works from there", call(pl, "char.prestige", { uid = uid }) and hc.pr == 1 and Progress.prestigeLevel(hc) == Config.PRESTIGE_LEVELS[2])
+	local level = 0
+	for _, q in Quests.achievements do
+		level = q.stat == "toplevel" and math.max(level, q.goal) or level
+	end
+	p.mats.tome_life = 5000
+	hc.lv, hc.xp = 1, 0
+	hc.ev = 2
+	call(pl, "char.study", { uid = uid, mat = "tome_life" })
+	check("the highest level is remembered", level == 530 and hc.lv > 1 and p.stats.toplevel == hc.lv, tostring(p.stats.toplevel) .. " " .. hc.lv)
+	Data._profiles[pl], Data._marks[pl] = nil, nil
 	return result()
 end
 

@@ -143,10 +143,10 @@ function Battle.build(ctx: any, params: any)
 		UI.tip(cell, "<b>" .. boon.name .. "</b>\n" .. (boon.text or Describe.hooks(Ability.parseHooks(boon.hooks))))
 		blessed += 1
 	end
-	if not duel and not raid and not infinity and dungeon.rule then
+	if not duel and not infinity and (raid or dungeon).rule then
 		local cell = UI.panel(hud, { left + 96 + #run.rooms * 27, 25, 23, 22 }, { color = Theme.slot, edge = Theme.bad, notch = 2, flat = true })
 		UI.icon(cell, "scroll", 0xFF7272, { "c", "c", 18, 18 })
-		UI.tip(cell, "<b>Rule of this place</b>\n" .. table.concat(Dungeons.ruleText(dungeon, Describe.hooks), "\n"))
+		UI.tip(cell, "<b>Rule of this place</b>\n" .. table.concat(Dungeons.ruleText(raid or dungeon, Describe.hooks), "\n"))
 		blessed = 1
 	end
 	local right = UI.topRight + 10
@@ -1190,7 +1190,7 @@ function Battle.build(ctx: any, params: any)
 		local hx, hy = hand(u)
 		for _, id in targets do
 			local t = units[id]
-			if t and shown < 5 then
+			if t and shown < (not fx.calm and 5 or ult and 3 or 2) then
 				shown += 1
 				local tx, ty = center(t)
 				fx.after((shown - 1) * 0.05, function()
@@ -1503,7 +1503,7 @@ function Battle.build(ctx: any, params: any)
 				table.insert(standing, u)
 			end
 		end
-		local crowd = math.clamp(12 / math.max(#standing, 1), 0.75, 1) -- a full raid has less room each
+		local crowd = math.clamp(12 / math.max(#standing, 1), 0.55, 1) -- a full raid has less room each
 		for _ = 1, 2 do
 			for i, a in standing do
 				for j = i + 1, #standing do
@@ -1843,6 +1843,7 @@ function Battle.build(ctx: any, params: any)
 			end
 			bars(addUnit(v))
 		end
+		fx.calm = #room.views > 12
 		buildCards(room.views)
 		for _, u in units do
 			bars(u)

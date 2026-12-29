@@ -305,7 +305,7 @@ function State.journeyStep(): any
 end
 
 -- Number of rewards waiting, for menu badges.
-function State.claimable(): (number, number)
+function State.claimable(): (number, number, number)
 	local p = State.p
 	local quests, book = 0, 0
 	for _, q in Quests.daily do
@@ -321,9 +321,10 @@ function State.claimable(): (number, number)
 		local _, ready = State.quest(step)
 		quests += ready and 1 or 0
 	end
+	local achievements = 0
 	for _, q in Quests.achievements do
 		local _, ready = State.quest(q)
-		quests += ready and 1 or 0
+		achievements += ready and 1 or 0
 	end
 	if not p.login.claimed then
 		quests += 1
@@ -334,7 +335,7 @@ function State.claimable(): (number, number)
 			book += 1
 		end
 	end
-	return quests, book + #State.readySets()
+	return quests, book + #State.readySets(), achievements
 end
 
 return State

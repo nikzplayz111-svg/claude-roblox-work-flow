@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The hidden dungeons: four behind each of the ten lands. The first opens when the land is
+	The hidden dungeons: four behind each land. Those of the lands past level 60 are in DeepLands. The first opens when the land is
 	cleared, each next one when the one before it is. They drop what their land drops, but every
 	one has its own boss, rule, order of rooms and thing it is best for.
 		rule   { all = hooks for everybody, team = hooks for the player's heroes, foes = hooks for enemies }
@@ -122,5 +122,8 @@ Hidden.list = {
 			desc = "Nobody has drawn this part yet.", palette = { 0x8A8FA5, 0xB5BACB, 0xDDE1EC, 0xF2F2F7, 0x33334A }, rule = { all = "always: dmg 25" }, pay = { shift = 1, marks = 2 } },
 	},
 } :: { [string]: { any } }
+for land, list in require(script.Parent.DeepLands).hidden do
+	Hidden.list[land] = list
+end
 
 return Hidden

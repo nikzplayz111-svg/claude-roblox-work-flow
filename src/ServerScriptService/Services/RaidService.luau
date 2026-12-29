@@ -1,13 +1,16 @@
 --!strict
 --[[
-	Raids: a group forms, the leader starts, and the server runs fifteen rooms for everyone at
-	once. Each room is simulated a single time and sent to each member with their own heroes
+	Raids: a group forms, the leader starts, and the server runs all rooms for everyone at once.
+	Members can invite players on this server, and friends who are elsewhere: whoever comes in
+	through such an invitation is brought to the right server and asked to join. Each room is simulated a single time and sent to each member with their own heroes
 	marked. The next room begins when every member is ready, or when time runs out, so one
 	sleeping player cannot hold up the rest. Someone who leaves is paid for what was cleared;
 	their heroes stay until the end.
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
 local Combat = game:GetService("ServerScriptService").Combat
 local Data = require(script.Parent.DataService)
 local DungeonService = require(script.Parent.DungeonService)
@@ -17,8 +20,11 @@ local UnitBuilder = require(Combat.UnitBuilder)
 local Cases = require(RS.CaseData.Cases)
 local Characters = require(RS.CharacterData.Characters)
 local Raids = require(RS.DungeonData.Raids)
+local Dungeons = require(RS.DungeonData.Dungeons)
+local Items = require(RS.ItemData.Items)
 local WeekBoss = require(RS.DungeonData.WeekBoss)
 local Config = require(RS.Shared.Config)
+local Progress = require(RS.Shared.Progress)
 local Synergy = require(RS.Shared.Synergy)
 local Rng = require(RS.Shared.Rng)
 local Push = RS.Remotes.Push :: RemoteEvent
@@ -27,13 +33,12 @@ local RaidService = { handlers = {} :: { [string]: any } }
 local H = RaidService.handlers
 local groups: { [Player]: any } = {} -- by member
 local called: { [Player]: number } = {}
+local asked: { [Player]: { [number]: number } } = {} -- group id -> when they may be asked again
 local rng = Random.new()
 local nextId = 0
 
 local AFK_SECONDS = 30
--- How much tougher enemies are, by number of teams, and how many more there are. Checked
--- with Tools.Bot. Four teams bring three heroes each, so they have fewer team bonuses.
-RaidService.tune = { tough = { 2.1, 2.1, 1.95, 1.75 }, more = 2 }
+local ASK_SECONDS = 40
 
 local function push(player: Player, kind: string, data: any)
 	if player.Parent == Players then
@@ -46,7 +51,7 @@ local function describe(group: any): any
 	for i, m in group.members do
 		members[i] = { id = m.UserId, name = m.DisplayName, iron = Data.get(m) and Data.get(m).iron or nil }
 	end
-	return { id = group.id, raid = group.raid.id, guild = group.guild, guildName = group.guildName, leader = group.members[1].UserId, members = members, started = group.started }
+	return { id = group.id, job = game.JobId, raid = group.raid.id, guild = group.guild, guildName = group.guildName, leader = group.members[1].UserId, members = members, started = group.started }
 end
 
 local function tell(group: any)
@@ -137,13 +142,106 @@ H["raid.join"] = function(player: Player, a: any)
 	return false, "That group is gone."
 end
 
+-- Why someone cannot come along, or nil.
+local function barred(group: any, other: Player): string?
+	local p = Data.get(other)
+	return groups[other] and "In another group"
+		or DungeonService.inRun(other) and "In a dungeon"
+		or not Raids.isUnlocked(p.cleared, group.raid.id) and "Has not cleared " .. Dungeons.get(group.raid.unlock).name
+		or group.guild and p.guild.id ~= group.guild and "Not in your guild"
+		or nil
+end
+
+-- Everyone on this server who is not in the group yet.
+H["raid.people"] = function(player: Player)
+	local group, list = groups[player], {}
+	if not group then
+		return false, "Start a group first."
+	end
+	for _, other in Players:GetPlayers() do
+		if not table.find(group.members, other) and Data.get(other) then
+			table.insert(list, { id = other.UserId, name = other.DisplayName, iron = Data.get(other).iron or nil, why = barred(group, other) })
+		end
+	end
+	return true, { players = list }
+end
+
+function RaidService.invite(player: Player, other: Player): (boolean, any)
+	local group = groups[player]
+	if not group or group.started then
+		return false, "Start a group first."
+	elseif #group.members >= Raids.MAX_PLAYERS then
+		return false, "Your group is full."
+	elseif other == player or not Data.get(other) then
+		return false, "They have left."
+	end
+	local why = barred(group, other)
+	if why then
+		return false, other.DisplayName .. ": " .. why .. "."
+	end
+	asked[other] = asked[other] or {}
+	if (asked[other][group.id] or 0) > os.clock() then
+		return false, "Already asked. Give them a moment."
+	end
+	asked[other][group.id] = os.clock() + ASK_SECONDS
+	push(other, "raidAsk", { id = group.id, raid = group.raid.id, name = player.DisplayName, seconds = ASK_SECONDS - 5 })
+	return true, {}
+end
+
+H["raid.invite"] = function(player: Player, a: any)
+	for _, other in Players:GetPlayers() do
+		if other.UserId == a.id then
+			return RaidService.invite(player, other)
+		end
+	end
+	return false, "They have left."
+end
+
+--[[ Someone came in through a friend's invitation. The launch data says which server and group.
+	Roblox may put them on another server than their friend, so they are sent on once. ]]
+function RaidService.arrive(player: Player)
+	local text = ""
+	for _ = 1, 8 do -- it can take a few seconds to show up
+		text = player:GetJoinData().LaunchData or ""
+		if text ~= "" or player.Parent ~= Players then
+			break
+		end
+		task.wait(1)
+	end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, text)
+	if not ok or type(data) ~= "table" or type(data.raid) ~= "number" or type(data.job) ~= "string" then
+		return
+	end
+	if data.job ~= game.JobId then
+		local came = player:GetJoinData().TeleportData
+		if data.job ~= "" and not (type(came) == "table" and came.raid) then
+			local options = Instance.new("TeleportOptions")
+			options.ServerInstanceId = data.job
+			options:SetTeleportData({ raid = data.raid })
+			pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player }, options)
+		end
+		return
+	end
+	RaidService.welcome(player, data.raid)
+end
+
+function RaidService.welcome(player: Player, id: number)
+	for _, group in groups do
+		if group.id == id and not group.started and not groups[player] then
+			push(player, "raidAsk", { id = id, raid = group.raid.id, name = group.members[1].DisplayName, seconds = 120 })
+			return
+		end
+	end
+	push(player, "notice", { text = "Your friend's raid has already started. Meet them at RAIDS for the next one." })
+end
+
 H["raid.quit"] = function(player: Player)
 	drop(player)
 	return true, {}
 end
 
 -- a raid on your own gets a hired team, so it is never out of reach
-local function hired(run: any): any
+local function hired(run: any, land: string): any
 	local levels, n = 0, 0
 	for _, m in run.team do
 		if m then
@@ -155,18 +253,29 @@ local function hired(run: any): any
 	for _, m in run.team do
 		best = m and math.max(best, table.find({ "Common", "Uncommon", "Rare", "Epic" }, Characters.get(m.inst.id).rarity) or 4) or best
 	end
-	local team, stats, used = {}, {}, {}
-	while #team < Config.TEAM_SIZE do
+	local team, stats, used, items = {}, {}, {}, {}
+	local lv = math.max(math.floor(levels / n), 1)
+	while #team < Raids.HEROES do
 		local pool = Cases.pools.everyone[({ "Common", "Uncommon", "Rare", "Epic" })[math.clamp(best - rng:NextInteger(0, 1), 1, 4)]]
 		local id = pool[rng:NextInteger(1, #pool)]
 		if not used[id] then
 			used[id] = true
 			local uid = "h" .. #team + 1
-			table.insert(team, { uid = uid, inst = { id = id, v = "Normal", lv = math.max(math.floor(levels / n), 1), xp = 0, st = 0, ev = 0, sk = 2, eq = {} } })
+			-- as good as an ordinary team of that level
+			local inst: any = { id = id, v = "Normal", lv = lv, xp = 0, st = 0, ev = lv > Config.LEVEL_CAPS[2] and 2 or lv > Config.LEVEL_CAPS[1] and 1 or 0, sk = 2, eq = {} }
+			inst.sk = math.max(math.floor(Progress.skillCap(inst) * 0.7), 1)
+			for place, slot in { Weapon = "Weapon", Gear1 = "Helmet", Gear2 = "Armor" } do
+				local item = Loot.gear(land, 0, slot)
+				if Items.canEquip(item.id, Characters.get(id).role) then
+					item.r, item.lv = "Uncommon", 2
+					items[uid .. place], inst.eq[place] = item, uid .. place
+				end
+			end
+			table.insert(team, { uid = uid, inst = inst })
 			stats[uid] = { dealt = 0, healed = 0, taken = 0, kills = 0 }
 		end
 	end
-	return { team = team, stats = stats, formation = Rng.pick(rng, Synergy.formationOrder), extra = {}, items = {}, taken = {} }
+	return { team = team, stats = stats, formation = Rng.pick(rng, Synergy.formationOrder), extra = {}, items = items, taken = {} }
 end
 
 -- The rooms, one after another. Returns nothing; everyone is paid through finish.
@@ -181,8 +290,7 @@ local function play(raid: any)
 		end
 		return out
 	end
-	local tune = RaidService.tune
-	local tough = tune.tough[#raid.runs]
+	local power = Raids.strength(data, raid.runs[2].player and #raid.runs or 1)
 	for index = 1, #data.rooms do
 		local kind = data.rooms[index]
 		local dungeon, difficulty = Raids.room(data, index)
@@ -202,7 +310,7 @@ local function play(raid: any)
 					table.insert(units, u)
 				end
 			end
-			for _, foe in DungeonService.enemies(dungeon, difficulty, kind, 1, rng, { tough = tough, more = tune.more }) do
+			for _, foe in DungeonService.enemies(dungeon, difficulty, kind, 1, rng, { foes = Raids.foes(data, index, teams), tough = power.tough, hit = power.hit, boss = power.boss }) do
 				table.insert(units, foe)
 			end
 			result = Simulator.run({ units = units, seed = rng:NextInteger(1, 2 ^ 31 - 1), budget = 0.006 })
@@ -299,14 +407,16 @@ H["raid.start"] = function(player: Player)
 		data = Raids.guild(WeekBoss.week(), levels / math.max(n, 1))
 	end
 	local raid: any = { data = data, runs = {}, names = {}, boons = { taken = {}, mode = "infinity" } }
-	local teams = math.max(#group.members, 2)
 	for i, m in group.members do
-		local run, none = DungeonService.prepare(m, Raids.heroes[teams])
+		local run, none = DungeonService.prepare(m, Raids.HEROES)
 		if not run then
 			return false, m == player and none or m.DisplayName .. " has no team yet."
 		end
 		run.mode, run.player, run.member, run.items = "raid", m, i, Data.get(m).items
-		run.raidId, run.raidTier, run.rooms, run.difficultyName = data.id, data.i, data.rooms, "Raid"
+		for _, h in Dungeons.ruleHooks(data, "team") do
+			table.insert(run.extra, h)
+		end
+		run.raidId, run.rooms, run.difficultyName = data.id, data.rooms, "Raid"
 		run.dungeon, run.difficulty = Raids.room(data, 1)
 		run.startedAt, run.minTime = os.clock(), 1e9 -- nothing to bank before the first room
 		run.next = function(a: any)
@@ -319,9 +429,10 @@ H["raid.start"] = function(player: Player)
 		raid.runs[i], raid.names[i] = run, m.DisplayName
 	end
 	if #raid.runs == 1 then
-		local help = hired(raid.runs[1])
+		local help = hired(raid.runs[1], data.land.id)
 		help.member = 2
-		raid.runs[2], raid.names[2] = help, "Hired help"
+		help.extra = Dungeons.ruleHooks(data, "team")
+		raid.runs[2], raid.names[2] = help, "Hired"
 	end
 	group.started = true
 	for _, run in raid.runs do
@@ -349,9 +460,10 @@ end
 
 function RaidService.cleanup(player: Player)
 	drop(player)
-	called[player] = nil
+	called[player], asked[player] = nil, nil
 end
 
 RaidService._groups = groups
+RaidService._hired = hired
 
 return RaidService

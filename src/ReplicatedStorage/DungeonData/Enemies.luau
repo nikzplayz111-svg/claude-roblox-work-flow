@@ -120,6 +120,15 @@ for id, r in HiddenFoes.bosses do
 	bosses[id] = r
 end
 
+-- the lands past level 60
+local DeepLands = require(script.Parent.DeepLands)
+for id, r in DeepLands.foes do
+	rows[id] = r
+end
+for id, r in DeepLands.bosses do
+	bosses[id] = r
+end
+
 local Enemies = { byId = {} :: { [string]: any }, errors = {} :: { string } }
 
 local function build(id: string, r: { any }, boss: boolean, giant: boolean?): any

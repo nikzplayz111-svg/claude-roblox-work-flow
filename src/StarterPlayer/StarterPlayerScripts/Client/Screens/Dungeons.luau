@@ -9,6 +9,7 @@ local State = require(Client.State)
 local Scene = require(Client.Scene)
 local Sprite = require(Client.Sprite)
 local Cards = require(Client.Cards)
+local LootList = require(Client.LootList)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Enemies = require(RS.DungeonData.Enemies)
 local Items = require(RS.ItemData.Items)
@@ -210,7 +211,7 @@ function Screen.build(ctx: any, params: any)
 				draw()
 			end })
 			UI.text(b.body, name:upper(), { 0, tight and 6 or 8, 0, 12 }, { font = "title", size = 9, align = "c", color = on and Theme.ink or unlocked and Theme.hex(info.color) or Theme.muted })
-			UI.text(b.body, unlocked and "Level " .. d.level + info.levels or "Locked", { 0, tight and 21 or 23, 0, 16 }, { size = 15, align = "c", color = on and Theme.ink or Theme.muted })
+			UI.text(b.body, unlocked and "Level " .. Dungeons.levelOf(d, info) or "Locked", { 0, tight and 21 or 23, 0, 16 }, { size = 15, align = "c", color = on and Theme.ink or Theme.muted })
 		end
 		y += tight and 48 or 54
 
@@ -225,13 +226,22 @@ function Screen.build(ctx: any, params: any)
 		for _, m in d.evo do
 			table.insert(drops, m)
 		end
-		for _, id in drops do
+		local wide = ph >= 160 -- room for a proper button below
+		-- without that room the LOOT button stands beside the icons, and its window shows the rest
+		local fit = wide and #drops or math.clamp(math.floor((half - 102) / 46) - 1, 1, #drops)
+		for i, id in drops do
+			if i > fit then
+				break
+			end
 			local m = Materials.get(id)
 			local cell = UI.panel(a, { x, 28, 42, 42 }, { color = Theme.slot, notch = 2, flat = true })
 			UI.icon(cell, m.icon, m.color, { "c", "c", 32, 32 })
 			UI.tip(cell, "<b>" .. m.name .. "</b>\n" .. m.desc)
 			x += 46
 		end
+		local more = UI.button(a, wide and { 10, -10, -10, 44 } or { -8, 28, math.min(half - x - 58, 110), 42 }, { text = wide and "SEE ALL LOOT" or "LOOT", name = "Loot", size = 10, icon = (wide or half - x > 150) and "chest" or nil, iconColor = 0xF2BE2E, iconSize = 28, kind = "plain", tip = "Everything this dungeon can drop, with the chances", onClick = function()
+			LootList.dungeon(d, difficulty)
+		end })
 		local relic = Items.get(Items.relicByDungeon[d.land or d.id])
 		local cell = UI.panel(a, { x, 28, 42, 42 }, { color = Theme.slot, edge = Theme.gold, notch = 2, flat = true })
 		UI.icon(cell, relic.icon, relic.color, { "c", "c", 32, 32 })

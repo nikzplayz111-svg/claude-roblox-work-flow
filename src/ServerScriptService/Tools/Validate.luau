@@ -21,6 +21,8 @@ local IconArt = require(RS.UIAssets.IconArt) :: any
 local Shop = require(RS.ItemData.Shop)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Enemies = require(RS.DungeonData.Enemies)
+local Raids = require(RS.DungeonData.Raids)
+local Drops = require(RS.ItemData.Drops)
 local Cases = require(RS.CaseData.Cases)
 local Quests = require(RS.QuestData.Quests)
 local LookSpec = require(RS.UIAssets.LookSpec)
@@ -391,6 +393,38 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 			bad("dungeon " .. d.id, "has no relic or gear origins")
 		end
 	end
+	-- raids, and what everything drops
+	for _, raid in Raids.list do
+		local where = "raid " .. raid.id
+		if not Items.get(raid.prize) then
+			bad(where, "unknown prize " .. raid.prize)
+		end
+		if raid.icon and not IconArt[raid.icon] then
+			bad(where, "unknown icon " .. raid.icon)
+		end
+		for _, side in { "team", "foes" } do
+			local ok, hooks = pcall(Dungeons.ruleHooks, raid, side)
+			if not ok then
+				bad(where, "bad rule: " .. tostring(hooks))
+			else
+				checkHooks(where, hooks)
+			end
+		end
+	end
+	info.raids = #Raids.list
+	for _, d in places do
+		local steps = {}
+		for _, kind in { "battle", "elite", "treasure", "boss" } do
+			table.insert(steps, { dungeon = d, difficulty = Dungeons.difficulties.Expert, kind = kind })
+		end
+		for _, section in Drops.list(steps).sections do
+			for _, row in section.rows do
+				if row.key and not Materials.get(row.key) or row.item and not Items.get(row.item) then
+					bad("dungeon " .. d.id, "drops unknown " .. row.name)
+				end
+			end
+		end
+	end
 	local boonIds = {}
 	for _, b in Dungeons.boons do
 		if boonIds[b.id] or not Dungeons.boonTiers[b.tier] or not (b.hooks or b.heal) then
@@ -483,7 +517,7 @@ end
 
 function Validate.report(echoes: number?): string
 	local problems, info = Validate.run(echoes)
-	local head = `{info.characters} characters ({info.sources.authored} authored, {info.sources.job} working people, {info.sources.echo} Echoes), {info.items} items, {info.enemies} enemies, {info.dungeons} dungeons, {info.recipes} recipes`
+	local head = `{info.characters} characters ({info.sources.authored} authored, {info.sources.job} working people, {info.sources.echo} Echoes), {info.items} items, {info.enemies} enemies, {info.dungeons} dungeons, {info.raids} raids, {info.recipes} recipes`
 	if info.echoStress then
 		head ..= `, {info.echoStress} generated in the stress test`
 	end

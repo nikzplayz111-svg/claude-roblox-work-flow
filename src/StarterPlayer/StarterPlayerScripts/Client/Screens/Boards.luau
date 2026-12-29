@@ -1,5 +1,6 @@
 --!strict
 -- Leaderboards: deepest infinity floor, rarest hero, and damage to the boss of the week.
+local HttpService = game:GetService("HttpService")
 local RS = game:GetService("ReplicatedStorage")
 local Client = script.Parent.Parent
 local UI = require(Client.UI)
@@ -102,14 +103,19 @@ function Screen.build(ctx: any, params: any)
 		draw()
 	end, 10)
 	draw()
+	-- asks every few seconds, draws only what is new
 	task.spawn(function()
+		local shown = ""
 		while ctx.alive() do
 			local ok, r = State.request("board.open", nil, data ~= nil)
 			if ok and ctx.alive() then
-				data = r
-				draw()
+				local now = HttpService:JSONEncode(r)
+				if now ~= shown then
+					shown, data = now, r
+					draw()
+				end
 			end
-			task.wait(60)
+			task.wait(5)
 		end
 	end)
 end

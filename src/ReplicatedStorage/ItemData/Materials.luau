@@ -29,6 +29,30 @@ local list: { [string]: { any } } = {
 	night_pearl = { "Night Pearl", "material", "Rare", "orb", "navy", "Darkness with a polish. Shadow Realm.", 80 },
 	star_grit = { "Star Grit", "material", "Common", "dust", "violet", "Gets everywhere. Cosmic Dimension.", 22 },
 	cosmic_crystal = { "Cosmic Crystal", "material", "Rare", "gem", "pink", "Refracts tomorrow. Cosmic Dimension.", 92 },
+	sea_glass = { "Sea Glass", "material", "Common", "shard", "mint", "It used to be a window. Sunken City.", 24 },
+	black_pearl = { "Black Pearl", "material", "Rare", "orb", "black", "The oyster did not give it up gladly. Sunken City.", 104 },
+	brass_cog = { "Brass Cog", "material", "Common", "gear", "gold", "Fits everything, except the thing you need. Clockwork Town.", 26 },
+	steel_spring = { "Steel Spring", "material", "Rare", "ring", "slate", "Point it away from your face. Clockwork Town.", 116 },
+	toy_block = { "Toy Block", "material", "Common", "box", "red", "Hurts more than a sword when you step on it. Lost Toy Box.", 28 },
+	glass_eye = { "Glass Eye", "material", "Rare", "eye", "blue", "One size fits all dolls. Lost Toy Box.", 128 },
+	tent_cloth = { "Tent Cloth", "material", "Common", "banner", "crimson", "Smells of popcorn and lions. Night Circus.", 30 },
+	silver_ticket = { "Silver Ticket", "material", "Rare", "scroll", "silver", "Admits one. It does not say one what. Night Circus.", 140 },
+	rock_sugar = { "Rock Sugar", "material", "Common", "rock", "pink", "Mined by hand, eaten on the way out. Sugar Mountain.", 32 },
+	dark_chocolate = { "Dark Chocolate", "material", "Rare", "heart", "brown", "Ninety-nine percent. It bites back. Sugar Mountain.", 152 },
+	old_bone = { "Old Bone", "material", "Common", "fang", "cream", "Older than every king put together. Dinosaur Valley.", 34 },
+	amber_drop = { "Amber Drop", "material", "Rare", "gem", "amber", "There is a mosquito in it. It looks angry. Dinosaur Valley.", 164 },
+	ship_rope = { "Ship Rope", "material", "Common", "thread", "tan", "Tied in a knot nobody can undo. Pirate Sea.", 36 },
+	gold_tooth = { "Gold Tooth", "material", "Rare", "fang", "gold", "The captain wants it back. Pirate Sea.", 176 },
+	clay_shard = { "Flowerpot Shard", "material", "Common", "shard", "rust", "From a pot as big as a church. Giant's Garden.", 38 },
+	dew_drop = { "Dew Drop", "material", "Rare", "flask", "sky", "Heavy as a bucket, and still round. Giant's Garden.", 188 },
+	bent_nail = { "Bent Nail", "material", "Common", "javelin", "rust", "Somebody missed. Scrap Planet.", 40 },
+	copper_coil = { "Copper Coil", "material", "Rare", "belt", "orange", "Everyone on this planet steals it. Scrap Planet.", 200 },
+	dragon_scale = { "Dragon Scale", "material", "Common", "shell", "crimson", "They shed. Do not ask where. Dragon Peaks.", 42 },
+	dragon_tear = { "Dragon Tear", "material", "Rare", "orb", "cyan", "They only cry at weddings. Dragon Peaks.", 212 },
+	marble_chip = { "Marble Chip", "material", "Common", "rock", "white", "Part of a nose. Hall of the Old Gods.", 44 },
+	god_blood = { "Blood of a God", "material", "Rare", "flask", "gold", "Gold, warm, and offended. Hall of the Old Gods.", 224 },
+	first_brick = { "First Brick", "material", "Common", "runestone", "crimson", "Everything else was put on top of this one. Bottom of the Dungeon.", 46 },
+	dungeon_heart = { "Beating Stone", "material", "Rare", "heart", "magenta", "Hold it to a wall and the wall answers. Bottom of the Dungeon.", 240 },
 	boss_sigil = { "Boss Sigil", "material", "Epic", "sigil", "red", "Proof of a very bad day for someone large.", 60 },
 	-- evolution materials, one per family
 	trophy_shard = { "Trophy Shard", "evolution", "Rare", "trophy", "gold", "Evolves Athletics characters. Desert Ruins, Cyber City.", 40 },
@@ -42,6 +66,7 @@ local list: { [string]: { any } } = {
 	tome_large = { "Training Manual", "consumable", "Rare", "book", "blue", "Gives a character 900 XP.", 50, { xp = 900 } },
 	tome_grand = { "Master's Codex", "consumable", "Epic", "book", "purple", "Gives a character 5,000 XP.", 240, { xp = 5000 } },
 	tome_life = { "Book of a Lifetime", "consumable", "Legendary", "book", "gold", "Gives a character 25,000 XP.", 900, { xp = 25000 } },
+	tome_master = { "The Whole Library", "consumable", "Mythic", "book", "crimson", "Gives a character 250,000 XP.", 5000, { xp = 250000 } },
 	-- keys
 	rift_key = { "Rift Key", "key", "Epic", "key", "violet", "Opens one Nightmare dungeon run. Dropped by Expert bosses, or crafted.", 100 },
 	nightmare_shard = { "Nightmare Shard", "material", "Mythic", "shard", "magenta", "Only Nightmare bosses drop it. The best gear cannot be made without.", 400 },
@@ -67,9 +92,10 @@ local SHORT = { "Forest", "Castle", "Crypt", "Desert", "Frozen", "Lava", "Cyber"
 for i, d in Dungeons.list do
 	local common, rare = list[d.mats[1] ], list[d.mats[2] ]
 	local worth = 8 * (common[7] :: number) + (rare[7] :: number)
-	list["ingot_" .. d.id] = { SHORT[i] .. " Ingot", "material", "Uncommon", "ingot", common[5], "Pressed from " .. common[1] .. ". Goes into Rare gear.", math.floor(worth * 0.5) }
-	list["ingot_" .. d.id .. "_2"] = { "Fine " .. SHORT[i] .. " Ingot", "material", "Epic", "ingot", rare[5], "Three ingots folded into one. Goes into Epic gear.", math.floor(worth * 1.6) }
-	list["ingot_" .. d.id .. "_3"] = { "Perfect " .. SHORT[i] .. " Ingot", "material", "Legendary", "ingot", "gold", "The best metal " .. d.name .. " can give. Goes into Legendary gear and better.", math.floor(worth * 6.5) }
+	local short = d.short or SHORT[i]
+	list["ingot_" .. d.id] = { short .. " Ingot", "material", "Uncommon", "ingot", common[5], "Pressed from " .. common[1] .. ". Goes into Rare gear.", math.floor(worth * 0.5) }
+	list["ingot_" .. d.id .. "_2"] = { "Fine " .. short .. " Ingot", "material", "Epic", "ingot", rare[5], "Three ingots folded into one. Goes into Epic gear.", math.floor(worth * 1.6) }
+	list["ingot_" .. d.id .. "_3"] = { "Perfect " .. short .. " Ingot", "material", "Legendary", "ingot", "gold", "The best metal " .. d.name .. " can give. Goes into Legendary gear and better.", math.floor(worth * 6.5) }
 	local boss = Enemies.get(d.boss).name:match("^[^,]+") :: string
 	list["mark_" .. d.id] = { "Mark of " .. (boss:gsub("^The ", "the ")), "material", "Legendary", "skull", rare[5], boss .. " in " .. d.name .. " drops it now and then, more often on harder difficulties.", 180 + 30 * i }
 end
@@ -96,7 +122,7 @@ local MEAL = { "Common", "Common", "Uncommon", "Uncommon", "Rare", "Rare", "Rare
 for i, d in Dungeons.list do
 	for _, dish in Brews.dishes do
 		local id = "meal_" .. d.id .. "_" .. dish.key
-		list[id] = { Brews.foods[i] .. " " .. dish.name, "consumable", MEAL[i], dish.icon, dish.color, "Eat before a dungeon. Lasts one run, next to a potion.", 10 + 5 * i, { run = Brews.dish(dish, i), slot = "meal" } }
+		list[id] = { Brews.foods[i] .. " " .. dish.name, "consumable", MEAL[i] or i <= 16 and "Epic" or "Legendary", dish.icon, dish.color, "Eat before a dungeon. Lasts one run, next to a potion.", 10 + 5 * i, { run = Brews.dish(dish, i), slot = "meal" } }
 		extra[id] = { place = i, dish = dish }
 	end
 end

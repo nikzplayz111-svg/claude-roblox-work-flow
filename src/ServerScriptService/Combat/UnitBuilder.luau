@@ -107,18 +107,20 @@ local BASE = { hp = 400, atk = 36, def = 28, sp = 36, res = 24 }
 -- Enemies outgrow a bare character of the same level, because players also bring gear,
 -- synergies and blessings. Per-level extra growth, checked with Tools.Bot.
 -- early: a step up over the first few levels, once players have a team and some gear.
-UnitBuilder.tune = { hp = 1.05, atk = 1.25, early = 0.6, hpRamp = 0.009, atkRamp = 0.0112, boss = 1.2 }
+UnitBuilder.tune = { hp = 1.05, atk = 1.25, early = 0.6, hpRamp = 0.009, atkRamp = 0.0112, late = 0.1, boss = 1.2 }
+-- late: past level 60 heroes gain little besides levels, so the extra grows much slower there.
 
 function UnitBuilder.enemy(id: string, level: number, x: number, y: number, tough: number?): any
 	local def = Enemies.get(id)
 	local tune = UnitBuilder.tune
+	local ramp = math.min(level, 60) - 1 + tune.late * math.max(level - 60, 0)
 	local early = 1 + tune.early * (1 - math.exp(-(level - 1) / 5))
 	local function grow(stat: string, mult: number): number
 		local value = BASE[stat] * mult * (1 + Stats.growth[stat] * (level - 1))
 		if stat == "hp" then
-			return value * tune.hp * early * (1 + tune.hpRamp * (level - 1))
+			return value * tune.hp * early * (1 + tune.hpRamp * ramp)
 		elseif stat == "atk" or stat == "sp" then
-			return value * tune.atk * early * (1 + tune.atkRamp * (level - 1))
+			return value * tune.atk * early * (1 + tune.atkRamp * ramp)
 		end
 		return value
 	end

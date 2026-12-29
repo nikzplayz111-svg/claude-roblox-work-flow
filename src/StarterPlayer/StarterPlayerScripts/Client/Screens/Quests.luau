@@ -1,18 +1,45 @@
 --!strict
--- Daily login, daily quests, the guided journey, and achievements.
+-- Daily login, daily quests and the guided journey. Achievements have their own screen.
 local RS = game:GetService("ReplicatedStorage")
 local Client = script.Parent.Parent
-local App = require(Client.App)
 local UI = require(Client.UI)
 local Theme = require(Client.Theme)
 local State = require(Client.State)
 local Cards = require(Client.Cards)
 local Quests = require(RS.QuestData.Quests)
-local Ironman = require(RS.Shared.Ironman)
 
 local Screen = { title = "QUESTS", song = "menu" }
-local TABS = { "DAILY", "JOURNEY", "ACHIEVEMENTS" }
+local TABS = { "DAILY", "JOURNEY" }
 local view = { tab = "DAILY" }
+
+-- One quest line. state: "ready" | "claimed" | "open" | "later"
+local function row(parent: Instance, y: number, w: number, q: any, n: number, state: string)
+	local box = UI.panel(parent, { 0, y, w, 62 }, { color = state == "claimed" and Theme.panel or Theme.raised, edge = state == "ready" and Theme.gold or nil, notch = 2 })
+	local faded = state == "claimed" or state == "later"
+	UI.text(box, q.name, { 14, 7, 250, 14 }, { font = "title", size = 9, color = faded and Theme.muted or Theme.gold })
+	UI.text(box, q.desc, { 14, 23, w * 0.42, 16 }, { size = 15, color = faded and Theme.muted or Theme.text })
+	if state ~= "later" then
+		UI.bar(box, { 14, 42, w * 0.38, 13 }, state == "open" and Theme.info or Theme.good, n / q.goal, { text = UI.short(n) .. " / " .. UI.short(q.goal), size = 13 })
+	end
+	Cards.bundle(box, w * 0.47, 19, State.prize(q.reward), { width = w * 0.5 - 130 })
+	if state == "claimed" then
+		UI.icon(box, "check", 0x74DB74, { -24, "c", 30, 30 })
+	elseif state == "later" then
+		UI.icon(box, "lock", 0x6E6A80, { -26, "c", 26, 26 })
+	elseif state == "ready" or q.go then
+		UI.button(box, { -10, 13, 104, 36 }, { text = state == "ready" and "CLAIM" or "GO", kind = state == "ready" and "primary" or "quiet", name = q.id, sound = state == "ready" and "claim" or nil, onClick = function()
+			if state ~= "ready" then
+				require(Client.Guide).go(q) -- shows how, where that is not obvious
+				return
+			end
+			local ok, r = State.request("quest.claim", { id = q.id })
+			if ok then
+				Cards.toastReward(r.reward)
+			end
+		end })
+	end
+end
+Screen.row = row -- the achievements look the same
 
 function Screen.build(ctx: any, params: any)
 	local root, W = ctx.root, ctx.W
@@ -23,34 +50,6 @@ function Screen.build(ctx: any, params: any)
 	local body = UI.frame(root, { 10, 50, -10, -8 })
 	local bw = W - 20
 	local draw: () -> ()
-
-	-- One quest line. state: "ready" | "claimed" | "open" | "later"
-	local function row(parent: Instance, y: number, w: number, q: any, n: number, state: string)
-		local box = UI.panel(parent, { 0, y, w, 62 }, { color = state == "claimed" and Theme.panel or Theme.raised, edge = state == "ready" and Theme.gold or nil, notch = 2 })
-		local faded = state == "claimed" or state == "later"
-		UI.text(box, q.name, { 14, 7, 250, 14 }, { font = "title", size = 9, color = faded and Theme.muted or Theme.gold })
-		UI.text(box, q.desc, { 14, 23, w * 0.42, 16 }, { size = 15, color = faded and Theme.muted or Theme.text })
-		if state ~= "later" then
-			UI.bar(box, { 14, 42, w * 0.38, 13 }, state == "open" and Theme.info or Theme.good, n / q.goal, { text = UI.short(n) .. " / " .. UI.short(q.goal), size = 13 })
-		end
-		Cards.bundle(box, w * 0.47, 19, State.prize(q.reward), { width = w * 0.5 - 130 })
-		if state == "claimed" then
-			UI.icon(box, "check", 0x74DB74, { -24, "c", 30, 30 })
-		elseif state == "later" then
-			UI.icon(box, "lock", 0x6E6A80, { -26, "c", 26, 26 })
-		elseif state == "ready" or q.go then
-			UI.button(box, { -10, 13, 104, 36 }, { text = state == "ready" and "CLAIM" or "GO", kind = state == "ready" and "primary" or "quiet", name = q.id, sound = state == "ready" and "claim" or nil, onClick = function()
-				if state ~= "ready" then
-					App.go(q.go)
-					return
-				end
-				local ok, r = State.request("quest.claim", { id = q.id })
-				if ok then
-					Cards.toastReward(r.reward)
-				end
-			end })
-		end
-	end
 
 	local pages: { [string]: () -> () } = {}
 
@@ -121,24 +120,6 @@ function Screen.build(ctx: any, params: any)
 		task.defer(function()
 			scroll.CanvasPosition = Vector2.new(0, math.max(focus - 68, 0) * UI.scale)
 		end)
-	end
-
-	function pages.ACHIEVEMENTS()
-		local scroll = UI.scroll(body, { 0, 0, 0, 0 }, { auto = false })
-		local rows = {}
-		for i, q in Quests.achievements do
-			local n, ready, claimed = State.quest(q)
-			if not (State.p.iron and Ironman.noQuest[q.stat]) then
-				table.insert(rows, { q = q, n = n, state = claimed and "claimed" or ready and "ready" or "open", key = (ready and 0 or claimed and 2 or 1) * 1000 + i })
-			end
-		end
-		table.sort(rows, function(a, b)
-			return a.key < b.key
-		end)
-		for i, r in rows do
-			row(scroll, (i - 1) * 68, bw - 12, r.q, r.n, r.state)
-		end
-		scroll.CanvasSize = UDim2.fromOffset(0, #rows * 68)
 	end
 
 	function draw()

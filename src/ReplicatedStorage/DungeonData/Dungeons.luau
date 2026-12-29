@@ -4,7 +4,9 @@
 local Ability = require(game:GetService("ReplicatedStorage").AbilityData.Ability)
 local Hidden = require(script.Parent.Hidden)
 
-local Dungeons = {}
+local DeepLands = require(script.Parent.DeepLands)
+
+local Dungeons = { TOP = 540 }
 
 Dungeons.difficulties = {
 	Normal = { i = 1, levels = 0, reward = 1, rarityShift = 0, rooms = { "battle", "battle", "treasure", "elite", "boss" }, color = 0x6BD66B },
@@ -35,8 +37,12 @@ Dungeons.list = {
 	{ id = "shadow", name = "Shadow Realm", level = 45, boss = "nobody", elite = "dread_knight", foes = { "nightmare", "void_acolyte", "mimic", "gloom_eye" }, mats = { "shade_silk", "night_pearl" }, evo = { "myth_ember", "viral_spark" }, coins = 146,
 		desc = "Everything here is the back of something else.", palette = { 0x0B0714, 0x1A1030, 0x2E1A4D, 0x231733, 0xA878F0 }, scenery = "graves", weather = "fog" },
 	{ id = "cosmic", name = "Cosmic Dimension", level = 52, boss = "the_end", elite = "planet_eater", foes = { "star_jelly", "comet_hound", "null_sentinel", "astral_choir" }, mats = { "star_grit", "cosmic_crystal" }, evo = { "quantum_chip", "trophy_shard" }, coins = 170,
-		desc = "The last place, for now.", palette = { 0x07071C, 0x14143D, 0x2C2470, 0x1D1D45, 0xF28CB8 }, scenery = "crystals", weather = "stars" },
+		desc = "It looked like the last place. Then somebody found the stairs.", palette = { 0x07071C, 0x14143D, 0x2C2470, 0x1D1D45, 0xF28CB8 }, scenery = "crystals", weather = "stars" },
 } :: { any }
+
+for _, d in DeepLands.lands do
+	table.insert(Dungeons.list, d)
+end
 
 Dungeons.byId = {} :: { [string]: any }
 for i, d in Dungeons.list do
@@ -55,6 +61,15 @@ for i, land in Dungeons.list do
 		Dungeons.byId[d.id] = d
 		table.insert(Dungeons.hidden, d)
 	end
+end
+
+-- The level of the enemies. Near the very end the harder difficulties come closer together, so
+-- nothing goes past TOP.
+function Dungeons.levelOf(d: any, difficulty: any): number
+	if difficulty.levels == 0 then
+		return d.level
+	end
+	return d.level + math.floor(difficulty.levels * math.clamp((Dungeons.TOP - d.level) / 30, 0, 1) + 0.5)
 end
 
 -- The rooms of a run.

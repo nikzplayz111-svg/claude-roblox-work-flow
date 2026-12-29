@@ -1,8 +1,8 @@
 --!strict
 --[[
 	The recipe book. Every recipe makes one fixed thing: what you see is what you get.
-		gear     every weapon, helmet, armor, boots and charm there is, each at one fixed rarity (8,640)
-		relics   the ten boss relics, from Legendary up to Secret
+		gear     every weapon, helmet, armor, boots and charm there is, each at one fixed rarity (19,008)
+		relics   the boss relics, from Legendary up to Secret
 		special  100 special pieces in 50 versions each (Specials)
 		wonders  22 one-of-a-kind pieces, the strongest gear there is
 		jokes    30 silly pieces
@@ -11,7 +11,7 @@
 		parts    ingots, refined finds, evolution materials
 		books    experience for heroes, and the Rift Key
 
-	A recipe: { id, name, tab, rarity, smith = level needed, unlock = dungeon to clear, place = 1..10,
+	A recipe: { id, name, tab, rarity, smith = level needed, unlock = dungeon to clear, place = 1..22,
 	icon, color, mats = { id = n }, coins, essence, xp, out }.
 	out is { item = item id, r = rarity } or { mat = material id, n }.
 
@@ -38,7 +38,7 @@ Recipes.XP = { Common = 8, Uncommon = 14, Rare = 30, Epic = 70, Legendary = 150,
 	i1, i2, i3    ingots of its place, plain, fine and perfect
 	mark, shard, sigil   what bosses drop
 	coins = { base, more per place }
-	all           perfect ingots from every one of the ten places ]]
+	all           perfect ingots from ten places: this one and the nine before it, or the first ten ]]
 local BILL = {
 	Common = { common = 6, coins = { 30, 15 } },
 	Uncommon = { common = 9, rare = 2, coins = { 50, 25 } },
@@ -72,8 +72,8 @@ local function bill(rarity: string, place: number): ({ [string]: number }, numbe
 	need("nightmare_shard", b.shard)
 	need("boss_sigil", b.sigil)
 	if b.all then
-		for _, other in Dungeons.list do
-			need("ingot_" .. other.id .. "_3", b.all)
+		for i = math.max(place, 10) - 9, math.max(place, 10) do
+			need("ingot_" .. Dungeons.list[i].id .. "_3", b.all)
 		end
 	end
 	return mats, b.coins[1] + b.coins[2] * place, b.essence
@@ -224,7 +224,8 @@ for _, w in Specials.single do
 		mats[key] = (mats[key] or 0) + n
 	end
 	if w.key == "endless_feast" then
-		for _, d in Dungeons.list do
+		for i = 1, 10 do
+			local d = Dungeons.list[i]
 			for _, dish in Brews.dishes do
 				mats["meal_" .. d.id .. "_" .. dish.key] = 5
 			end
@@ -261,6 +262,7 @@ make("Book", "tome_small", nil, {}, 60, { essence = 3, smith = 1 })
 make("Book", "tome_large", nil, { tome_small = 4 }, 120, { essence = 5, smith = 2, xp = 4 })
 make("Book", "tome_grand", nil, { tome_large = 4, boss_sigil = 1 }, 500, { essence = 15, smith = 6, xp = 10 })
 make("Book", "tome_life", nil, { tome_grand = 4, boss_sigil = 6 }, 4000, { essence = 80, smith = 12, xp = 60 })
+make("Book", "tome_master", 11, { tome_life = 4, boss_sigil = 15 }, 40000, { essence = 300, smith = 15, xp = 200 })
 make("Book", "rift_key", 1, { boss_sigil = 4 }, 400, { essence = 20, smith = 5, xp = 12 })
 
 -- reading ----------------------------------------------------------------------------------

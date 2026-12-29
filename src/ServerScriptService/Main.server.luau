@@ -92,7 +92,9 @@ Request.OnServerInvoke = function(player: Player, action: any, args: any)
 		return false, no
 	end
 	busy[player] = true
-	LevelService.seen[player] = os.clock()
+	if action ~= "board.open" and action ~= "weekly.open" then -- those screens ask by themselves
+		LevelService.seen[player] = os.clock()
+	end
 	local ok, success, result = pcall(handlers[action], player, args or {})
 	busy[player] = nil
 	local patch = Data.takePatch(player)
@@ -115,6 +117,7 @@ local function join(player: Player)
 	task.spawn(ShopService.checkPasses, player)
 	task.spawn(ShopService.checkPolicy, player)
 	task.spawn(GuildService.reconcile, player)
+	task.spawn(RaidService.arrive, player)
 end
 
 -- Anything half finished is settled before the last save.
@@ -217,6 +220,16 @@ if game:GetService("RunService"):IsStudio() then
 				end
 			end
 			Data.mark(player, "chars")
+		end
+		if give.journey then
+			-- as if this many quests of the journey were claimed
+			for i, q in require(RS.QuestData.Quests).journey do
+				if i <= give.journey then
+					profile.claimed[q.id] = true
+				end
+			end
+			give.journey = nil
+			Data.mark(player, "claimed")
 		end
 		if give.noGuide then
 			profile.tutorial = 99
