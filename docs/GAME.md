@@ -157,7 +157,8 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Ironman** (`Shared.Ironman`): chosen when a profile is made, never changed. No shop, passes, crafting or trading; half the coins, gems and
   tokens; 2x speed at most. `Main` blocks the actions, `Economy.reward` cuts the prizes. In a simulation of 90 runs two ironmen
   reached the last dungeon at run 74, two normal players at 35 and 60. Nobody got stuck.
-- **Robux** (`Config.PASSES`, `Config.PRODUCTS`): an id of 0 hides the offer. While the 3x Speed pass has no id, 3x is free for everybody.
+- **Robux** (`Config.PASSES`, `Config.PRODUCTS`): an id of 0 hides the offer. The six passes exist on Roblox, the packs do not yet.
+  The owner of the game owns every pass by default, so the shop says OWNED for them.
   Prices on screen come live from Roblox. Packs go through one `ProcessReceipt`, which answers "granted" only after the save worked and
   remembers the purchase, so nothing is paid twice.
 - **1 in X** (`Rarest.score`): the chance of that hero with that finish in a basic case. Better cases have better odds than the badge says.
@@ -178,4 +179,4 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - Sprites are built from many small frames, because `EditableImage` needs "Allow Mesh / Image APIs" in the game's security settings.
   Only the owner may turn that on. It would make the game faster. The code already uses it when available.
 - In Studio nothing is saved unless "Enable Studio Access to API Services" is on: every playtest starts from zero.
-- The ids in `Config.PASSES` and `Config.PRODUCTS` are 0 until they are created on Roblox. Until then the Robux tab is hidden.
+- The ids in `Config.PRODUCTS` are 0 until the packs are created on Roblox. Until then only the passes are on the Robux tab.

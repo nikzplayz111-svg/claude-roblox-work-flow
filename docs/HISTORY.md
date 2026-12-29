@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 28 December 2026. The last saved place version is 108. It has **not been published**.
+As of 28 December 2026. The last saved place version is 109. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -28,7 +28,8 @@ As of 28 December 2026. The last saved place version is 108. It has **not been p
 
 18. Show "1 in X" for every hero that comes out of a case.
 19. 3x speed as a pass for 300 Robux, five more passes and seven packs of coins and gems with prices chosen by Claude, several profiles per
-    account, and an ironman mode with its own icon. Built. The passes and packs still have to be created on Roblox.
+    account, and an ironman mode with its own icon. Built. The six passes were created on Roblox on 28 December 2026 and are
+    in the shop. The packs are not created yet.
 20. Better, more detailed crafting: smith levels, choosing what you forge, odds shown, a workbench for old gear, batches of supplies.
     Replaced soon after, see 22.
 21. Blessings can be chosen automatically.
@@ -45,7 +46,7 @@ As of 28 December 2026. The last saved place version is 108. It has **not been p
 25. "Not 5,000 joke crafts, only a small amount. At least 8,000 usable crafts, from not good to overpowered." So: the jokes went down to 30, and
     5,000 real special pieces with 54 new icons took their place. The wonders got serious names. Weapons, potions and all: 15,317 crafts that are no joke.
 26. "A video that showcases my game for the game details." So: a 29.6 second Full HD video with the game's own boss song, cut from real test fights. It is on
-    the owner's computer, not in this repository, and not uploaded to Roblox yet.
+    the owner's computer, not in this repository. The owner said they would upload it to Roblox themselves.
 
 ## Ideas that were offered but not approved
 
@@ -72,8 +73,8 @@ them with a friend first. If something is wrong with saving, that comes before e
 
 - Publish the place
 - Turn on "Allow Mesh / Image APIs" (faster drawing) and "Enable Studio Access to API Services" (saving in Studio)
-- Allow Claude to create the passes and packs (connect Chrome, or allow "game-pass:write" and "developer-product:write" in Studio's
-  Assistant settings). The ids then go into `Config.PASSES` and `Config.PRODUCTS`
+- Allow Claude to create the coin and gem packs ("developer-product:write" in Studio's Assistant settings). The ids then go into
+  `Config.PRODUCTS`
 - Declare paid random items in the maturity questionnaire on the Creator Hub, because coins can be bought and open cases
 - Swap the music in `Client.Songs`
 

@@ -108,9 +108,10 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
 
 ## Mistakes already made, so you do not have to
 
-- The Robux tab is hidden while the ids in `Config` are 0. To look at it, put made-up ids in for one playtest and take them out again
+- Packs are hidden while their ids in `Config` are 0. To look at them, put made-up ids in for one playtest and take them out again
   before saving. Buying cannot be tried with made-up ids.
-- `Dev:Invoke(player, { passes = { "speed" } })` gives passes for one playtest.
+- `Dev:Invoke(player, { passes = { "speed" } })` gives passes for one playtest, `{ passes = {} }` takes them away (the owner owns them all).
+- Roblox's own buy window does not show in `screen_capture`, but it is there and blocks clicks. Its text is in `CoreGui.FoundationOverlay`.
 - If Windows refuses to run `.ps1` files, do not change that setting: the same checksum takes a few lines of Node.
 - A `local` table used by a function must stand above that function. The compile check does not notice, a playtest does.
 - `]]` inside `[[ ]]` ends the text early. Use `[==[ ]==]`.

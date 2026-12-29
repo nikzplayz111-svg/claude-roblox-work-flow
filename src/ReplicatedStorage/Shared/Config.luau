@@ -80,12 +80,12 @@ Config.LEVEL_GAP = 0.045 -- damage change per level of difference
 -- grants it. robux is what it was set up with; the shop shows the live price from Roblox.
 -- None of these may change the odds of a case.
 Config.PASSES = {
-	{ key = "speed", id = 0, robux = 300, name = "3x Speed", desc = "Watch every fight at 3x speed.", icon = "bolt", color = 0xFFE55A },
-	{ key = "coins", id = 0, robux = 399, name = "Double Coins", desc = "Twice the coins from every fight.", icon = "coin", color = 0xF2BE2E },
-	{ key = "xp", id = 0, robux = 249, name = "Double XP", desc = "Heroes get twice the XP from fights.", icon = "star", color = 0x74DB74 },
-	{ key = "profiles", id = 0, robux = 99, name = "More Profiles", desc = "6 save profiles instead of 3.", icon = "team", color = 0x4FA4F7 },
-	{ key = "storage", id = 0, robux = 99, name = "Deep Pockets", desc = "Room for 300 more items.", icon = "bag", color = 0xC98F55 },
-	{ key = "presets", id = 0, robux = 79, name = "Tactician", desc = "6 saved teams instead of 3.", icon = "banner", color = 0xE0803A },
+	{ key = "speed", id = 2134617070, robux = 300, name = "3x Speed", desc = "Watch every fight at 3x speed.", icon = "bolt", color = 0xFFE55A },
+	{ key = "coins", id = 2134938330, robux = 399, name = "Double Coins", desc = "Twice the coins from every fight.", icon = "coin", color = 0xF2BE2E },
+	{ key = "xp", id = 2134533188, robux = 249, name = "Double XP", desc = "Heroes get twice the XP from fights.", icon = "star", color = 0x74DB74 },
+	{ key = "profiles", id = 2134527257, robux = 99, name = "More Profiles", desc = "6 save profiles instead of 3.", icon = "team", color = 0x4FA4F7 },
+	{ key = "storage", id = 2134890556, robux = 99, name = "Deep Pockets", desc = "Room for 300 more items.", icon = "bag", color = 0xC98F55 },
+	{ key = "presets", id = 2134664851, robux = 79, name = "Tactician", desc = "6 saved teams instead of 3.", icon = "banner", color = 0xE0803A },
 } :: { any }
 Config.PRODUCTS = {
 	{ key = "gems1", id = 0, robux = 49, give = { gems = 80 } },
