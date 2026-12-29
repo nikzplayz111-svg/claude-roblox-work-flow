@@ -16,6 +16,7 @@ local State = require(Client.State)
 local Sfx = require(Client.Sfx)
 local Sprite = require(Client.Sprite)
 local Cards = require(Client.Cards)
+local Smithy = require(Client.Smithy)
 local Items = require(RS.ItemData.Items)
 local Recipes = require(RS.ItemData.Recipes)
 local Rarity = require(RS.Shared.Rarity)
@@ -58,7 +59,7 @@ function Screen.build(ctx: any, params: any)
 	local bath = old and old.b and Items.bath[old.b]
 	local liquid = bath and bath.name:lower() or "water"
 	local plan = Smithing.plan(params.seed, params.tier)
-	UI.wall(ctx.root)
+	Smithy.wall(ctx.root)
 	local stage = UI.new("Frame", ctx.root, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, ClipsDescendants = true })
 	local stageScale = UI.new("UIScale", stage)
 	local function refit()
@@ -74,44 +75,26 @@ function Screen.build(ctx: any, params: any)
 
 	-- the smithy ------------------------------------------------------------------------
 	local world = UI.frame(stage, { 0, 0, W, H })
-	local floorY = math.floor(H * 0.62)
-	UI.frame(world, { 0, 0, W, floorY }, hex(0x2B2233))
-	for row = 0, math.ceil(floorY / 34) do
-		for col = 0, 8 do
-			local bw = W / 8
-			if (row * 7 + col * 5) % 3 == 0 then
-				UI.frame(world, { col * bw - (row % 2) * bw / 2 + 3, row * 34 + 3, bw - 6, 28 }, hex(0x342A3E))
-			end
-		end
-	end
-	UI.frame(world, { 0, floorY, W, H - floorY }, hex(0x1C1723), { ZIndex = 2 })
-	UI.frame(world, { 0, floorY, W, 5 }, hex(0x3E3247), { ZIndex = 2 })
+	local floorY = math.floor(H * (H > 480 and 0.66 or 0.62))
+	local u = 4
+	Smithy.room(world, W, H, floorY, u)
 
-	-- furnace on the left, trough on the right, anvil between
+	-- furnace on the left, tub on the right, anvil between
 	local fx0 = math.floor(W * 0.06)
-	local fh = math.min(floorY - 60, 190)
-	local furnace = UI.panel(world, { fx0, floorY - fh + 26, 170, fh }, { color = hex(0x57505F), notch = 4, soft = true, z = 3 })
-	UI.frame(furnace, { 46, -fh + 1, 78, 60 }, hex(0x4A4452)).Position = UDim2.fromOffset(46, -52)
-	local mouth = UI.frame(furnace, { 24, fh - 104, 122, 84 }, hex(0x140D12), { ZIndex = 2, ClipsDescendants = true })
-	local coals = UI.frame(mouth, { 0, 62, 122, 22 }, hex(0xB8361C), { ZIndex = 2 })
-	local flames = {}
-	for i = 1, 4 do
-		flames[i] = UI.icon(mouth, "flame", i % 2 == 0 and 0xFFB03A or 0xF0702A, { (i - 1) * 28 - 2, 10, 44, 60 }, { ZIndex = 3 })
-	end
-	local light = UI.frame(world, { fx0 - 30, floorY - fh, 260, fh + 60 }, hex(0xFF8A2A), { ZIndex = 3, BackgroundTransparency = 0.92 })
+	local fy0 = floorY + 28 - 50 * u
+	local light = Smithy.glow(world, fx0 + 88, floorY - 50, 330, hex(0xFF8A2A), 2)
+	local furnace = Smithy.furnace(world, fx0, fy0, u, 3, math.ceil(math.max(fy0, 0) / u))
+	local mx, my = furnace.mx, furnace.my
 
 	local tx = math.floor(W * 0.77)
-	local trough = UI.panel(world, { tx, floorY - 14, 170, 62 }, { color = hex(0x6B4A32), notch = 3, z = 8 })
 	local wet = hex(bath and bath.color or 0x3E8FD8)
-	local water = UI.frame(trough, { 10, 8, -10, 16 }, wet, { ZIndex = 2 })
-	UI.frame(water, { 6, 3, 40, 3 }, Theme.lighter(wet, 0.5))
-	UI.frame(water, { 82, 8, 30, 3 }, Theme.lighter(wet, 0.5))
+	Smithy.tub(world, tx, floorY - 14, u, wet, 7, 10)
+	Smithy.rack(world, tx - 26, floorY - 204, u, 44, 2, { { "hammer", 0x8E99B0 }, { "sword", 0xCBD7E6 }, { "axe", 0x8E99B0 }, { "helm", 0x8FB4E0 } })
 
 	local cx = math.floor(W * 0.46)
 	local anvilS = 156
-	local anvilY = floorY - 62
-	UI.icon(world, "anvil", 0x8E99B0, { cx - anvilS / 2, anvilY, anvilS, anvilS }, { ZIndex = 6 })
-	local top = anvilY + anvilS * 0.2 -- where the metal lies
+	local top = floorY - 56 -- where the metal lies
+	Smithy.anvil(world, cx - 15 * u, top, u, 6, true)
 
 	-- the smith is whoever leads your team
 	local smith = Sprite.label(world, { ZIndex = 5 })
@@ -141,7 +124,7 @@ function Screen.build(ctx: any, params: any)
 	local function layMetal(x: number, y: number, w: number, h: number)
 		metal.Position, metal.Size = UDim2.fromOffset(math.floor(x - w / 2), math.floor(y - h)), UDim2.fromOffset(math.floor(w), math.floor(h))
 	end
-	layMetal(fx0 + 85, floorY + 6, 84, 26)
+	layMetal(mx, my, 72, 20)
 
 	-- little pieces: sparks fall, steam and embers rise --------------------------------------
 	local bits: { any } = {}
@@ -184,16 +167,10 @@ function Screen.build(ctx: any, params: any)
 				b.f.Position = UDim2.fromOffset(math.floor(b.x / 3) * 3, math.floor(b.y / 3) * 3)
 			end
 		end
-		local now = os.clock()
-		for i, f in flames do
-			local s = 26 + fire * 54 + math.sin(now * (9 + i) + i * 2) * 6
-			f.Size = UDim2.fromOffset(s * 0.8, s)
-			f.Position = UDim2.fromOffset((i - 1) * 28 + 18 - s * 0.4, 74 - s)
-		end
-		coals.BackgroundColor3 = glow(0.3 + fire * 0.4)
-		light.BackgroundTransparency = 0.98 - fire * 0.07
+		furnace.set(fire)
+		light(0.55 + fire * 0.75 + math.sin(os.clock() * 7) * 0.05)
 		if math.random() < fire * dt * 14 and UI.motion then
-			bit(fx0 + 40 + math.random() * 90, floorY - 20, math.random(-20, 20), -math.random(60, 150), -30, 0.8, 3, hex(0xFFB03A))
+			bit(mx + math.random(-36, 36), my - 24, math.random(-20, 20), -math.random(60, 150), -30, 0.8, 3, hex(0xFFB03A))
 		end
 		shake = math.max(shake - dt * 40, 0)
 		local s = UI.motion and shake or 0
@@ -202,7 +179,10 @@ function Screen.build(ctx: any, params: any)
 
 	-- top strip ---------------------------------------------------------------------------
 	local hud = UI.frame(stage, { 0, 0, 0, 0 }, nil, { ZIndex = 20 })
-	UI.text(hud, piece.name:upper(), { 14, 46, W * 0.2, 44 }, { font = "title", size = 10, color = Theme.gold, stroke = 2, wrap = true, valign = "t" })
+	local plate = UI.panel(hud, { 12, 8, math.min(math.floor(W / 2) - 200, 300), 34 }, { color = Theme.panel, notch = 2, flat = true })
+	UI.icon(plate, piece.icon, piece.color, { 6, "c", 24, 24 })
+	local plateW = math.min(math.floor(W / 2) - 200, 300) - 46
+	UI.text(plate, piece.name, { 36, 0, -6, 0 }, { size = #piece.name * 7.6 > plateW and 13 or 15, wrap = true, font = "bold", trunc = true, color = Rarity.get(old and old.r or recipe.rarity).color })
 	local steps = {}
 	for i, name in { "HEAT", "HAMMER", "QUENCH" } do
 		local box, paint = UI.panel(hud, { W / 2 - 180 + (i - 1) * 122, 8, 116, 30 }, { color = Theme.panel, notch = 2, flat = true })
@@ -377,7 +357,7 @@ function Screen.build(ctx: any, params: any)
 	-- stage 2 ---------------------------------------------------------------------------------
 	local function strikes(): ({ number }?, number)
 		metal.BackgroundColor3 = glow(0.86)
-		carry(fx0 + 85, floorY + 6, cx, top, 84, 26)
+		carry(mx, my, cx, top, 84, 26)
 		Sfx.play("land")
 		if not explain(2, "hammer", 0xCBD7E6, "HAMMER IT", "Tap when the marker crosses the white-hot spot. Seven strikes, each a little faster.") then
 			return nil, 0
@@ -480,7 +460,7 @@ function Screen.build(ctx: any, params: any)
 		local marker = UI.frame(track, { 0, 0, 8, 36 }, Theme.text, { ZIndex = 5 })
 		UI.frame(marker, { 2, 0, 4, 0 }, Theme.ink)
 		hint.Text = "TAP to plunge"
-		local hx, hy = tx + 37, floorY - 150
+		local hx, hy = tx + 36, floorY - 150
 		local from = shape.Position
 		UI.tween(shape, 0.35, { Position = UDim2.fromOffset(hx, hy) })
 		task.wait(0.4)
@@ -514,7 +494,7 @@ function Screen.build(ctx: any, params: any)
 		Sfx.play("shot", 0.4, 2)
 		shake = 5
 		for _ = 1, 5 do
-			steam(tx + 85, floorY - 8, 9)
+			steam(tx + 84, floorY - 24, 9)
 			task.wait(0.09)
 		end
 		shout(score >= 0.99 and "PERFECT TEMPER!" or score > 0.6 and "GOOD TEMPER" or t >= q.time and "TOO COLD" or "UNEVEN", score >= 0.99 and Theme.gold or score > 0.6 and Theme.good or Theme.info, 1.2)

@@ -212,7 +212,7 @@ function App.start()
 			mount(App.current, activeParams)
 		end
 	end)
-	mount("Home", nil)
+	mount("Title", {})
 end
 
 return App

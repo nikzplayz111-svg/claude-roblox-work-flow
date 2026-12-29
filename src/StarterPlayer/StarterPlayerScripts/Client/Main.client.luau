@@ -76,7 +76,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.ButtonB then
-		if not UI.popModal() and App.current ~= "Battle" and App.current ~= "Forge" and App.current ~= "Home" then
+		if not UI.popModal() and App.current ~= "Battle" and App.current ~= "Forge" and App.current ~= "Home" and App.current ~= "Title" then
 			App.back()
 		end
 	end

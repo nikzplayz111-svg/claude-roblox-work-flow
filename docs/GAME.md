@@ -70,6 +70,10 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - `Effects` + `Films`: everything that flies and flashes. Films are frame-by-frame pixel animations. `Effects` lowers its own
   amount when the frame rate drops, and `UI.low` (the FX button) lowers it further.
 - `Moves`: how fighters move when they attack. `Faces`: boss faces that react.
+- `Screens.Title`: the start screen, always first (`App.start`). The title drops in letter by letter, the team runs up to a gate with a dragon
+  behind it; a tap, space, enter or A shows the profiles, PLAY sends the team through the gate. `UI.bleed` lets it paint beside a phone's notch.
+  The tutorial and the daily gift wait until it is gone. With motion off it stands still. Making and opening profiles is shared with `Screens.Profiles`.
+- `Smithy`: draws the smithy from blocks (wall, furnace, anvil, tub, tool rack, soft light) for `Screens.Craft` and `Screens.Forge`.
 - `Board`: the battlefield is a flat board in the 3D world, filmed by the real camera. See "The camera" below.
 - `Screens.Battle`: plays the events back. The biggest client file.
 - `Guide` (tutorial), `Daily` (daily gift), `Duels` and `Social` (messages from other players), `Reveal` (big moments).
@@ -143,6 +147,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Crafting rules** (`Shared.Crafting`, both sides use it): smith levels 1 to 20 (`profile.smith` is the XP). Rare opens at 4, Epic 8, Legendary
   12, Mythic 15, Divine 17, Celestial 18, Transcendent 19, Secret 20. Each level takes 2% off the coins. The first time a recipe is
   made counts double (`profile.made`). Up to 12 recipes can be pinned (`profile.pins`). The screen can make missing parts in one go.
+  The READY tab lists everything from all kinds and places that can be made right now, by kind and rarity, best or easiest first.
 - **Potions and meals** (`ItemData.Brews`): 24 kinds in 5 strengths, every pair as a mix, and 4 dishes per place. One potion and one meal per
   dungeon run (`run.start`). A stronger potion takes two of the one below, a mix takes one of each.
 - **Baths** (`Items.baths`, field `b` on an item): oil attack, herbs skill power, brine defense and resistance, honey health, quicksilver
@@ -153,7 +158,8 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 
 - **Profiles** (`Services.ProfileService`): three per account, six with the pass. `User_<id>` is the first, `User_<id>_2` the second and so
   on; `Slots_<id>` remembers which is open and which purchases were paid out. One is loaded at a time, four seconds between changes.
-  Leaderboards and guilds use `Shared.ProfileId`, so profiles do not mix there. Profiles cannot be deleted in the game.
+  Leaderboards and guilds use `Shared.ProfileId`, so profiles do not mix there. The tutorial is only
+  skipped when another profile already has heroes. Profiles cannot be deleted in the game.
 - **Ironman** (`Shared.Ironman`): chosen when a profile is made, never changed. No shop, passes, crafting or trading; half the coins, gems and
   tokens; 2x speed at most. `Main` blocks the actions, `Economy.reward` cuts the prizes. In a simulation of 90 runs two ironmen
   reached the last dungeon at run 74, two normal players at 35 and 60. Nobody got stuck.

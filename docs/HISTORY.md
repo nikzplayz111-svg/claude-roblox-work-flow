@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 28 December 2026. The last saved place version is 112. It has **not been published**.
+As of 28 December 2026. The last saved place version is 117. It has **not been published**.
 
 ## What the owner asked for, in order
 
@@ -50,6 +50,9 @@ As of 28 December 2026. The last saved place version is 112. It has **not been p
 27. "You can't buy gems and coins then, only exchange for each other." So: no packs for Robux, and a SWAP tab in the shop that works both ways.
 28. "When you redo a dungeon you can't get the same amount of coins as the first time, just slightly less." So: 15% fewer coins once a dungeon is
     beaten on that difficulty. The dungeon screen says so.
+29. "In smithing, something like ready to craft." So: a big green READY button that shows only what can be made right now.
+30. "Make the smithing look way better." So: a drawn smithy with furnace, anvil and light, the item floating above the anvil, calmer cards, a new bench.
+31. "There is no start screen. Make an animation for it." So: the start screen, with the profiles right on it because the owner could not find them.
 
 ## Ideas that were offered but not approved
 

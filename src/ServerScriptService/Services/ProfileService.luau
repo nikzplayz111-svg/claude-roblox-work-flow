@@ -28,8 +28,13 @@ function ProfileService.begin(player: Player)
 		for _, id in Config.STARTER_CASES do
 			p.free[id] = 1
 		end
-		if Data.slot(player) > 1 then
-			p.tutorial = 99 -- whoever makes a second profile knows the game
+		-- Whoever has played on another profile knows the game. The start screen lets people pick any place
+		-- first, so an empty profile next to this one says nothing.
+		local account = Data.account(player)
+		for slot, info in account and account.info or {} do
+			if tonumber(slot) ~= Data.slot(player) and info.heroes > 0 then
+				p.tutorial = 99
+			end
 		end
 		if p.iron then
 			for _, q in Quests.journey do

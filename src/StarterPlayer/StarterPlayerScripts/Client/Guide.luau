@@ -271,7 +271,7 @@ local function tick()
 		end
 		return
 	end
-	if busyScreen() or App.current == "Forge" then
+	if busyScreen() or App.current == "Forge" or App.current == "Title" then
 		layer.Visible = false
 		return
 	end

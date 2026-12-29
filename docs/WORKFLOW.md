@@ -28,7 +28,7 @@ return require(game.ServerScriptService.Tools.Tests).run()        -- 144 checks,
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
 return require(game.ServerScriptService.Tools.Tests).extras()     -- 48 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
-return require(game.ServerScriptService.Tools.Tests).profiles()   -- 50 checks; not at the same time as run()
+return require(game.ServerScriptService.Tools.Tests).profiles()   -- 52 checks; not at the same time as run()
 return require(game.ServerScriptService.Tools.Tests).crafting()   -- 55 checks, a few seconds
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
@@ -116,6 +116,8 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
 - A `local` table used by a function must stand above that function. The compile check does not notice, a playtest does.
 - `]]` inside `[[ ]]` ends the text early. Use `[==[ ]==]`.
 - `require` on the running Server from `execute_luau` gives a separate copy of a module, without the live data. Use `Dev`.
+- `user_mouse_input` counts y from below Roblox's top bar, like `AbsolutePosition`; a `screen_capture` starts 58 pixels higher.
+- To look at the start screen with full profiles, put a made-up list in place of the answer to `profile.list` in `Screens.Title`, and take it out again.
 - A compile check does not find errors inside functions. The effects check exists because of that.
 - The first look at big effect animations froze the game for half a second. They are now drawn ahead of time (`Effects.prepare`) and frame
   by frame. Do not compute a whole big film during a fight.

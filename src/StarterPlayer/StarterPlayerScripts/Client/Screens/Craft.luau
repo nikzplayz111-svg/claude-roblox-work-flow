@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Crafting. Left: what kind of thing. Middle: the recipe book, about 15,000 recipes, to search and
-	filter. Right: the recipe itself, what it needs and what comes out. IMPROVE is the workbench for
+	Crafting, inside the smithy (Client.Smithy). Left: what kind of thing. Middle: the recipe book, about 15,000 recipes, to search and
+	filter; READY has everything you can make right now. Right: the recipe itself, what it needs and what comes out. IMPROVE is the workbench for
 	gear you already have. The rules and prices are in Shared.Crafting, the recipes in ItemData.Recipes.
 	A recipe always makes the same item; good work at the forge only makes its stats higher.
 ]]
@@ -15,6 +15,7 @@ local State = require(Client.State)
 local Sfx = require(Client.Sfx)
 local Cards = require(Client.Cards)
 local Sprite = require(Client.Sprite)
+local Smithy = require(Client.Smithy)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
@@ -31,13 +32,13 @@ local Screen = { title = "CRAFT", song = "menu" }
 
 -- { tab, words on the button, icon, colour }
 local TABS = {
-	{ "Pins", "Pinned", "star", 0xF2BE2E }, { "Weapon", "Weapons", "sword", 0xCBD7E6 }, { "Helmet", "Helmets", "helm", 0x8FB4E0 }, { "Armor", "Armor", "plate", 0x9AA7C8 },
+	{ "Ready", "Ready", "check", 0x74DB74 }, { "Pins", "Pinned", "star", 0xF2BE2E }, { "Weapon", "Weapons", "sword", 0xCBD7E6 }, { "Helmet", "Helmets", "helm", 0x8FB4E0 }, { "Armor", "Armor", "plate", 0x9AA7C8 },
 	{ "Boots", "Boots", "boots", 0xC98F55 }, { "Charm", "Charms", "ring", 0xF2BE2E }, { "Special", "Special", "katana", 0xA878F0 }, { "Relic", "Relics", "heart", 0xE0506A }, { "Wonder", "Wonders", "sun", 0xF2A73B },
 	{ "Potion", "Potions", "potion", 0xE86AD0 },
 	{ "Food", "Food", "meat", 0xE08A3A }, { "Part", "Parts", "ingot", 0xCBD7E6 }, { "Book", "Books", "book", 0x4FA4F7 }, { "Joke", "Jokes", "duck", 0xF7D94C },
 } :: { { any } }
 local SORTS = { "Ready first", "Easiest first", "Rarest first" }
-local view = { tab = "Weapon", place = nil :: any, rarity = nil :: string?, effect = nil :: string?, text = "", ready = false, sort = 1, id = nil :: string?, n = 1, item = nil :: string?, filter = "All", trail = {} :: { string } }
+local view = { tab = "Weapon", place = nil :: any, rarity = nil :: string?, effect = nil :: string?, text = "", ready = false, kind = nil :: string?, sort = 1, id = nil :: string?, n = 1, item = nil :: string?, filter = "All", trail = {} :: { string } }
 
 local function smith(): number
 	return (Crafting.level(State.p.smith))
@@ -241,10 +242,10 @@ function Screen.build(ctx: any, params: any)
 		params.id = nil
 	end
 	local root, W, H = ctx.root, ctx.W, ctx.H
-	UI.wall(root)
+	Smithy.wall(root)
 	local small = H < 390 -- a phone
-	local RAIL = 104
-	local left = RAIL + 18 -- where the rest starts
+	local RAIL = small and 96 or 118
+	local left = RAIL + 20 -- where the rest starts
 	local pw = W - left - 10
 	local head = UI.frame(root, { left, 8, pw - 166, 34 })
 	local page = UI.frame(root, { left, 48, -10, -8 })
@@ -254,6 +255,22 @@ function Screen.build(ctx: any, params: any)
 	local drawDetail: () -> ()
 	local refreshCards: () -> () = function() end
 	local benchAt = Vector2.zero
+	-- the drawn smithies are kept, only what lies on the anvil changes
+	local scenes: { [string]: any } = {}
+	local function scene(key: string, w: number, h: number, mini: boolean?): any
+		scenes[key] = scenes[key] or Smithy.scene(w, h, mini)
+		return scenes[key]
+	end
+	local function putAway()
+		for _, s in scenes do
+			s.gui.Parent = nil
+		end
+	end
+	ctx.track(function()
+		for _, s in scenes do
+			s.gui:Destroy()
+		end
+	end)
 
 	-- the smith, top right
 	local badge = UI.button(root, { -10, 8, 158, 34 }, { text = "", name = "Smith", kind = "quiet", tip = "What your smith can do, and what comes next.", onClick = showSmith })
@@ -267,36 +284,51 @@ function Screen.build(ctx: any, params: any)
 	end
 
 	-- the rail ----------------------------------------------------------------------------
-	local rail = UI.scroll(root, { 10, 8, RAIL, -60 }, { auto = false })
-	rail.ScrollBarThickness = 4
+	local rail = UI.frame(root, { 10, 8, RAIL, -8 }, nil, { Name = "Rail" })
 	local railButtons: { [string]: any } = {}
-	local rh = math.max(math.floor((H - 68) / #TABS), 34)
 	local function paintRail()
 		for key, b in railButtons do
 			local on = key == view.tab
-			b.button.set({ kind = on and "primary" or "quiet" })
-			b.label.TextColor3 = on and Theme.ink or Theme.text
+			b.button.set({ kind = on and "primary" or b.kind })
+			if b.label then
+				b.label.TextColor3 = on and Theme.ink or Theme.text
+			end
 		end
 	end
 	local function pickTab(tab: string)
 		if view.tab ~= tab then
-			view.tab, view.effect, view.id, view.n, view.trail, view.text = tab, nil, nil, 1, {}, ""
+			view.tab, view.effect, view.kind, view.id, view.n, view.trail, view.text = tab, nil, nil, nil, 1, {}, ""
 		end
 		paintRail()
 		drawTab()
 	end
-	local function railButton(parent: Instance, at: { any }, tab: string, words: string, icon: string, color: any)
-		local b = UI.button(parent, at, { text = "", name = "Tab" .. tab, kind = "quiet", onClick = function()
+	-- a wide one above and below, the kinds of things between them in two rows
+	local function wide(at: { any }, tab: string, words: string, icon: string, color: any, kind: string)
+		local b = UI.button(rail, at, { text = "", name = "Tab" .. tab, kind = kind, onClick = function()
 			pickTab(tab)
 		end })
-		UI.icon(b.body, icon, color, { 6, "c", 26, 26 })
-		railButtons[tab] = { button = b, label = UI.text(b.body, words, { 37, 0, -2, 0 }, { size = 15, font = "bold" }) }
+		local s = small and 22 or 28
+		UI.icon(b.body, icon, color, { small and 8 or 11, "c", s, s })
+		railButtons[tab] = { button = b, kind = kind, label = UI.text(b.body, words, { small and 35 or 47, 0, -2, 0 }, { size = small and 14.5 or 17, font = "bold" }) }
 	end
+	local WIDE = small and 34 or 42
+	local th = math.floor((H - 16 - 2 * (WIDE + 6)) / math.ceil((#TABS - 1) / 2))
+	local tw = math.floor(RAIL / 2)
 	for i, t in TABS do
-		railButton(rail, { 0, (i - 1) * rh, RAIL - 5, rh - 4 }, t[1], t[2], t[3], t[4])
+		if t[1] == "Ready" then
+			wide({ 0, 0, 0, WIDE }, "Ready", "Ready", t[3], t[4], "good")
+		else
+			local named = th >= 52
+			local col, row = i % 2, math.floor(i / 2) - 1
+			local b = UI.button(rail, { col * tw, WIDE + 6 + row * th, tw - 3, th - 5 }, { text = "", name = "Tab" .. t[1], kind = "quiet", tip = not named and t[2] or nil, onClick = function()
+				pickTab(t[1])
+			end })
+			local s = named and 28 or math.min(th - 14, 26)
+			UI.icon(b.body, t[3], t[4], { "c", named and math.floor((th - 5 - 45) / 2) + 1 or "c", s, s })
+			railButtons[t[1] ] = { button = b, kind = "quiet", label = named and UI.text(b.body, t[2], { 0, -math.floor((th - 5 - 45) / 2) - 2, 0, 14 }, { size = 13, font = "bold", align = "c" }) or nil }
+		end
 	end
-	rail.CanvasSize = UDim2.fromOffset(0, #TABS * rh - 4)
-	railButton(root, { 10, -8, RAIL - 5, 44 }, "Improve", "Improve", "hammer", 0xF2BE2E)
+	wide({ 0, -0.01, 0, WIDE }, "Improve", "Improve", "hammer", 0xF2BE2E, "plain")
 
 	-- where a material comes from, with a way to get there
 	local function where(key: string)
@@ -353,16 +385,19 @@ function Screen.build(ctx: any, params: any)
 	end
 	-- Potions, books, relics and pins are few enough to show from everywhere at once.
 	local function hasPlaces(): boolean
-		return view.tab ~= "Pins" and view.tab ~= "Book" and view.tab ~= "Relic" and view.tab ~= "Potion" and view.tab ~= "Wonder" and view.tab ~= "Joke"
+		return view.tab ~= "Ready" and view.tab ~= "Pins" and view.tab ~= "Book" and view.tab ~= "Relic" and view.tab ~= "Potion" and view.tab ~= "Wonder" and view.tab ~= "Joke"
 	end
 	local function hasEffects(): boolean
 		return Items.powersBySlot[view.tab] ~= nil or view.tab == "Potion" or view.tab == "Special"
 	end
 
+	local kinds: { [string]: number } = {} -- on the READY tab: how many of each kind are ready
 	local function gather()
 		local source: { any } = {}
 		local text = view.text:lower()
-		if #text >= 2 then
+		local all = view.tab == "Ready" -- every kind and every place, but only what can be made now
+		table.clear(kinds)
+		if all or #text >= 2 then
 			for _, tab in Recipes.tabs do
 				table.move(Recipes.book(tab), 1, #Recipes.book(tab), #source + 1, source)
 			end
@@ -395,10 +430,13 @@ function Screen.build(ctx: any, params: any)
 			if ok then
 				local open = Crafting.why(State.p, e, level) == nil
 				local ready = open and State.canPay(Crafting.cost(Recipes.get(e.id), level))
-				if ready or not view.ready then
+				if ready then
+					kinds[e.tab] = (kinds[e.tab] or 0) + 1
+				end
+				if (ready or not view.ready and not all) and not (all and view.kind and view.kind ~= e.tab) then
 					table.insert(out, e)
 					local i = Rarity.index(e.rarity)
-					rank[e] = view.sort == 3 and -i * 100 + e.place or (view.sort == 1 and (ready and 0 or open and 1e5 or 2e5) or 0) + (ready and view.sort == 1 and 1000 - i * 100 or i * 100) + (e.place or 0)
+					rank[e] = all and (view.sort == 2 and 1 or -1) * (i * 100 + (e.place or 0)) or view.sort == 3 and -i * 100 + e.place or (view.sort == 1 and (ready and 0 or open and 1e5 or 2e5) or 0) + (ready and view.sort == 1 and 1000 - i * 100 or i * 100) + (e.place or 0)
 				end
 			end
 		end
@@ -424,18 +462,26 @@ function Screen.build(ctx: any, params: any)
 		drawDetail()
 	end
 
+	-- Calm dark cards: only the strip, the tile and the second line have the colour of the rarity.
 	local CARD_H = 60
+	local wordsW = math.floor((math.floor(pw * 0.56) - 16) / 2) - 66 -- room for the name
+	local function fit(label: TextLabel, text: string, size: number)
+		label.Text = text
+		label.TextSize = math.clamp(math.floor(wordsW / math.max(#text, 1) * 4) / 2, 11, size) -- a letter is half as wide as high
+	end
 	local function card(parent: Instance): any
 		local gui, paint = UI.panel(parent, { 0, 0, 180, CARD_H }, { notch = 3 })
-		local tile = UI.frame(gui, { 6, 6, 44, 44 }, Theme.slot)
-		local art = UI.icon(tile, "sword", 0xFFFFFF, { "c", "c", 38, 38 })
-		local name = UI.text(gui, "", { 56, 5, -8, 32 }, { size = 14, font = "bold", wrap = true, valign = "c" })
-		name.LineHeight = 0.92
-		local note = UI.text(gui, "", { 56, 37, -8, 13 }, { size = 12.5, color = Theme.muted, trunc = true })
+		local strip = UI.frame(gui, { 3, 3, 4, -3 }, Theme.muted)
+		local tile = UI.frame(gui, { 11, 7, 44, 44 }, Theme.slot)
+		local art = UI.icon(tile, "sword", 0xFFFFFF, { "c", "c", 36, 36 })
+		local name = UI.text(gui, "", { 61, 5, -5, 17 }, { size = 14.5, font = "bold", trunc = true })
+		local second = UI.text(gui, "", { 61, 21, -5, 16 }, { size = 14, font = "bold", trunc = true })
+		local note = UI.text(gui, "", { 61, 38, -6, 14 }, { size = 13, color = Theme.muted, trunc = true })
+		local can = UI.text(gui, "READY", { -8, 38, 44, 14 }, { size = 12.5, font = "bold", align = "r", color = Theme.good })
 		local lock = UI.icon(tile, "lock", 0xF2BE2E, { -1, -1, 18, 18 }, { ZIndex = 3 })
-		local made = UI.icon(tile, "check", 0x74DB74, { 1, 1, 16, 16 }, { ZIndex = 3 })
-		local track = UI.frame(gui, { 6, -5, -6, 4 }, Theme.ink)
-		local fill = UI.frame(track, { 0, 0, 1, 4 }, Theme.gold)
+		local made = UI.icon(tile, "check", 0x74DB74, { 1, 1, 15, 15 }, { ZIndex = 3 })
+		local track = UI.frame(gui, { 61, 53, -8, 3 }, Theme.ink)
+		local fill = UI.frame(track, { 0, 0, 1, 3 }, Theme.gold)
 		local self: any = { gui = gui }
 		local base, edge = Theme.panel, Theme.ink
 		function self.set(e: any)
@@ -444,29 +490,36 @@ function Screen.build(ctx: any, params: any)
 			local why = Crafting.why(State.p, e, level)
 			local part = progress(Recipes.get(e.id), level)
 			local on = view.id == e.id
-			base, edge = r.dark:Lerp(Theme.panel, why and 0.8 or 0.55), on and Theme.text or r.color:Lerp(Theme.ink, why and 0.6 or 0.15)
+			base, edge = on and Theme.raised or why and Theme.slot or Theme.panel, on and Theme.gold or Theme.ink
 			paint(base, edge)
+			strip.BackgroundColor3 = r.color:Lerp(Theme.ink, why and 0.6 or 0.1)
 			Sprite.icon(art, e.icon, e.color)
 			art.ImageTransparency = why and 0.45 or 0
-			tile.BackgroundColor3 = r.dark:Lerp(Theme.ink, 0.55)
-			-- the piece on the first line, its effect on the second
-			local first, second = e.first, e.second
-			if not second then
-				first, second = e.name:match("^(.-) (of .+)$")
+			tile.BackgroundColor3 = r.dark:Lerp(Theme.ink, why and 0.7 or 0.45)
+			-- the piece on the first line, its effect or its kind on the second
+			local first, last = e.first, e.second
+			if not last then
+				first, last = e.name:match("^(.-) (of .+)$")
 			end
-			if not second then
-				first, second = e.name:match("^(.- and) (.+)$")
+			if not last then
+				first, last = e.name:match("^(.- and) (.+)$")
 			end
-			name.Text = first and first .. "\n" .. second or e.name
-			name.TextSize = 12.5
-			name.TextColor3 = why and r.color:Lerp(Theme.muted, 0.5) or r.color
-			lock.Visible, made.Visible = why ~= nil, State.p.made[e.id] ~= nil
-			local mat = not why and e.out and e.out.mat
+			if not last and #e.name > 19 then
+				first, last = e.name:sub(1, 20):match("^(.+) "), nil
+				last = first and e.name:sub(#first + 2)
+			end
+			local mat = e.out and e.out.mat
+			local kind = e.rarity .. (view.tab == "Ready" and " " .. e.tab:lower() or "")
+			fit(name, last and first or e.name, 14.5)
+			fit(second, last or e.rarity .. " " .. e.tab:lower(), 14)
+			name.TextColor3 = why and Theme.muted or Theme.text
+			second.TextColor3 = why and r.color:Lerp(Theme.muted, 0.6) or r.color
 			local ready = not why and part >= 1
-			note.Text = why and why:gsub("%.$", ""):gsub(" first$", "") or ready and "READY" .. (mat and ", have " .. UI.short(State.has(mat)) or "") or e.rarity .. (mat and ", have " .. UI.short(State.has(mat)) or "")
-			note.TextColor3 = ready and Theme.good or Theme.muted
+			note.Text = why and why:gsub("%.$", ""):gsub(" first$", "") or mat and "You have " .. UI.short(State.has(mat)) or kind
+			lock.Visible, made.Visible = why ~= nil, State.p.made[e.id] ~= nil
+			can.Visible = ready and view.tab ~= "Ready"
+			track.Visible = not why and not ready
 			fill.Size = UDim2.fromScale(math.clamp(part, 0, 1), 1)
-			fill.BackgroundColor3 = part >= 1 and Theme.good or Theme.gold:Lerp(Theme.ink, why and 0.4 or 0)
 		end
 		UI.hit(gui, function()
 			if self.e then
@@ -493,9 +546,9 @@ function Screen.build(ctx: any, params: any)
 		for _, e in list do
 			done += State.p.made[e.id] and 1 or 0
 		end
-		countText.Text = UI.short(#list) .. (#list == 1 and " recipe" or " recipes") .. (done > 0 and ", " .. UI.short(done) .. " made" or "")
+		countText.Text = UI.short(#list) .. (view.tab == "Ready" and " things you can make now" or #list == 1 and " recipe" or " recipes") .. (done > 0 and ", " .. UI.short(done) .. " made" or "")
 		empty.Visible = #list == 0
-		empty.Text = view.tab == "Pins" and #view.text < 2 and "Tap the star on a recipe to keep it here." or view.ready and "Nothing you can make here right now. Pick another place, or turn off CAN MAKE." or "No recipe like that."
+		empty.Text = view.tab == "Ready" and ((view.kind or view.rarity or #view.text >= 2) and "Nothing like that is ready right now." or "Nothing is ready yet. Dungeons drop what you need, the other tabs show what each recipe takes.") or view.tab == "Pins" and #view.text < 2 and "Tap the star on a recipe to keep it here." or view.ready and "Nothing you can make here right now. Pick another place, or turn off ONLY READY." or "No recipe like that."
 		setGrid(list, keep)
 		drawDetail()
 	end
@@ -508,13 +561,27 @@ function Screen.build(ctx: any, params: any)
 			return
 		end
 		local now = os.clock()
-		h.art.Position = UDim2.new(0.5, -h.size / 2, 0.5, math.floor(-h.size / 2 + math.sin(now * 2) * 2.5 + 0.5))
+		h.step()
+		h.art.Position = UDim2.fromOffset(h.x, math.floor(h.y + math.sin(now * 2) * 2.5 + 0.5))
 		for i, m in h.motes do
 			local t = (now * (0.22 + i * 0.03) + i * 0.37) % 1
-			m.Position = UDim2.new((i * 0.29) % 1, 0, 1 - t, 0)
+			m.Position = UDim2.fromOffset(h.x + (i * 0.29 % 1) * h.size, h.y + h.size * (1 - t))
 			m.BackgroundTransparency = 0.25 + t * 0.75
 		end
 	end))
+	-- Hangs a thing above the anvil in a drawn smithy. Returns its picture, and where it is.
+	local function onAnvil(stage: Frame, s: any, icon: string, color: any, light: Color3, size: number, bits: number, dim: boolean?): (ImageLabel, number, number)
+		s.gui.Parent = stage
+		local ax, ay = s.x - size / 2, s.y - size - 3
+		Smithy.glow(stage, s.x, s.y - math.floor(size / 2), math.floor(size * 0.95), light, 2)
+		local art = UI.icon(stage, icon, color, { ax, ay, size, size }, { ZIndex = 4, ImageTransparency = dim and 0.35 or 0 })
+		local motes = {}
+		for i = 1, bits do
+			motes[i] = UI.frame(stage, { ax, ay, 3, 3 }, light, { ZIndex = 3 })
+		end
+		halo = { art = art, size = size, motes = motes, x = ax, y = ay, step = s.step }
+		return art, s.x, s.y - size / 2
+	end
 
 	local making = false
 	local shownAt: { any } = {} -- the recipe on screen and how far it was scrolled
@@ -525,6 +592,7 @@ function Screen.build(ctx: any, params: any)
 		else
 			shownAt = { view.id, Vector2.zero }
 		end
+		putAway()
 		UI.clear(detailBox)
 		halo = nil
 		local r = view.id and Recipes.get(view.id)
@@ -536,7 +604,7 @@ function Screen.build(ctx: any, params: any)
 		local why = Crafting.why(State.p, r, level)
 		local gear = r.out.item ~= nil
 		local dw = pw - math.floor(pw * 0.56) - 8
-		local panel = UI.panel(detailBox, { 0, 0, 0, 0 }, { soft = true, edge = rar.color:Lerp(Theme.ink, 0.25) })
+		local panel = UI.panel(detailBox, { 0, 0, 0, 0 }, { soft = true, edge = Theme.trim })
 		local inner = UI.frame(panel, { 12, 10, -12, -12 })
 		local iw = dw - 24
 		local y = 0
@@ -552,31 +620,31 @@ function Screen.build(ctx: any, params: any)
 			y = 31
 		end
 
-		-- the piece itself, in the light of its rarity
-		local sh = small and 70 or 92
-		local stage = UI.frame(inner, { 0, y, 0, sh }, rar.dark:Lerp(Theme.ink, 0.45), { ClipsDescendants = true })
-		UI.frame(stage, { 0, 0, 0, 2 }, rar.color)
-		UI.frame(stage, { 0, -0.01, 0, 2 }, rar.color)
-		local spot = UI.frame(stage, { 0, 0, sh + 6, sh }, nil, { ClipsDescendants = true })
-		for i = 3, 1, -1 do
-			local s = sh * (0.34 + i * 0.2)
-			UI.frame(spot, { "c", "c", s, s * 0.8 }, rar.color, { BackgroundTransparency = 0.95 - (3 - i) * 0.07 })
-		end
-		local size = small and 54 or 70
-		local art = UI.icon(spot, r.icon, r.color, { "c", "c", size, size }, { ZIndex = 4, ImageTransparency = why and 0.35 or 0 })
-		local motes = {}
-		for i = 1, 3 + rar.i do
-			motes[i] = UI.frame(spot, { 0, sh, 3, 3 }, rar.color, { ZIndex = 3 })
-		end
-		halo = { art = art, size = size, motes = motes }
-		local nx = sh + 10
-		UI.text(stage, r.name, { nx, 5, -36, small and 32 or 38 }, { size = (small or #r.name > 28) and 14.5 or 17, font = "bold", wrap = true, valign = "c", color = rar.color })
+		-- the piece itself, above the anvil
+		local sh = small and 84 or 122
+		local stage = UI.frame(inner, { 0, y, 0, sh }, Theme.slot, { ClipsDescendants = true })
+		local size = small and 42 or 50
+		local art = onAnvil(stage, small and scene("mini", 96, sh, true) or scene("book", iw, sh), r.icon, r.color, rar.color, size, 3 + rar.i, why ~= nil)
 		local kind = gear and Items.get(r.out.item).slot or r.tab == "Part" and "Part" or r.tab == "Book" and (r.id == "rift_key" and "Key" or "Book") or r.tab
-		UI.text(stage, r.rarity .. " " .. (r.tab == "Relic" and "relic" or (r.tab == "Wonder" or r.tab == "Joke") and r.tab:lower() .. ", " .. kind:lower() or kind:lower()), { nx, small and 37 or 45, -8, 16 }, { size = 14.5, font = "bold" })
+		local kindText = r.rarity .. " " .. (r.tab == "Relic" and "relic" or (r.tab == "Wonder" or r.tab == "Joke") and r.tab:lower() .. ", " .. kind:lower() or kind:lower())
 		local made = State.p.made[r.id]
-		UI.text(stage, made and "Made " .. UI.short(made) .. (made == 1 and " time" or " times") or "First time: double XP", { nx, small and 52 or 63, -8, 15 }, { size = 13.5, color = made and Theme.muted or Theme.gold })
+		local madeText = made and "Made " .. UI.short(made) .. (made == 1 and " time" or " times") or "First time: double XP"
+		if small then
+			UI.text(stage, r.name, { 104, 5, -36, 34 }, { size = 14.5, font = "bold", wrap = true, valign = "c", color = rar.color })
+			UI.text(stage, kindText, { 104, 43, -6, 16 }, { size = 14.5, font = "bold" })
+			UI.text(stage, madeText, { 104, 60, -6, 15 }, { size = 13.5, color = made and Theme.muted or Theme.gold })
+			y += sh + 6
+		else
+			y += sh + 5
+			local rows = #r.name * 8.7 > iw and 2 or 1
+			UI.text(inner, r.name, { 0, y, 0, rows * 19 }, { size = 17, font = "bold", wrap = true, color = rar.color }).LineHeight = 0.95
+			y += rows * 19 + 1
+			UI.text(inner, kindText, { 0, y, 0, 16 }, { size = 14.5 })
+			UI.text(inner, madeText, { 0, y, 0, 16 }, { size = 13.5, align = "r", color = made and Theme.muted or Theme.gold })
+			y += 23
+		end
 		local pinned = State.p.pins[r.id] == true
-		UI.button(stage, { -4, 6, 30, 30 }, { icon = "star", iconColor = pinned and 0xF2BE2E or 0x6E6A80, iconSize = 20, name = "Pin", z = 6, kind = "quiet", tip = pinned and "Pinned. Tap to take it off your list." or "Pin this recipe to find it again under Pinned.", onClick = function()
+		UI.button(stage, { -4, 5, 30, 30 }, { icon = "star", iconColor = pinned and 0xF2BE2E or 0x6E6A80, iconSize = 20, name = "Pin", z = 6, kind = "quiet", tip = pinned and "Pinned. Tap to take it off your list." or "Pin this recipe to find it again under Pinned.", onClick = function()
 			if State.request("craft.pin", { id = r.id }) then
 				UI.toast(State.p.pins[r.id] and "Pinned." or "Pin removed.", "good", "star", 0xF2BE2E)
 				if view.tab == "Pins" then
@@ -586,7 +654,6 @@ function Screen.build(ctx: any, params: any)
 				end
 			end
 		end })
-		y += sh + 6
 
 		-- how many
 		local bottom = 44
@@ -621,7 +688,7 @@ function Screen.build(ctx: any, params: any)
 			local have, need = State.has(key), cost[key]
 			local enough = have >= need
 			local maker = Recipes.maker(key)
-			local tile = UI.panel(info, { (i - 1) % per * (tw + 5), iy + math.floor((i - 1) / per) * (th + 5), tw, th }, { color = Theme.slot, edge = enough and Theme.good:Lerp(Theme.ink, 0.25) or Theme.bad, notch = 2, flat = true, name = "Need_" .. key })
+			local tile = UI.panel(info, { (i - 1) % per * (tw + 5), iy + math.floor((i - 1) / per) * (th + 5), tw, th }, { color = Theme.slot, edge = enough and Theme.ink or Theme.bad, notch = 2, flat = true, name = "Need_" .. key })
 			local pic = UI.icon(tile, icon, color, { "c", 4, th - 24, th - 24 }, { ZIndex = 2 })
 			UI.text(tile, key == "coins" and tiny(need) or tiny(have) .. "/" .. tiny(need), { 1, -3, -1, 15 }, { size = key ~= "coins" and #tiny(have) + #tiny(need) > 6 and 11.5 or 13.5, font = "bold", align = "c", stroke = 1.5, z = 3, color = enough and Theme.good or Theme.bad })
 			if maker and not enough then
@@ -650,7 +717,7 @@ function Screen.build(ctx: any, params: any)
 				iy += rows * 16 + 7
 			end
 			local lo, hi = Items.stats({ id = id, r = rarity, q = quick }), Items.stats({ id = id, r = rarity, q = 100 })
-			UI.text(info, "ALWAYS THIS ITEM", { 0, iy + 2, 160, 14 }, { font = "title", size = 8, color = Theme.gold })
+			UI.text(info, "WHAT YOU GET", { 0, iy + 2, 160, 14 }, { font = "title", size = 8, color = Theme.gold })
 			UI.text(info, "Quick", { -72, iy, 60, 16 }, { size = 13.5, align = "r", color = Theme.muted })
 			UI.text(info, "Perfect", { -12, iy, 60, 16 }, { size = 13.5, align = "r", color = Theme.muted })
 			iy += 18
@@ -763,7 +830,7 @@ function Screen.build(ctx: any, params: any)
 				UI.button(inner, { 0, -0.01, 0, 42 }, { text = "MAKE THE PARTS FIRST", name = "MakeParts", size = 10, kind = "good", onClick = makeParts })
 				return
 			end
-			UI.button(inner, { 0, -0.01, iw * 0.56, 42 }, { text = "FORGE IT", name = "CraftIt", size = 12, kind = "primary", sound = "upgrade", disabled = not ready, why = missing, tip = "Heat, hammer and quench it yourself. The better you work, the higher its stats.", onClick = function()
+			UI.button(inner, { 0, -0.01, iw * 0.56, 42 }, { text = "FORGE IT", name = "CraftIt", size = 12, icon = "hammer", iconColor = 0x5B6378, iconSize = small and 22 or 26, kind = "primary", sound = "upgrade", disabled = not ready, why = missing, tip = "Heat, hammer and quench it yourself. The better you work, the higher its stats.", onClick = function()
 				App.screen("Forge").start({ id = r.id })
 			end })
 			UI.button(inner, { iw * 0.56 + 6, -0.01, iw * 0.44 - 6, 42 }, { text = "QUICK CRAFT", name = "QuickCraft", size = 8, kind = "quiet", disabled = not ready, why = missing, tip = "Skips the forge. Always quality " .. quick .. ", and half the smithing XP.", onClick = function()
@@ -816,7 +883,8 @@ function Screen.build(ctx: any, params: any)
 		-- find by name, in the whole book
 		local fx = 0
 		local hw = pw - 166
-		local parts = 2 + (hasPlaces() and 1 or 0) + (hasEffects() and 1 or 0)
+		local readyTab = view.tab == "Ready"
+		local parts = 2 + ((hasPlaces() or readyTab) and 1 or 0) + (hasEffects() and 1 or 0)
 		local sw = math.floor(hw * (parts == 2 and 0.5 or parts == 3 and 0.38 or 0.31))
 		local searchBox = UI.panel(head, { 0, 0, sw, 34 }, { color = Theme.slot, notch = 2, flat = true })
 		UI.icon(searchBox, "search", 0x8E99B0, { 7, "c", 18, 18 })
@@ -839,9 +907,11 @@ function Screen.build(ctx: any, params: any)
 		fx = sw + 6
 		local fw = math.floor((hw - fx - (parts - 2) * 6) / (parts - 1))
 		local function filter(name: string, icon: string, color: any, text: string, on: boolean, onClick: () -> ())
-			local b = UI.button(head, { fx, 0, fw, 34 }, { text = "", name = "Filter" .. name, kind = on and "plain" or "quiet", onClick = onClick })
+			local b = UI.button(head, { fx, 0, fw, 34 }, { text = "", name = "Filter" .. name, kind = "quiet", onClick = onClick })
 			UI.icon(b.body, icon, color, { 6, "c", 20, 20 })
-			UI.text(b.body, text, { 31, 0, -4, 0 }, { size = 14.5, font = "bold", trunc = true })
+			UI.text(b.body, text, { 31, 0, -17, 0 }, { size = 14.5, font = "bold", trunc = true, color = on and Theme.gold or Theme.text })
+			UI.frame(b.body, { -7, 14, 8, 2 }, Theme.muted)
+			UI.frame(b.body, { -9, 16, 4, 2 }, Theme.muted)
 			fx += fw + 6
 		end
 		if hasPlaces() then
@@ -861,7 +931,25 @@ function Screen.build(ctx: any, params: any)
 				end)
 			end)
 		end
-		filter("Rarity", "gem", view.rarity and Rarity.get(view.rarity).color or 0x8E99B0, view.rarity or "All rarities", view.rarity ~= nil, function()
+		if readyTab then
+			local at: any
+			for _, t in TABS do
+				at = t[1] == view.kind and t or at
+			end
+			filter("Kind", at and at[3] or "bag", at and at[4] or 0x8E99B0, at and at[2] or "Kind", at ~= nil, function()
+				local rows: { any } = { { icon = "bag", color = 0x8E99B0, name = "All kinds" } }
+				for _, t in TABS do
+					if t[1] ~= "Ready" and t[1] ~= "Pins" then
+						table.insert(rows, { key = t[1], icon = t[3], color = t[4], name = t[2], note = kinds[t[1]] and UI.short(kinds[t[1]]) .. " ready" or "None" })
+					end
+				end
+				choose("WHICH KIND?", "Only what you can make right now.", rows, view.kind, function(pick)
+					view.kind = pick
+					drawTab()
+				end)
+			end)
+		end
+		filter("Rarity", "gem", view.rarity and Rarity.get(view.rarity).color or 0x8E99B0, view.rarity or "Rarity", view.rarity ~= nil, function()
 			local rows: { any } = { { icon = "gem", color = 0x8E99B0, name = "All rarities" } }
 			for _, rarity in Rarity.order do
 				table.insert(rows, { key = rarity, icon = "gem", color = Rarity.get(rarity).color, name = rarity, nameColor = Rarity.get(rarity).color, note = "Smith level " .. Recipes.SMITH[rarity] })
@@ -874,7 +962,7 @@ function Screen.build(ctx: any, params: any)
 		if hasEffects() then
 			local potion, special = view.tab == "Potion", view.tab == "Special"
 			local name = view.effect and (special and Specials.version[view.effect].name or potion and Brews.byKey[view.effect].name or capital(Items.powers[view.effect][1]))
-			filter("Effect", "spark", view.effect and 0xC08CFF or 0x8E99B0, name or special and "All versions" or "All effects", view.effect ~= nil, function()
+			filter("Effect", "spark", view.effect and 0xC08CFF or 0x8E99B0, name or special and "Version" or "Effect", view.effect ~= nil, function()
 				local rows: { any } = { { icon = "spark", color = 0x8E99B0, name = "All effects", text = "Show everything." } }
 				if special then
 					rows[1].name = "All versions"
@@ -899,15 +987,23 @@ function Screen.build(ctx: any, params: any)
 		end
 
 		-- the line above the cards
-		countText = UI.text(page, "", { 2, 0, gw - 220, 26 }, { size = 14.5, color = Theme.muted, trunc = true })
-		UI.button(page, { gw - 214, 0, 112, 26 }, { text = SORTS[view.sort], name = "Sort", font = "bold", size = 14, kind = "quiet", onClick = function()
-			view.sort = view.sort % #SORTS + 1
+		local heading = "READY"
+		for _, t in TABS do
+			heading = t[1] == view.tab and t[2]:upper() or heading
+		end
+		local hx = #heading * (small and 10 or 8.6) + 10
+		UI.text(page, heading, { 2, 0, hx, 26 }, { font = "title", size = 13, color = Theme.gold })
+		countText = UI.text(page, "", { hx, 0, gw - hx - (readyTab and 118 or 228), 26 }, { size = 14.5, color = Theme.muted, trunc = true })
+		UI.button(page, { gw - (readyTab and 112 or 222), 0, 112, 26 }, { text = readyTab and (view.sort == 2 and "Easiest first" or "Best first") or SORTS[view.sort], name = "Sort", font = "bold", size = 14, kind = "quiet", onClick = function()
+			view.sort = if readyTab then (if view.sort == 2 then 1 else 2) else view.sort % #SORTS + 1
 			drawTab()
 		end })
-		UI.button(page, { gw - 98, 0, 98, 26 }, { text = "Can make", name = "OnlyReady", font = "bold", size = 14, icon = view.ready and "check" or nil, iconSize = 14, iconColor = Theme.ink, kind = view.ready and "good" or "quiet", tip = "Show only what you can make right now.", onClick = function()
-			view.ready = not view.ready
-			drawTab()
-		end })
+		if not readyTab then
+			UI.button(page, { gw - 106, 0, 106, 26 }, { text = "Only ready", name = "OnlyReady", font = "bold", size = 14, icon = view.ready and "check" or nil, iconSize = 14, iconColor = Theme.ink, kind = view.ready and "good" or "quiet", tip = "Show only what you can make right now. The Ready tab has all kinds together.", onClick = function()
+				view.ready = not view.ready
+				drawTab()
+			end })
+		end
 		local scroll = UI.scroll(page, { 0, 32, gw, 0 }, { auto = false })
 		scroll.Name = "Recipes"
 		empty = UI.text(page, "", { 20, 110, gw - 40, 60 }, { size = 16, wrap = true, align = "c", color = Theme.muted })
@@ -945,12 +1041,16 @@ function Screen.build(ctx: any, params: any)
 		local level = smith()
 		local lw = math.floor(pw * 0.36)
 		local side = UI.frame(page, { 0, 0, lw, 0 })
+		local benchIcons: { [string]: any } = { All = 0xC98F55 }
+		for _, t in TABS do
+			benchIcons[t[1] ] = t[4]
+		end
 		local filters = { "All" }
 		for _, s in Items.slots do
 			table.insert(filters, s)
 		end
 		for i, s in filters do
-			UI.button(head, { (i - 1) * 52, 0, 48, 34 }, { icon = s == "All" and "bag" or Cards.slotIcon[s], iconSize = 24, name = "Only" .. s, kind = view.filter == s and "primary" or "quiet", tip = s == "All" and "All gear" or s, onClick = function()
+			UI.button(head, { (i - 1) * 52, 0, 48, 34 }, { icon = s == "All" and "bag" or Cards.slotIcon[s], iconColor = benchIcons[s], iconSize = 24, name = "Only" .. s, kind = view.filter == s and "primary" or "quiet", tip = s == "All" and "All gear" or s, onClick = function()
 				view.filter = s
 				drawTab()
 			end })
@@ -1013,14 +1113,10 @@ function Screen.build(ctx: any, params: any)
 		local dw = pw - lw - 8 - 26
 		local detail = UI.scroll(panel, { 14, 12, -8, -10 }, { auto = false })
 		local def, rar = Items.get(item.id), Rarity.get(item.r)
-		local cell = Cards.item(detail)
-		UI.at(cell.gui, { 0, 0, 66, 66 })
-		cell.set({ uid = uid })
-		UI.text(detail, def.name, { 78, 0, dw - 90, 20 }, { size = 17, font = "bold", color = rar.color, trunc = true })
-		UI.text(detail, item.r .. " " .. def.slot .. (item.lv > 0 and " +" .. item.lv or "") .. (item.b and ", " .. Items.bath[item.b].name:lower() .. " bath" or ""), { 78, 20, dw - 90, 16 }, { size = 14, color = Theme.muted, trunc = true })
+		local under = item.r .. " " .. def.slot .. (item.lv > 0 and " +" .. item.lv or "") .. (item.b and ", " .. Items.bath[item.b].name:lower() .. " bath" or "")
 		local q = Items.qualityOf(item)
 		local grade, gradeColor = Items.grade(q)
-		UI.bar(detail, { 78, 38, 170, 16 }, Theme.hex(gradeColor), q / 100, { text = item.q and grade .. " " .. q .. "/100" or "Found, counts as " .. q, size = 13 })
+		local gradeText = item.q and grade .. " " .. q .. "/100" or "Found, counts as " .. q
 		local words = {}
 		local stats = Items.stats(item)
 		for _, stat in Stats.order do
@@ -1028,15 +1124,33 @@ function Screen.build(ctx: any, params: any)
 				table.insert(words, Stats.info[stat].short .. " " .. Stats.format(stat, stats[stat]))
 			end
 		end
-		UI.text(detail, table.concat(words, "   "), { 78, 55, dw - 90, 16 }, { size = 14, font = "bold", trunc = true })
-
-		local y = small and 73 or 78
-		local rh = small and 44 or 58
+		local statText = table.concat(words, "   ")
+		local y
+		if small then
+			local cell = Cards.item(detail)
+			UI.at(cell.gui, { 0, 0, 66, 66 })
+			cell.set({ uid = uid })
+			UI.text(detail, def.name, { 78, 0, dw - 90, 20 }, { size = 17, font = "bold", color = rar.color, trunc = true })
+			UI.text(detail, under, { 78, 20, dw - 90, 16 }, { size = 14, color = Theme.muted, trunc = true })
+			UI.bar(detail, { 78, 38, 170, 16 }, Theme.hex(gradeColor), q / 100, { text = gradeText, size = 13 })
+			UI.text(detail, statText, { 78, 55, dw - 90, 16 }, { size = 14, font = "bold", trunc = true })
+			y = 73
+		else
+			local stage = UI.frame(detail, { 0, 0, dw - 10, 112 }, Theme.slot, { ClipsDescendants = true })
+			onAnvil(stage, scene("bench", dw - 10, 112), def.icon, def.color, rar.color, 50, 3 + rar.i)
+			UI.text(detail, def.name, { 0, 115, dw - 10, 20 }, { size = 17, font = "bold", color = rar.color, trunc = true })
+			UI.text(detail, under, { 0, 135, dw - 200, 17 }, { size = 14, color = Theme.muted, trunc = true })
+			UI.bar(detail, { dw - 190, 135, 180, 17 }, Theme.hex(gradeColor), q / 100, { text = gradeText, size = 13 })
+			UI.text(detail, statText, { 0, 153, dw - 10, 16 }, { size = 14, font = "bold", trunc = true })
+			y = 173
+		end
+		local rh = small and 44 or 57
 		local function work(op: string, icon: string, color: any, name: string, text: string, button: string, onClick: () -> ())
 			local why = Crafting.benchWhy(op, item, level)
 			local cost = Crafting.benchCost(op, item, level)
-			local row = UI.panel(detail, { 0, y, dw - 10, rh }, { color = why and Theme.slot or Theme.raised, flat = why ~= nil })
-			UI.icon(row, why and "lock" or icon, why and 0x6E6A80 or color, { 9, "c", 32, 32 })
+			local row = UI.panel(detail, { 0, y, dw - 10, rh }, { color = why and Theme.slot or Theme.raised:Lerp(Theme.panel, 0.45), flat = why ~= nil })
+			local pad = UI.frame(row, { 7, 6, 38, -7 }, Theme.slot)
+			UI.icon(pad, why and "lock" or icon, why and 0x6E6A80 or color, { "c", "c", 30, 30 })
 			UI.text(row, name, { 52, small and 3 or 6, -128, 18 }, { size = 16, font = "bold", color = why and Theme.muted or Theme.text })
 			if why or not small then
 				UI.text(row, why or text, { 52, why and rh / 2 - 3 or 22, -128, 16 }, { size = 13.5, color = Theme.muted, trunc = true })
@@ -1055,7 +1169,7 @@ function Screen.build(ctx: any, params: any)
 		work("reforge", "hammer", 0xCBD7E6, "Reforge", "Hammer again. Never gets worse.", "REFORGE", function()
 			App.screen("Forge").start({ uid = uid })
 		end)
-		work("bath", "flask", 0x9FD8FF, "Quench", item.b and "Replaces the " .. Items.bath[item.b].name:lower() .. " bath." or "Adds a stat that grows with the item.", "QUENCH", function()
+		work("bath", "flask", 0x9FD8FF, "Quench", item.b and "Replaces the " .. Items.bath[item.b].name:lower() .. " bath." or "Adds a stat that grows with it.", "QUENCH", function()
 			choose("QUENCH IN WHAT?", "A new bath replaces the old one.", bathRows(), item.b, function(key)
 				if key ~= item.b then
 					local before = table.clone(item)
@@ -1118,6 +1232,7 @@ function Screen.build(ctx: any, params: any)
 
 	-- drawing -----------------------------------------------------------------------------
 	function drawTab()
+		putAway()
 		UI.clear(head)
 		UI.clear(page)
 		halo = nil
@@ -1149,6 +1264,8 @@ function Screen.build(ctx: any, params: any)
 			drawSmith()
 			if view.tab == "Improve" then
 				drawTab()
+			elseif view.tab == "Ready" or view.ready then
+				drawBook(true) -- what can no longer be made leaves the list
 			else
 				refreshCards()
 				drawDetail()

@@ -577,6 +577,17 @@ function UI.start()
 			rim.BackgroundTransparency = transparency
 		end
 	end
+	-- Lets a screen paint beside the notch and the home bar too. Returns how far that is: left, top, right, bottom.
+	function UI.bleed(on: boolean): (number, number, number, number)
+		gui.ClipToDeviceSafeArea = not on
+		root.ClipsDescendants = not on
+		local from, to = back.AbsolutePosition, back.AbsolutePosition + back.AbsoluteSize
+		local a, b = gui.AbsolutePosition, gui.AbsolutePosition + gui.AbsoluteSize
+		local function room(px: number): number
+			return math.ceil(math.max(px, 0) / UI.scale)
+		end
+		return room(a.X - from.X), room(a.Y - from.Y), room(to.X - b.X), room(to.Y - b.Y)
+	end
 	for i, name in { "screen", "top", "modal", "overlay", "toast", "wipe", "tooltip" } do
 		(UI :: any)[name .. "Layer"] = UI.frame(root, { 0, 0, 0, 0 }, nil, { Name = name, ZIndex = i * 10 })
 	end

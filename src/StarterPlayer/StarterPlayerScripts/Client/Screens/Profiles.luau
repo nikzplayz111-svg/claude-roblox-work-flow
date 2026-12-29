@@ -67,6 +67,8 @@ local function create(slot: number)
 	end)
 end
 
+Screen.change, Screen.create = change, create -- the start screen uses them too
+
 function Screen.build(ctx: any)
 	local root, W, H = ctx.root, ctx.W, ctx.H
 	UI.wall(root)

@@ -1,4 +1,4 @@
--- Edit mode. Loads every client module once and lists the ones that fail. Expect "44 modules, bad: "
+-- Edit mode. Loads every client module once and lists the ones that fail. Expect "46 modules, bad: "
 -- (more when you add some). It finds syntax and loading mistakes, not mistakes inside functions.
 local copy = game.StarterPlayer.StarterPlayerScripts.Client:Clone()
 copy.Name = "CompileCheck"
