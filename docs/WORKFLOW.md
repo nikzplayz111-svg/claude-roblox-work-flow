@@ -29,7 +29,7 @@ return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 
 return require(game.ServerScriptService.Tools.Tests).extras()     -- 50 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
 return require(game.ServerScriptService.Tools.Tests).profiles()   -- 61 checks; not at the same time as run()
-return require(game.ServerScriptService.Tools.Tests).crafting()   -- 66 checks, a few seconds
+return require(game.ServerScriptService.Tools.Tests).crafting()   -- 71 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).raids()      -- 38 checks, a few seconds; not at the same time as more() or guildRaid()
 return require(game.ServerScriptService.Tools.Tests).history()    -- 15 checks, at once
 return require(game.ServerScriptService.Tools.Tests).gear()       -- 6 checks: rarer is better, whatever the land

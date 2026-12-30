@@ -24,7 +24,7 @@ local History = require(RS.Shared.History)
 local Home = { title = "PIXEL RAID", song = "menu" }
 
 local NAV = {
-	{ "Characters", "HEROES", "team", 0x4FA4F7 }, { "Team", "TEAM", "banner", 0xE0803A }, { "Book", "BOOK", "book", 0xB36BF2 }, { "Bag", "BAG", "bag", 0xC98F55 },
+	{ "Characters", "HEROES & TEAM", "team", 0x4FA4F7 }, { "Book", "BOOK", "book", 0xB36BF2 }, { "Bag", "BAG", "bag", 0xC98F55 },
 	{ "Craft", "CRAFT", "anvil", 0x8E99B0, "An ironman cannot craft." }, { "Quests", "QUESTS", "scroll", 0x74DB74 }, { "Shop", "SHOP", "coin", 0xF2BE2E, "An ironman cannot buy anything." }, { "Settings", "OPTIONS", "gear", 0xB4BDCC },
 }
 
@@ -75,7 +75,7 @@ function Home.build(ctx: any)
 		end))
 	end
 	if #bobbers == 0 then
-		UI.text(scene.root, State.count(p.chars) == 0 and "Nobody here yet.\nOpen a case to meet your first hero!" or "Your team is empty.\nPick up to five heroes on the Team screen.", { W * 0.06, scene.floorY + 10, W * 0.5, 60 }, { size = 18, font = "bold", stroke = 2, z = 20, wrap = true })
+		UI.text(scene.root, State.count(p.chars) == 0 and "Nobody here yet.\nOpen a case to meet your first hero!" or "Your team is empty.\nTap HEROES & TEAM below and pick up to five.", { W * 0.06, scene.floorY + 10, W * 0.5, 60 }, { size = 18, font = "bold", stroke = 2, z = 20, wrap = true })
 	end
 
 	-- right side: the two things you do most
@@ -262,7 +262,7 @@ function Home.build(ctx: any)
 		medalText.Text = done .. "/" .. all
 		badges.Quests.Visible, badges.Book.Visible = quests > 0, book > 0
 		local empty = table.find(p.teams[p.team].slots, "")
-		badges.Team.Visible = empty ~= nil and State.count(p.chars) > 5 - State.count(p.teams[p.team].slots) and #bobbers < math.min(State.count(p.chars), 5)
+		badges.Characters.Visible = empty ~= nil and State.count(p.chars) > 5 - State.count(p.teams[p.team].slots) and #bobbers < math.min(State.count(p.chars), 5)
 	end
 	drawBadges()
 	ctx.listen(function()

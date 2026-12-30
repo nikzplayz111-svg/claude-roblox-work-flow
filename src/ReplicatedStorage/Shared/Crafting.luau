@@ -29,7 +29,7 @@ Crafting.perks = {
 	{ 7, "merge", "plus", 0x74DB74, "Merge four pieces into a better one, up to Epic" },
 	{ 9, "epic", "sword", 0xB36BF2, "Make Epic things" },
 	{ 10, "quick55", "bolt", 0xFFE55A, "Forge perfect ingots. Quick craft reaches quality 55" },
-	{ 12, "legendary", "sword", 0xFFC13B, "Make Legendary gear and the boss relics" },
+	{ 12, "legendary", "sword", 0xFFC13B, "Make Legendary gear. Make boss relics you found better" },
 	{ 14, "top", "plus", 0xFFC13B, "Merge Epic pieces into a Legendary one" },
 	{ 15, "mythic", "sword", 0xFF5C5C, "Make Mythic things" },
 	{ 16, "quick70", "bolt", 0xFFE55A, "Quick craft reaches quality 70" },
@@ -116,11 +116,14 @@ function Crafting.spares(p: any): { [string]: { any } }
 	end
 	return out
 end
--- How many of a piece could go in. One of a better rarity is fine too.
+local function fits(s: any, piece: any): boolean
+	return s.i >= Rarity.index(piece.r) and s.i <= (piece.most or #Rarity.order)
+end
+-- How many of a piece could go in. One of a better rarity is fine too, unless the piece says most.
 function Crafting.countPiece(spares: { [string]: { any } }, piece: any): number
-	local n, least = 0, Rarity.index(piece.r)
+	local n = 0
 	for _, s in spares[piece.id] or {} do
-		n += s.i >= least and 1 or 0
+		n += fits(s, piece) and 1 or 0
 	end
 	return n
 end
@@ -129,9 +132,9 @@ function Crafting.pieces(r: any, spares: { [string]: { any } }): ({ string }, bo
 	local out: { string } = {}
 	local all = true
 	for _, piece in r.pieces or {} do
-		local left, least = piece.n, Rarity.index(piece.r)
+		local left = piece.n
 		for _, s in spares[piece.id] or {} do
-			if left > 0 and s.i >= least and not table.find(out, s.uid) then
+			if left > 0 and fits(s, piece) and not table.find(out, s.uid) then
 				table.insert(out, s.uid)
 				left -= 1
 			end

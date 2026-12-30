@@ -418,6 +418,8 @@ H["craft.effect"] = function(player: Player, a: any)
 	local power = type(a.power) == "string" and Items.powers[a.power]
 	if def and not def.fixed and (not power or power[2] ~= def.slot) then
 		return false, "That effect does not fit."
+	elseif def and not def.fixed and Recipes.FOUND.powers[a.power] then
+		return false, "That effect can only be found."
 	elseif def and def.power == a.power then
 		return false, "It already has that effect."
 	end

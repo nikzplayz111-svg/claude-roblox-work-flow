@@ -2036,8 +2036,8 @@ function Tests.raids()
 		return Drops.list(steps).rarity
 	end
 	local first, last = Dungeons.list[1], Dungeons.list[#Dungeons.list]
-	check("rare loot is not easy to get in dungeons", odds(first, "Normal").Epic < 0.17 and odds(first, "Normal").Legendary < 0.055 and odds(last, "Normal").Legendary < 0.17
-		and odds(first, "Nightmare").Legendary < 0.45 and odds(last, "Nightmare").Mythic < 0.36 and odds(last, "Nightmare").Secret < 0.015, odds(last, "Nightmare").Mythic)
+	check("rare loot is not easy to get in dungeons", odds(first, "Normal").Epic < 0.09 and odds(first, "Normal").Legendary < 0.02 and odds(last, "Normal").Legendary < 0.055
+		and odds(first, "Nightmare").Legendary < 0.16 and odds(last, "Nightmare").Legendary < 0.22 and odds(last, "Nightmare").Mythic < 0.09 and odds(last, "Nightmare").Secret < 0.0015, odds(last, "Nightmare").Mythic)
 	local function raidOdds(raid: any): any
 		local steps = {}
 		for i, kind in raid.rooms do
@@ -2047,13 +2047,13 @@ function Tests.raids()
 		return Drops.list(steps, true)
 	end
 	local easy, hard = raidOdds(Raids.list[1]), raidOdds(Raids.list[#Raids.list])
-	check("nor in raids, and late raids pay better", easy.rarity.Epic < 0.6 and easy.rarity.Legendary < 0.25 and hard.rarity.Legendary > 2 * easy.rarity.Legendary and hard.rarity.Legendary < 0.75 and hard.rarity.Secret < 0.02, easy.rarity.Legendary .. " " .. hard.rarity.Legendary)
+	check("nor in raids, and late raids pay better", easy.rarity.Epic < 0.3 and easy.rarity.Legendary < 0.08 and hard.rarity.Legendary > 2 * easy.rarity.Legendary and hard.rarity.Legendary < 0.36 and hard.rarity.Secret < 0.002, easy.rarity.Legendary .. " " .. hard.rarity.Legendary)
 	local worst, tops = 10, 0
 	for _ = 1, 3000 do
 		local i = RarityOf.index(Loot.atLeast("forest", 0.9, Drops.WIN).r)
 		worst, tops = math.min(worst, i), tops + (i >= 5 and 1 or 0)
 	end
-	check("a raid win ends with a sure piece, rarely a top one", worst == RarityOf.index(Drops.WIN) and tops > 15 and tops < 200, tops)
+	check("a raid win ends with a sure piece, rarely a top one", worst == RarityOf.index(Drops.WIN) and tops > 5 and tops < 90, tops)
 	check("Secret gear stays rare, and harder means more of it", secret("Nightmare") < 0.03 and secret("Nightmare") > secret("Expert") and secret("Expert") > secret("Advanced") and secret("Advanced") > secret("Normal") and secret("Normal") < 0.001, secret("Nightmare"))
 
 	-- uniques: 8 for each place, 1 in 40,000, one home each, nothing makes them
@@ -2475,6 +2475,9 @@ function Tests.crafting()
 			local n = 0
 			for _, piece in rec.pieces or {} do
 				local under = Recipes.get(piece.rid)
+				if not piece.rid and Items.relics[piece.id] and piece.r == "Epic" and piece.most == 4 and rec.rarity == "Legendary" then
+					continue -- a boss relic is found first
+				end
 				if not under or under.out.item ~= piece.id or under.out.r ~= piece.r or Rarity.index(piece.r) > Rarity.index(rec.rarity) or under.place > rec.place or (under.unlock == rec.unlock and (under.clears or 1) > (rec.clears or 1)) then
 					error("a wrong piece in " .. rec.id)
 				end
@@ -2555,7 +2558,7 @@ function Tests.crafting()
 			n += amount * (if key:match("^ingot_") or key:match("^potion_") or key:match("^tome_") then finds(maker) / maker.out.n elseif maker then 4 else 1)
 		end
 		for _, piece in recipe.pieces or {} do
-			n += finds(Recipes.get(piece.rid)) * piece.n
+			n += piece.rid and finds(Recipes.get(piece.rid)) * piece.n or 0
 		end
 		worth[recipe.id] = n
 		return n
@@ -2737,7 +2740,11 @@ function Tests.crafting()
 	check("every wonder and joke can be made once you have it all", #wrong == 0 and bag() == singles and singles == #Specials.wonders + #Specials.jokes, wrong)
 	wrong = {}
 	for i, thing in Specials.things do
-		local version = Specials.versions[(i * 7) % #Specials.versions + 1]
+		local at = (i * 7) % #Specials.versions + 1
+		while Recipes.FOUND.versions[Specials.versions[at].key] do
+			at = at % #Specials.versions + 1
+		end
+		local version = Specials.versions[at]
 		rich()
 		p.items = {}
 		pieces(Specials.id(thing, version))
@@ -2766,6 +2773,80 @@ function Tests.crafting()
 			end
 		end
 		return true
+	end)())
+
+	-- what can only be found (the owner's wish, 29 December 2026)
+	rich()
+	p.items = {}
+	atLevel(20)
+	check("some things no smith can make, and dungeons drop them", (function()
+		local Loot = require(Services.LootService)
+		local Drops = require(RS.ItemData.Drops)
+		local n = 0
+		for _, tab in Recipes.tabs do
+			for _, e in Recipes.book(tab) do
+				if Recipes.foundOnly(e.id) then
+					error(e.id .. " is in the book")
+				end
+			end
+		end
+		for origin, o in Items.origins do
+			for _, slot in Items.slots do
+				for _, base in Items.basesBySlot[slot] do
+					for _, power in Items.powersBySlot[slot] do
+						local what = base .. "." .. origin .. "." .. power
+						if Recipes.FOUND.powers[power] then
+							n += 1
+							if Recipes.get(what) or not Items.get(what) or Recipes.rarityOf(what) == "Secret" or not Drops.whereText(what):find("Nobody can make it", 1, true) then
+								error(what)
+							end
+						end
+					end
+				end
+			end
+		end
+		for _, thing in Specials.things do
+			for _, version in Specials.versions do
+				n += Recipes.FOUND.versions[version.key] and 1 or 0
+				if (Recipes.get(Specials.id(thing, version)) == nil) ~= (Recipes.FOUND.versions[version.key] == true) then
+					error(thing.key .. " " .. version.key)
+				end
+			end
+		end
+		-- they do turn up
+		local seen: { [string]: boolean } = {}
+		for _ = 1, 6000 do
+			seen[Items.get(Loot.gear("forest", 0).id).power] = true
+		end
+		for power in Recipes.FOUND.powers do
+			if not seen[power] then
+				error(power .. " never drops")
+			end
+		end
+		return n > 2500 and n < 6000
+	end)())
+	coins = p.coins
+	local haste = "boots.mossbound.haste"
+	for _, base in Items.basesBySlot.Boots do
+		haste = base .. ".mossbound.haste"
+	end
+	local shoes = give(haste:gsub("haste$", "tides"), "Rare")
+	check("nobody forges or puts on an effect that is only found", not call(pl, "craft", { id = haste }) and not call(pl, "forge.begin", { id = haste }) and not call(pl, "craft.pin", { id = haste }) and not call(pl, "craft.effect", { uid = shoes, power = "haste" }) and call(pl, "craft.effect", { uid = shoes, power = "pursuit" }) and p.coins < coins)
+	p.items = {}
+	rich()
+	coins = p.coins
+	local better = give("last_star", "Mythic")
+	check("a relic is found first, and a better one is never used up for it", not call(pl, "craft", { id = "relic.last_star.Legendary" }) and p.items[better] ~= nil and p.coins == coins)
+	local plainRelic = give("last_star", "Epic")
+	ok, r = call(pl, "craft", { id = "relic.last_star.Legendary" })
+	check("a smith makes a found relic better", ok and not p.items[plainRelic] and p.items[better] ~= nil and p.items[r.item.uid].id == "last_star" and p.items[r.item.uid].r == "Legendary", r)
+	p.items = {}
+	check("a pin on something no longer made comes out by itself", (function()
+		local q = Data._newProfile()
+		q.pins = { [haste] = true, ["sword.mossbound.thirst"] = true }
+		q.made = { [haste] = 2 }
+		Data._repair(q)
+		return q.pins[haste] == nil and q.pins["sword.mossbound.thirst"] == true and q.made[haste] == 2
 	end)())
 
 	-- everything a hero can be given stays sane with a bath

@@ -118,7 +118,7 @@ function Screen.build(ctx: any, params: any)
 		UI.text(side, "TEAM POWER", { 0, -52, 120, 14 }, { font = "title", size = 8, color = Theme.gold })
 		UI.text(side, data and UI.short(data.power) or "...", { 0, -48, 0, 20 }, { size = 18, font = "bold", align = "r" })
 		UI.button(side, { 0, -0.01, 0, 38 }, { text = "CHANGE TEAM", size = 9, kind = "plain", onClick = function()
-			App.go("Team")
+			App.go("Characters")
 		end })
 	end
 

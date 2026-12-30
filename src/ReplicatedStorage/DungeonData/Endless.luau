@@ -24,7 +24,7 @@ end
 
 -- The gear a boss drops is never worse than this.
 function Endless.bossGear(floor: number): string
-	return floor >= 100 and "Mythic" or floor >= 60 and "Legendary" or floor >= 40 and "Epic" or floor >= 20 and "Rare" or "Uncommon"
+	return floor >= 150 and "Mythic" or floor >= 90 and "Legendary" or floor >= 50 and "Epic" or floor >= 20 and "Rare" or "Uncommon"
 end
 
 -- A floor in the shape of a dungeon, so loot and enemies use the same rules.

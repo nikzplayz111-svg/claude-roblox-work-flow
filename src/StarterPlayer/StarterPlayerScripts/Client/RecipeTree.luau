@@ -76,8 +76,10 @@ function Tree.grow(p: any, r: any, level: number, full: boolean): (any, { [strin
 		local have = math.min(free, n)
 		spent[want.id] = (spent[want.id] or 0) + have
 		local def, maker = Items.get(want.id), Recipes.get(want.rid)
-		local node: any = { item = want.id, icon = def.icon, color = def.color, name = def.name, rarity = want.r, need = n, have = have, short = n - have, maker = maker, kids = {}, depth = depth }
-		if node.short > 0 and depth < DEEPEST then
+		local node: any = { item = want.id, key = not maker and want.id or nil, icon = def.icon, color = def.color, name = def.name, rarity = want.r, need = n, have = have, short = n - have, maker = maker, kids = {}, depth = depth }
+		if node.short > 0 and not maker then
+			missing[want.id] = (missing[want.id] or 0) + node.short
+		elseif node.short > 0 and depth < DEEPEST then
 			node.why = Crafting.why(p, maker, level)
 			node.kids = kidsOf(maker, node.short, depth + 1)
 		end
@@ -285,7 +287,8 @@ function Tree.open(r: any, level: number, o: any)
 			local keys = Cards.sortedKeys(missing)
 			-- easy finds first
 			table.sort(keys, function(a, b)
-				local x, z = Rarity.index(Materials.get(a).rarity), Rarity.index(Materials.get(b).rarity)
+				local m, o = Materials.get(a), Materials.get(b) -- not a material: a relic, last
+				local x, z = m and Rarity.index(m.rarity) or 99, o and Rarity.index(o.rarity) or 99
 				return if x ~= z then x < z else a < b
 			end)
 			for _, key in keys do

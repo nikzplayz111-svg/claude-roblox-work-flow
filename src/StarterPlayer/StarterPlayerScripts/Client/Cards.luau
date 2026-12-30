@@ -231,6 +231,10 @@ function Cards.info(key: string): (string, any, string, string)
 		return cur.icon, cur.color, cur.name, cur.tip
 	end
 	local m = Materials.get(key)
+	if not m then -- a boss relic a recipe starts from
+		local def = Items.get(key)
+		return def.icon, def.color, def.name, Items.about(key) .. "\n" .. (Drops.whereText(key) or "")
+	end
 	local from = Drops.whereText(key) or sources[key] and sources[key] .. "."
 	return m.icon, m.color, m.name, m.desc .. (from and "\n" .. from or "")
 end

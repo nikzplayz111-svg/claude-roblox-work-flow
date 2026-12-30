@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Crafting, inside the smithy (Client.Smithy). Left: what kind of thing. Middle: the recipe book, about 25,000 recipes, to search and
+	Crafting, inside the smithy (Client.Smithy). Left: what kind of thing. Middle: the recipe book, about 22,000 recipes, to search and
 	filter; READY has everything you can make right now. Right: the recipe itself, what it needs and what comes out. IMPROVE is the workbench for
 	gear you already have. The rules and prices are in Shared.Crafting, the recipes in ItemData.Recipes.
 	A recipe always makes the same item; good work at the forge only makes its stats higher.
@@ -138,6 +138,39 @@ function Screen.showItem(got: any, title: string, before: any?)
 	Screen.learned(got.smith)
 end
 
+-- What no smith can make, and how to get it instead.
+local function showFound()
+	local rows: { any } = {}
+	for _, slot in Items.slots do
+		for _, key in Items.powersBySlot[slot] do
+			if Recipes.FOUND.powers[key] then
+				local r = slot == "Charm" and "Legendary" or "Epic"
+				table.insert(rows, { icon = Cards.slotIcon[slot], color = 0xC08CFF, name = capital(Items.powers[key][1]), note = "On " .. ({ Weapon = "weapons", Helmet = "helmets", Armor = "armor", Boots = "boots", Charm = "charms" } :: any)[slot],
+					text = Items.describe({ id = Items.basesBySlot[slot][1] .. ".mossbound." .. key, r = r }) })
+			end
+		end
+	end
+	for _, v in Specials.versions do
+		if Recipes.FOUND.versions[v.key] then
+			table.insert(rows, { icon = "katana", color = Rarity.get(v.rarity).color, name = v.name, nameColor = Rarity.get(v.rarity).color, note = "Special pieces", text = Describe.hooks(Ability.parseHooks(v.effect)) })
+		end
+	end
+	table.insert(rows, { icon = "heart", color = 0xE0506A, name = "Boss relics", note = "Found first", text = "Each boss drops its own. Once you have one, your smith can make it better." })
+	table.insert(rows, { icon = "crown", color = 0xF4F4F4, name = "One of a kind", note = "8 in each place", text = "Every dungeon and raid has 8 of its own. Look at SEE ALL LOOT." })
+	UI.modal({ title = "FOUND ONLY", w = 560, h = 460, edge = Theme.info }, function(body)
+		UI.text(body, "No smith can make these. Dungeons and raids drop them.", { 0, 0, -30, 20 }, { size = 15, color = Theme.muted })
+		local scroll = UI.scroll(body, { 0, 28, 0, 0 }, { auto = false })
+		for i, row in rows do
+			local f = UI.frame(scroll, { 0, (i - 1) * 58, -14, 54 }, Theme.slot)
+			UI.icon(f, row.icon, row.color, { 9, "c", 36, 36 })
+			UI.text(f, row.name, { 56, 4, -150, 18 }, { size = 16, font = "bold", color = row.nameColor or Theme.text, trunc = true })
+			UI.text(f, row.note, { -10, 4, 140, 18 }, { size = 14, align = "r", color = Theme.info })
+			UI.text(f, row.text, { 56, 22, -10, 30 }, { size = 14, wrap = true, valign = "t", color = Theme.muted }).LineHeight = 0.95
+		end
+		scroll.CanvasSize = UDim2.fromOffset(0, #rows * 58)
+	end)
+end
+
 -- Everything a smith learns, and what comes next.
 local function showSmith()
 	local level, into, need = Crafting.level(State.p.smith)
@@ -145,7 +178,8 @@ local function showSmith()
 		local top = level >= Crafting.MAX_LEVEL
 		UI.bar(body, { 0, 0, 0, 22 }, Theme.gold, top and 1 or into / need, { text = top and "Master smith" or into .. " / " .. need .. " XP to level " .. level + 1, size = 15 })
 		UI.text(body, "Rarer things give more XP. Forging by hand gives twice as much as quick craft, and the first time you make something counts double. Each level also makes everything 2% cheaper in coins" .. (level > 1 and " (now " .. (level - 1) * 2 .. "%)." or "."), { 0, 28, 0, 52 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
-		local scroll = UI.scroll(body, { 0, 86, 0, 0 }, { auto = false })
+		UI.button(body, { 0, -0.01, 0, 34 }, { text = "WHAT CAN ONLY BE FOUND?", name = "FoundOnly", size = 9, kind = "quiet", onClick = showFound })
+		local scroll = UI.scroll(body, { 0, 86, 0, -40 }, { auto = false })
 		for i, perk in Crafting.perks do
 			local has = level >= perk[1]
 			local row = UI.frame(scroll, { 0, (i - 1) * 34, -12, 30 }, has and Theme.raised or Theme.slot)
@@ -221,7 +255,7 @@ local function plan(r: any, n: number, level: number): { any }?
 			return true
 		end
 		local maker = Recipes.get(want.rid)
-		if depth > 12 or Crafting.why(State.p, maker, level) or not all(maker, short, depth + 1) then
+		if not maker or depth > 12 or Crafting.why(State.p, maker, level) or not all(maker, short, depth + 1) then
 			return false
 		end
 		table.insert(steps, { r = maker, n = short })
@@ -283,7 +317,7 @@ local function needs(r: any, level: number, n: number?): { any }
 	for _, want in r.pieces or {} do
 		local def = Items.get(want.id)
 		local have = Crafting.countPiece(spares(), want)
-		table.insert(list, { item = want.id, rarity = want.r, icon = def.icon, color = def.color, name = def.name, have = have, need = want.n, enough = have >= want.n, maker = Recipes.get(want.rid) })
+		table.insert(list, { item = want.id, rarity = want.r, most = want.most, icon = def.icon, color = def.color, name = def.name, have = have, need = want.n, enough = have >= want.n, maker = Recipes.get(want.rid) })
 	end
 	local cost = Crafting.cost(r, level, n)
 	for _, key in Cards.sortedKeys(cost) do
@@ -448,7 +482,14 @@ function Screen.build(ctx: any, params: any)
 		local th = math.max(Cards.textHeight(tip, 368, 15), 40)
 		UI.modal({ title = name:upper(), w = 460, h = 134 + th + #places * 46 }, function(body, close)
 			UI.icon(body, icon, color, { 0, 0, 52, 52 })
-			UI.text(body, "You have " .. UI.short(State.has(key)), { 64, 0, 0, 18 }, { size = 17, font = "bold" })
+			local have = State.has(key)
+			if Items.relics[key] then
+				have = 0
+				for _, item in State.p.items do
+					have += item.id == key and 1 or 0
+				end
+			end
+			UI.text(body, "You have " .. UI.short(have), { 64, 0, 0, 18 }, { size = 17, font = "bold" })
 			UI.text(body, tip, { 64, 20, 0, th }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
 			local y = 28 + th
 			UI.button(body, { 0, -0.01, 0, 36 }, { text = "WHAT CAN I MAKE FROM IT?", name = "MadeFrom", size = 9, kind = "quiet", onClick = function()
@@ -483,6 +524,7 @@ function Screen.build(ctx: any, params: any)
 	local countText: TextLabel
 	local headText: TextLabel
 	local empty: TextLabel
+	local foundButton: any
 	local detailBox: Frame
 
 	local function placeKey(): any
@@ -677,6 +719,28 @@ function Screen.build(ctx: any, params: any)
 		return self
 	end
 
+	-- When nothing is there because no smith can make it: say so.
+	local function foundWord(): string?
+		local text = view.text:lower()
+		local name: string? = nil
+		if #text >= 3 then
+			for key in Recipes.FOUND.powers do
+				name = Items.powers[key][1]:lower():find(text, 1, true) and "Gear " .. Items.powers[key][1] or name
+			end
+			for key in Recipes.FOUND.versions do
+				name = (Specials.version[key].name:lower() .. " "):find(text, 1, true) and Specials.version[key].name .. " pieces" or name
+			end
+			for _, one in Specials.unique do
+				name = one.name:lower():find(text, 1, true) and one.name or name
+			end
+		elseif view.effect and Recipes.FOUND.powers[view.effect] and view.tab ~= "Special" then
+			name = "Gear " .. Items.powers[view.effect][1]
+		elseif view.effect and Recipes.FOUND.versions[view.effect] and view.tab == "Special" then
+			name = Specials.version[view.effect].name .. " pieces"
+		end
+		return name and name .. ": no smith can make this. Dungeons and raids drop it."
+	end
+
 	function drawBook(keep: boolean?)
 		gather()
 		if not view.id or not keep and not table.find(list, view.id) then
@@ -694,7 +758,8 @@ function Screen.build(ctx: any, params: any)
 		end
 		countText.Text = UI.short(#list) .. (view.tab == "Ready" and " things you can make now" or #list == 1 and " recipe" or " recipes") .. (done > 0 and ", " .. UI.short(done) .. " made" or "")
 		empty.Visible = #list == 0
-		empty.Text = view.tab == "Ready" and ((view.kind or view.rarity or #view.text >= 2) and "Nothing like that is ready right now." or "Nothing is ready yet. Dungeons drop what you need, the other tabs show what each recipe takes.") or view.tab == "Pins" and #view.text < 2 and "Tap the star on a recipe to keep it here." or view.ready and "Nothing you can make here right now. Pick another place, or turn off ONLY READY." or "No recipe like that."
+		foundButton.gui.Visible = #list == 0 and foundWord() ~= nil
+		empty.Text = view.tab == "Ready" and ((view.kind or view.rarity or #view.text >= 2) and "Nothing like that is ready right now." or "Nothing is ready yet. Dungeons drop what you need, the other tabs show what each recipe takes.") or view.tab == "Pins" and #view.text < 2 and "Tap the star on a recipe to keep it here." or foundWord() or view.ready and "Nothing you can make here right now. Pick another place, or turn off ONLY READY." or "No recipe like that."
 		-- a search looks through the whole book
 		for _, t in TABS do
 			if t[1] == view.tab then
@@ -902,10 +967,14 @@ function Screen.build(ctx: any, params: any)
 			if need.maker then
 				UI.icon(tile, "anvil", 0xF2BE2E, { -3, 3, 15, 15 }, { ZIndex = 3 })
 			end
-			UI.tip(tile, "<b>" .. need.name .. "</b>\n" .. (need.item and need.rarity .. " or better. You have " .. need.have .. " to spare. Worn, locked and upgraded ones are never used.\nTap to see its recipe." or "You have " .. UI.short(need.have) .. ", this takes " .. UI.short(need.need) .. "." .. (need.maker and "\nTap to make it." or "\nTap to see where to get it.")))
+			UI.tip(tile, "<b>" .. need.name .. "</b>\n" .. (need.item and need.rarity .. (need.most and "" or " or better") .. ". You have " .. need.have .. " to spare. Worn, locked and upgraded ones are never used.\n" .. (need.maker and "Tap to see its recipe." or "Nobody can make this one. Tap to see which boss has it.") or "You have " .. UI.short(need.have) .. ", this takes " .. UI.short(need.need) .. "." .. (need.maker and "\nTap to make it." or "\nTap to see where to get it.")))
 			UI.hit(tile, function()
 				if need.item then
-					openRecipe(need.maker.id, r.id)
+					if need.maker then
+						openRecipe(need.maker.id, r.id)
+					else
+						where(need.item)
+					end
 				elseif need.maker then
 					openRecipe(need.maker.id, r.id, math.clamp(math.ceil((need.need - need.have) / need.maker.out.n), 1, Crafting.MAX_BATCH))
 				else
@@ -1212,7 +1281,7 @@ function Screen.build(ctx: any, params: any)
 				if special then
 					rows[1].name = "All versions"
 					for _, v in Specials.versions do
-						table.insert(rows, { key = v.key, icon = "spark", color = Rarity.get(v.rarity).color, name = v.name, nameColor = Rarity.get(v.rarity).color, note = v.rarity, text = Describe.hooks(Ability.parseHooks(v.effect)) })
+						table.insert(rows, { key = v.key, icon = "spark", color = Rarity.get(v.rarity).color, name = v.name, nameColor = Rarity.get(v.rarity).color, note = Recipes.FOUND.versions[v.key] and "Found only" or v.rarity, text = Describe.hooks(Ability.parseHooks(v.effect)) })
 					end
 				elseif potion then
 					for _, kind in Brews.kinds do
@@ -1221,10 +1290,10 @@ function Screen.build(ctx: any, params: any)
 				else
 					local r = view.tab == "Charm" and "Legendary" or "Epic"
 					for _, key in Items.powersBySlot[view.tab] do
-						table.insert(rows, { key = key, icon = "spark", color = 0xC08CFF, name = capital(Items.powers[key][1]), text = Items.describe({ id = Items.basesBySlot[view.tab][1] .. ".mossbound." .. key, r = r }) })
+						table.insert(rows, { key = key, icon = "spark", color = 0xC08CFF, name = capital(Items.powers[key][1]), note = Recipes.FOUND.powers[key] and "Found only" or nil, text = Items.describe({ id = Items.basesBySlot[view.tab][1] .. ".mossbound." .. key, r = r }) })
 					end
 				end
-				choose(special and "WHICH VERSION?" or "WHICH EFFECT?", special and "Every special piece can be made in every version. The version adds a second effect and decides the rarity." or potion and "A mix has two of these at once." or view.tab == "Charm" and "A charm's effect wakes up at Legendary. The numbers are for a Legendary charm." or "The numbers are for an Epic piece. They grow with the rarity.", rows, view.effect, function(pick)
+				choose(special and "WHICH VERSION?" or "WHICH EFFECT?", special and "The version adds a second effect and decides the rarity. A few versions can only be found." or potion and "A mix has two of these at once." or view.tab == "Charm" and "A charm's effect wakes up at Legendary. The numbers are for a Legendary charm." or "The numbers are for an Epic piece. They grow with the rarity.", rows, view.effect, function(pick)
 					view.effect = pick
 					drawTab()
 				end)
@@ -1254,6 +1323,8 @@ function Screen.build(ctx: any, params: any)
 		scroll.Name = "Recipes"
 		empty = UI.text(page, "", { 30, 110, gw - 60, 80 }, { size = 16, font = "bold", wrap = true, align = "c", color = Theme.text })
 		empty.Visible = false
+		foundButton = UI.button(page, { math.floor(gw / 2) - 130, 200, 260, 34 }, { text = "WHAT CAN ONLY BE FOUND?", name = "FoundOnly", size = 9, kind = "quiet", onClick = showFound })
+		foundButton.gui.Visible = false
 		local cw = math.floor((gw - 30) / 2)
 		setGrid = UI.vgrid(scroll, { w = cw, h = CARD_H, gap = 6, make = card })
 		detailBox = UI.frame(page, { gw + 8, 0, 0, 0 }, nil, { Name = "Detail" })
@@ -1269,6 +1340,9 @@ function Screen.build(ctx: any, params: any)
 		local base = Items.basesBySlot[slot][1]
 		local r = slot == "Charm" and "Legendary" or "Epic"
 		for _, key in Items.powersBySlot[slot] do
+			if Recipes.FOUND.powers[key] then
+				continue -- only found, never put on
+			end
 			table.insert(rows, { key = key, icon = "spark", color = 0xC08CFF, name = capital(Items.powers[key][1]), text = Items.describe({ id = base .. ".mossbound." .. key, r = r }) })
 		end
 		return rows

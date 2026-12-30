@@ -1,7 +1,7 @@
 # What was asked for, decided and left open
 
 As of 29 December 2026. Place version 156 is **live**: everything up to 53 (the history update). The owner publishes themselves.
-Everything from 54 on is saved (version 166) but **not published yet**.
+Everything from 54 on is saved (version 172) but **not published yet**.
 The game's Roblox page still says 110 dungeons and has an older description; it is 50.
 
 ## What the owner asked for, in order
@@ -88,6 +88,10 @@ The game's Roblox page still says 110 dungeons and has an older description; it 
 56. "Leaderboards only work when people are in the game, they need to work all the time." So: a score stays on the board when its player leaves, a new
     server reads the boards at once, a failed read is tried again after 10 seconds, and one server goes through all saves once so older players appear too.
 57. "Some common gear is better than the epic gear." So: rarity counts far more than the land a piece comes from, and gear grows with whoever wears it.
+58. "Make it harder to craft some things and make some things uncraftable, also I'm pulling too good loot from dungeons, some of the game should be crafting too." So: Epic and better drops
+    about half as often or less, rare metal and marks a bit more often, Uncommon to Secret gear costs more to make, six effects and five special versions can only be found, and a boss relic must
+    be found before a smith can make it better. The smith window has a list of what can only be found.
+59. "Combine the teams tab and the heroes tab." So: one screen, HEROES & TEAM. Team on the left, everyone on the right. Tap a hero to look at them; tap a place, then a hero, to put them there.
 
 ## Ideas that were offered but not approved
 

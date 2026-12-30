@@ -13,7 +13,7 @@ and watch them fight through dungeons for loot. All the code of the game is in t
   suit your heroes, and the farther you go, the stronger and rarer it gets
 - A choice after every room: one of three blessings (or let the game pick), and whether the next fight is a harder one for double loot
 - Three stars to earn on every difficulty of every dungeon
-- Loot, four item slots per hero, and a searchable recipe book with more than 25,000 recipes: gear, relics, potions, food and the ingots they need.
+- Loot, four item slots per hero, and a searchable recipe book with more than 22,000 recipes: gear, relics, potions, food and the ingots they need.
   Thousands of them take things you crafted before, and a recipe tree shows every step.
   Every recipe always makes the same thing; your timing at the forge decides how high its stats are
 - A smith with 20 levels who learns rarer recipes, and a workbench that improves the gear you already have

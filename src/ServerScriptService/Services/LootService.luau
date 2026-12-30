@@ -89,7 +89,7 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 	local level = Dungeons.levelOf(dungeon, difficulty)
 	out.xp = kind ~= "treasure" and math.floor((14 + Config.xpBase(level) * Loot.XP_SHARE) * share * (pay.xp or 1) * (1 + mods.xp / 100) * (mods.xpX or 1)) or 0
 
-	mat(dungeon.mats[1], math.floor((rng:NextInteger(1, 2) + (kind == "boss" and 2 or 0) + difficulty.i - 1) * (pay.mats or 1)))
+	mat(dungeon.mats[1], math.floor((rng:NextInteger(1, 2) + (kind == "boss" and 3 or kind == "treasure" and 2 or 0) + difficulty.i - 1) * (pay.mats or 1)))
 	if chance(Drops.RARE_MAT[kind]) then
 		mat(dungeon.mats[2], (1 + (kind == "boss" and 1 or 0)) * (pay.mats or 1))
 	end
@@ -122,14 +122,14 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 			mat("nightmare_shard", 1)
 		end
 		if chance(Drops.FIND) then
-			table.insert(out.items, Loot.find(dungeon, 1 + difficulty.rarityShift + Drops.far(dungeon, difficulty), difficulty.bossGear))
+			table.insert(out.items, Loot.find(dungeon, 0.4 + difficulty.rarityShift + Drops.far(dungeon, difficulty), difficulty.bossGear))
 		end
 		if Drops.joke(dungeon) and chance(Drops.JOKE) then
 			local joke = Drops.joke(dungeon).id
 			table.insert(out.items, { id = joke, r = Specials.rarityOf(joke) })
 		end
 		if chance(Drops.RELIC * difficulty.i) then
-			table.insert(out.items, { id = Items.relicByDungeon[land], r = Loot.rarity(1 + difficulty.i + Drops.far(dungeon, difficulty), "Epic") })
+			table.insert(out.items, { id = Items.relicByDungeon[land], r = Loot.rarity(difficulty.rarityShift + Drops.far(dungeon, difficulty), "Epic") })
 		end
 		if difficulty.i == 3 and chance(Drops.KEY) then
 			mat("rift_key", 1)

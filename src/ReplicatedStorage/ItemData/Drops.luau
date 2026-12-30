@@ -17,13 +17,14 @@ local Items = require(script.Parent.Items)
 local Specials = require(script.Parent.Specials)
 local Materials = require(script.Parent.Materials)
 local Brews = require(script.Parent.Brews)
+local Recipes = require(script.Parent.Recipes)
 local Rarity = require(RS.Shared.Rarity)
 
 local Drops = {
-	GEAR = { battle = 0.22, elite = 0.55, treasure = 0.75, boss = 1 },
-	RARE_MAT = { battle = 0.2, elite = 0.55, treasure = 0.55, boss = 0.55 },
+	GEAR = { battle = 0.15, elite = 0.45, treasure = 0.5, boss = 1 },
+	RARE_MAT = { battle = 0.25, elite = 0.6, treasure = 0.75, boss = 0.75 },
 	ELITE_EVO = 0.35, -- evolution material from an elite; a boss always has some
-	MARK = 0.1, RELIC = 0.025, -- times the difficulty, 1 to 4
+	MARK = 0.13, RELIC = 0.035, -- times the difficulty, 1 to 4
 	KEY = 0.4, -- a Rift Key, on Expert
 	FIND = 0.12, -- one of the special pieces of this place, from the boss
 	JOKE = 0.015, -- something silly, from the boss
@@ -31,8 +32,8 @@ local Drops = {
 	BREW = 0.35, -- from treasure rooms and bosses
 	-- each treasure of the place, from treasure rooms and bosses
 	TREASURE = { Common = 0.2, Uncommon = 0.15, Rare = 0.1, Epic = 0.05, Legendary = 0.02, Mythic = 0.01 } :: { [string]: number },
-	-- the piece every raid win ends with: never worse than this, and rolled a little better than the rooms
-	WIN = "Rare", WIN_SHIFT = 0.5,
+	-- the piece every raid win ends with: never worse than this
+	WIN = "Rare", WIN_SHIFT = 0,
 	UNIQUE = 1 / 40000, -- each of the 8 uniques of a dungeon or raid, once for every win
 	BIG_BOOK = 0.12, -- times the difficulty: how often a book is the bigger one
 }
@@ -203,7 +204,7 @@ function Drops.where(id: string): { any }?
 	return out
 end
 
--- The same in words.
+-- The same in words, and whether that is the only way to get it.
 function Drops.whereText(id: string): string?
 	local list = Drops.where(id)
 	if not list or #list == 0 then
@@ -213,7 +214,7 @@ function Drops.whereText(id: string): string?
 	for i, d in list do
 		text ..= (i == 1 and "" or i == #list and " and " or ", ") .. d.name
 	end
-	return text .. "."
+	return text .. "." .. (Recipes.foundOnly(id) and " Nobody can make it." or Items.relics[id] and " Once you have it, a smith can make it better." or "")
 end
 
 -- The versions of a special piece in one rarity.

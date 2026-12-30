@@ -330,7 +330,7 @@ function Screen.build(ctx: any, params: any)
 				Sprite.character(art, Characters.get(c.id).look, c.v, State.look(c))
 			end
 			UI.hit(tile, function()
-				App.go("Team")
+				App.go("Characters")
 			end)
 			tx += 52
 		end

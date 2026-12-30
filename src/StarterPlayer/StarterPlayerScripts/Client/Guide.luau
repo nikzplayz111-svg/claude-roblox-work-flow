@@ -108,17 +108,17 @@ local STEPS: { Step } = {
 		Home = { on = "Cases", say = "You still have free cases waiting." },
 		Cases = openHint("Good start. Cases marked FREE are still yours to open."),
 	} },
-	{ name = "BUILD A TEAM", visit = "Team", done = function()
+	{ name = "BUILD A TEAM", visit = "Characters", done = function()
 		return onTeam() >= math.min(5, State.count(State.p.chars))
 	end, hints = {
-		Home = { on = "Team", say = "Heroes only fight when they are on your team. Let's put them there." },
-		Team = { on = "AutoFill", say = "AUTO FILL places your strongest heroes. You can also tap a place and pick by hand." },
+		Home = { on = "Characters", say = "Heroes only fight when they are on your team. Let's put them there." },
+		Characters = { on = "AutoFill", say = "AUTO FILL places your strongest heroes. You can also tap a place on the team, then a hero." },
 	} },
 	{ name = "FIRST DUNGEON", visit = "Dungeons", done = function()
 		return (State.p.stats.runs or 0) > 0
 	end, hints = {
 		Home = { on = "Dungeons", say = "Your team is ready. Time to fight." },
-		Team = { on = "ToDungeons", say = "Your team is ready. Time to fight." },
+		Characters = { on = "ToDungeons", say = "Your team is ready. Time to fight." },
 		Dungeons = { on = "Enter", say = "Heroes fight by themselves. Between rooms you choose a blessing for them." },
 		Battle = { on = "Boon1", say = "Pick any blessing. It lasts for the rest of this run." },
 		Results = { on = "ResultsHome", say = "" },
@@ -139,7 +139,7 @@ local STEPS: { Step } = {
 		Characters = { on = function()
 			-- the top left card
 			local screen = UI.screenLayer:FindFirstChild("Characters")
-			local grid = screen and screen:FindFirstChildWhichIsA("ScrollingFrame", true)
+			local grid = screen and screen:FindFirstChild("HeroGrid", true)
 			local best: GuiObject? = nil
 			for _, g in grid and grid:GetChildren() or {} do
 				if g:IsA("GuiObject") and g.Visible and (not best or g.AbsolutePosition.Y + g.AbsolutePosition.X < best.AbsolutePosition.Y + best.AbsolutePosition.X) then
@@ -263,7 +263,7 @@ end
 local function closing(gift: any?)
 	UI.modal({ title = "YOU KNOW THE ROPES", w = 500, h = 306, edge = Theme.gold }, function(body, close)
 		for i, line in {
-			State.p.iron and { "iron", 0xB4BDCC, "Ironman: everything you have, you earned yourself." } or { "anvil", 0x8E99B0, "Craft: 25,000 recipes for gear, potions and food." },
+			State.p.iron and { "iron", 0xB4BDCC, "Ironman: everything you have, you earned yourself." } or { "anvil", 0x8E99B0, "Craft: 22,000 recipes for gear, potions and food." },
 			{ "trophy", 0xF2BE2E, "Arena: duel other teams for prizes. You never lose your own things." },
 			{ "gift", 0xE0506A, "Daily gift: one every day, and a big one on day seven." },
 			{ "book", 0xB36BF2, "Book: every job you complete pays Gems and Essence." },

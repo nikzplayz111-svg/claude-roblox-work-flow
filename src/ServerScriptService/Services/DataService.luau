@@ -20,6 +20,7 @@ local Config = require(RS.Shared.Config)
 local Characters = require(RS.CharacterData.Characters)
 local Items = require(RS.ItemData.Items)
 local Materials = require(RS.ItemData.Materials)
+local Recipes = require(RS.ItemData.Recipes)
 local SaveCodec = require(RS.Shared.SaveCodec)
 local PlayerLevel = require(RS.Shared.PlayerLevel)
 
@@ -135,6 +136,12 @@ local function repair(p: any)
 	for id in p.mats do
 		if not Materials.get(id) then
 			p.mats[id] = nil
+		end
+	end
+	-- a pinned recipe that is not made any more: take the pin out, or it would use up a place for good
+	for id in p.pins do
+		if not Recipes.get(id) then
+			p.pins[id] = nil
 		end
 	end
 	-- an item can be worn by one character only

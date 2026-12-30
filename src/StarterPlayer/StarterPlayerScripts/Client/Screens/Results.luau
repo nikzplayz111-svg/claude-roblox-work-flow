@@ -235,7 +235,7 @@ function Screen.build(ctx: any, params: any)
 		end })
 	else
 		UI.button(root, { x0 + 2 * (bw + 8), -10, bw, 42 }, { text = infinity and "LEADERBOARD" or won and (raid and "RAIDS" or "DUNGEONS") or "GROW STRONGER", kind = won and "good" or "primary", onClick = function()
-			App.go(infinity and "Boards" or won and (raid and "Raids" or "Dungeons") or "Team", infinity and { tab = "infinity" } or nil)
+			App.go(infinity and "Boards" or won and (raid and "Raids" or "Dungeons") or "Characters", infinity and { tab = "infinity" } or nil)
 		end })
 	end
 

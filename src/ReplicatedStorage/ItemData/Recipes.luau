@@ -1,9 +1,9 @@
 --!strict
 --[[
 	The recipe book. Every recipe makes one fixed thing: what you see is what you get.
-		gear     every weapon, helmet, armor, boots and charm there is, each at one fixed rarity (19,008)
-		relics   the boss relics, from Legendary up to Secret
-		special  100 special pieces in 50 versions each (Specials)
+		gear     weapons, helmets, armor, boots and charms, each at one fixed rarity
+		relics   a boss relic somebody found, made one rarity better, from Legendary up to Secret
+		special  100 special pieces in 45 versions each (Specials)
 		wonders  22 one-of-a-kind pieces, the strongest gear there is
 		jokes    30 silly pieces
 		potions  24 kinds in 5 strengths, and every mix of two
@@ -13,7 +13,10 @@
 
 	A recipe: { id, name, tab, rarity, smith = level needed, unlock = dungeon to clear, clears = how often, place = 1..22,
 	icon, color, mats = { id = n }, coins, essence, xp, out, pieces }.
-	pieces: finished gear that goes in as well, { { id = item id, r = its rarity, n, rid = its recipe } }. See Crafting.pieces.
+	pieces: finished gear that goes in as well, { { id = item id, r = its rarity, n, rid = its recipe, or nil when it has to be found, most = no rarer than this } }. See Crafting.pieces.
+
+	Not everything has a recipe (the owner's wish): Recipes.FOUND lists what only dungeons and raids give, on top
+	of the uniques, the treasures and the boss relics, which have to be found before they can be made better.
 	out is { item = item id, r = rarity } or { mat = material id, n }.
 
 	Gear recipes have the id of the item. They are built when somebody asks for one: get(id).
@@ -27,7 +30,22 @@ local Materials = require(script.Parent.Materials)
 local Brews = require(script.Parent.Brews)
 local Specials = require(script.Parent.Specials)
 
-local Recipes = { tabs = { "Weapon", "Helmet", "Armor", "Boots", "Charm", "Special", "Relic", "Wonder", "Potion", "Food", "Part", "Book", "Joke" } }
+-- The effects and versions no smith can make. None of them is in one of the 22 Secret pieces or goes into something else.
+local FOUND = {
+	powers = { echoes = true, command = true, giants = true, haste = true, greed = true, learning = true } :: { [string]: boolean },
+	versions = { chilled = true, gilded = true, grim = true, explorers = true, guardian = true } :: { [string]: boolean },
+}
+
+local Recipes = { FOUND = FOUND, tabs = { "Weapon", "Helmet", "Armor", "Boots", "Charm", "Special", "Relic", "Wonder", "Potion", "Food", "Part", "Book", "Joke" } }
+
+-- Whether something can only be found. A relic is not on this list: found once, a smith can make it better.
+function Recipes.foundOnly(id: string): boolean
+	if Specials.unique[id] then
+		return true
+	end
+	local kind, last = id:match("^([%a_]+)%.[%a_]+%.([%a_]+)$")
+	return kind ~= nil and (if kind == "special" then FOUND.versions[last] else FOUND.powers[last]) == true
+end
 
 -- Smith level a rarity takes.
 Recipes.SMITH = { Common = 1, Uncommon = 3, Rare = 6, Epic = 9, Legendary = 12, Mythic = 15, Divine = 17, Celestial = 18, Transcendent = 19, Secret = 20 } :: { [string]: number }
@@ -53,15 +71,15 @@ Recipes.XP = { Common = 8, Uncommon = 14, Rare = 30, Epic = 70, Legendary = 150,
 	all           perfect ingots from ten places: this one and the nine before it, or the first ten ]]
 local BILL = {
 	Common = { common = 10, coins = { 40, 20 } },
-	Uncommon = { common = 14, rare = 3, coins = { 80, 40 } },
-	Rare = { rare = 6, i1 = 3, coins = { 250, 100 } },
-	Epic = { rare = 6, i2 = 3, sigil = 4, essence = 25, coins = { 800, 260 } },
-	Legendary = { i2 = 3, i3 = 1, mark = 1, sigil = 8, essence = 60, coins = { 2500, 700 } },
-	Mythic = { i3 = 4, mark = 4, sigil = 15, essence = 150, coins = { 10000, 2500 } },
-	Divine = { i3 = 8, mark = 8, shard = 3, sigil = 25, essence = 300, coins = { 30000, 6000 } },
-	Celestial = { i3 = 12, mark = 12, shard = 8, sigil = 40, essence = 600, coins = { 80000, 12000 } },
-	Transcendent = { i3 = 17, mark = 18, shard = 16, sigil = 60, essence = 1200, coins = { 200000, 25000 } },
-	Secret = { i3 = 8, all = 2, mark = 25, shard = 30, sigil = 100, essence = 3000, coins = { 600000, 50000 } },
+	Uncommon = { common = 16, rare = 3, coins = { 100, 50 } },
+	Rare = { rare = 8, i1 = 4, coins = { 350, 140 } },
+	Epic = { rare = 8, i2 = 4, sigil = 6, essence = 35, coins = { 1200, 380 } },
+	Legendary = { i2 = 4, i3 = 2, mark = 2, sigil = 12, essence = 90, coins = { 4000, 1100 } },
+	Mythic = { i3 = 7, mark = 6, sigil = 22, essence = 220, coins = { 16000, 4000 } },
+	Divine = { i3 = 12, mark = 10, shard = 5, sigil = 35, essence = 420, coins = { 45000, 9000 } },
+	Celestial = { i3 = 18, mark = 15, shard = 11, sigil = 55, essence = 850, coins = { 120000, 18000 } },
+	Transcendent = { i3 = 26, mark = 22, shard = 22, sigil = 80, essence = 1700, coins = { 300000, 38000 } },
+	Secret = { i3 = 12, all = 3, mark = 32, shard = 42, sigil = 140, essence = 4200, coins = { 900000, 75000 } },
 } :: { [string]: any }
 
 -- How many of a place's 864 pieces have each rarity. Everything left over is Common.
@@ -193,7 +211,7 @@ local function below(id: string): string?
 			for _, p in Items.powersBySlot[Items.powers[power][2] ] do
 				local key = base .. "." .. other .. "." .. p
 				local i = Rarity.index(Recipes.rarityOf(key) :: string)
-				if i < mine then
+				if i < mine and not FOUND.powers[p] then
 					local worth = i * 4 + (other == origin and 2 or 0) + (p == power and 1 or 0)
 					if worth > most then
 						best, most = key, worth
@@ -275,7 +293,8 @@ for i, d in Dungeons.list do
 		mats[rare] = (mats[rare] or 0) + 12
 		mats["mark_" .. d.id] += 2
 		add("Relic", { id = "relic." .. relic .. "." .. rarity, name = def.name, icon = def.icon, color = def.color, rarity = rarity, place = i, unlock = d.id, mats = mats, coins = coins, essence = essence, out = { item = relic, r = rarity },
-			pieces = r > Rarity.index("Legendary") and { { id = relic, r = Rarity.order[r - 1], n = 1, rid = "relic." .. relic .. "." .. Rarity.order[r - 1] } } or nil })
+			-- the first step takes the relic itself, which only its boss has; a better one is never used up by mistake
+			pieces = { { id = relic, r = Rarity.order[r - 1], n = 1, most = r - 1, rid = r > Rarity.index("Legendary") and "relic." .. relic .. "." .. Rarity.order[r - 1] or nil } } })
 	end
 end
 
@@ -283,7 +302,7 @@ end
 make("Part", "duct_tape", 1, { mossbark = 3 }, 20, { smith = 1, out = { mat = "duct_tape", n = 2 } })
 make("Part", "googly_eyes", 1, { duct_tape = 2, heartwood = 1 }, 80, { smith = 3, xp = 4 })
 make("Part", "glitter", 1, { googly_eyes = 2, boss_sigil = 1 }, 400, { smith = 7, xp = 12, essence = 8 })
-make("Part", "wonder_core", 2, { ingot_castle_2 = 4, boss_sigil = 6, nightmare_shard = 1 }, 12000, { smith = 14, xp = 80, essence = 140 })
+make("Part", "wonder_core", 2, { ingot_castle_2 = 5, boss_sigil = 9, nightmare_shard = 1 }, 16000, { smith = 14, xp = 80, essence = 180 })
 
 -- What a joke takes on top of the usual price of its rarity.
 local SILLY = { Common = { duct_tape = 1 }, Uncommon = { duct_tape = 3 }, Rare = { googly_eyes = 1 }, Epic = { googly_eyes = 3 }, Legendary = { glitter = 2 }, Mythic = { glitter = 5 } } :: { [string]: { [string]: number } }
@@ -329,12 +348,12 @@ for s = 1, #Brews.STRENGTHS do
 		end
 		if s >= 3 then
 			mats["ingot_" .. d.id .. (s > 3 and "_" .. s - 2 or "")] = 1
-			mats.boss_sigil = ({ 1, 2, 4 })[s - 2]
+			mats.boss_sigil = ({ 1, 3, 6 })[s - 2]
 		end
 		if s == 5 then
-			mats["mark_" .. d.id] = 1
+			mats["mark_" .. d.id] = 2
 		end
-		local price = ({ 30, 60, 200, 700, 2500 })[s]
+		local price = ({ 30, 60, 250, 1000, 3500 })[s]
 		make("Potion", Brews.id(a.key, nil, s), a.place, mats, math.floor(price * (0.8 + 0.2 * a.place)), { smith = s == 1 and 1 or nil, essence = ({ 0, 2, 5, 15, 60 })[s], xp = ({ 3, 6, 14, 40, 120 })[s] })
 		for j = i + 1, #Brews.kinds do
 			local b = Brews.kinds[j]
@@ -346,9 +365,9 @@ end
 make("Book", "tome_small", nil, {}, 60, { essence = 3, smith = 1 })
 make("Book", "tome_large", nil, { tome_small = 4 }, 120, { essence = 5, smith = 2, xp = 4 })
 make("Book", "tome_grand", nil, { tome_large = 4, boss_sigil = 1 }, 500, { essence = 15, smith = 6, xp = 10 })
-make("Book", "tome_life", nil, { tome_grand = 4, boss_sigil = 6 }, 4000, { essence = 80, smith = 12, xp = 60 })
-make("Book", "tome_master", 11, { tome_life = 4, boss_sigil = 15 }, 40000, { essence = 300, smith = 15, xp = 200 })
-make("Book", "rift_key", 1, { boss_sigil = 4 }, 400, { essence = 20, smith = 5, xp = 12 })
+make("Book", "tome_life", nil, { tome_grand = 4, boss_sigil = 8 }, 6000, { essence = 110, smith = 12, xp = 60 })
+make("Book", "tome_master", 11, { tome_life = 4, boss_sigil = 20 }, 60000, { essence = 400, smith = 15, xp = 200 })
+make("Book", "rift_key", 1, { boss_sigil = 7 }, 800, { essence = 30, smith = 6, xp = 12 })
 
 --[[ The work already in a finished piece counts: a recipe that takes one asks for less of
 	everything else, so all steps together cost about 15% more than the recipe would without it. ]]
@@ -373,7 +392,7 @@ end
 local function weight(r: any): number
 	local n = ownWeight(r)
 	for _, piece in r.pieces or {} do
-		n += weight(Recipes.get(piece.rid)) * piece.n
+		n += piece.rid and weight(Recipes.get(piece.rid)) * piece.n or 0
 	end
 	return n
 end
@@ -393,7 +412,7 @@ end
 -- reading ----------------------------------------------------------------------------------
 -- The whole recipe, or nil.
 function Recipes.get(id: any): any
-	if type(id) ~= "string" or Specials.unique[id] then -- nobody can make a unique
+	if type(id) ~= "string" or Recipes.foundOnly(id) then
 		return nil
 	elseif byId[id] then
 		return byId[id]
@@ -484,6 +503,9 @@ function Recipes.book(tab: string): { any }
 		list = {}
 		for i, thing in Specials.things do
 			for j, version in Specials.versions do
+				if FOUND.versions[version.key] then
+					continue
+				end
 				local name = version.name .. " " .. thing.name
 				table.insert(list, { id = Specials.id(thing, version), name = name, first = version.name, second = thing.name, low = name:lower() .. " " .. thing.slot:lower(), tab = tab, rarity = version.rarity, place = thing.place,
 					unlock = Dungeons.list[thing.place].id, clears = thingClears[thing.key], smith = Recipes.SMITH[version.rarity], icon = thing.icon, color = version.color or thing.color, power = version.key,
@@ -498,6 +520,9 @@ function Recipes.book(tab: string): { any }
 				for _, base in Items.basesBySlot[tab] do
 					local b = Items.bases[base]
 					for _, power in Items.powersBySlot[tab] do
+						if FOUND.powers[power] then
+							continue
+						end
 						local id = base .. "." .. origin .. "." .. power
 						local rarity = Recipes.rarityOf(id) :: string
 						local name = o[1] .. " " .. b[1] .. " " .. Items.powers[power][1]
@@ -512,12 +537,20 @@ function Recipes.book(tab: string): { any }
 end
 
 function Recipes.count(): number
-	local n = #Specials.things * #Specials.versions
+	local versions = 0
+	for _, v in Specials.versions do
+		versions += FOUND.versions[v.key] and 0 or 1
+	end
+	local n = #Specials.things * versions
 	for _, list in rest do
 		n += #list
 	end
 	for _, slot in Items.slots do
-		n += #Items.basesBySlot[slot] * #Items.powersBySlot[slot] * #Dungeons.list * 3
+		local powers = 0
+		for _, power in Items.powersBySlot[slot] do
+			powers += FOUND.powers[power] and 0 or 1
+		end
+		n += #Items.basesBySlot[slot] * powers * #Dungeons.list * 3
 	end
 	return n
 end

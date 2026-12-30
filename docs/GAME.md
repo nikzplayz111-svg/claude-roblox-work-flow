@@ -77,6 +77,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - `Board`: the battlefield is a flat board in the 3D world, filmed by the real camera. See "The camera" below.
 - `Screens.Battle`: plays the events back. The biggest client file.
 - `LootList`: the LOOT window of dungeons and raids.
+- `TeamPanel` + `Screens.Characters`: the HEROES & TEAM screen. The panel is the team half (places, formation, bonuses, pairs), the screen the list of heroes. A tapped place waits for a hero.
 - `RecipeTree`: every step of a recipe down to what has to be found, with search and a list of what is still missing.
 - `Guide` (tutorial in 7 steps, the last one leads to the first hidden dungeon, and the short lessons that show how to do a goal, such as the first skill upgrade), `Daily` (daily gift), `Duels` and `Social` (messages from other players), `Reveal` (big moments).
 - `Songs`: the music. To change it, swap the ids there and nothing else. All songs come from Roblox's own free library.
@@ -84,7 +85,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 ## Content and numbers
 
 - 27,934 heroes: 225 hand-written, 600 anime heroes, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
-- 24,842 items, 334 enemies, 50 dungeons, 45 raids, 25,884 recipes.
+- 24,842 items, 334 enemies, 50 dungeons, 45 raids, 22,216 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
 - Ten finishes: Normal, Gold, Shadow, Neon, Ancient, Corrupted, Diamond, Rainbow, Galaxy, Cosmic.
@@ -131,15 +132,15 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   carries server and group. `RaidService.arrive` sends them to the right server. Bringing in friends from elsewhere only works in the live game and has not been tried yet.
 - **What drops** (`ItemData.Drops`): chances for every room, read by the server and by the LOOT window. `Rarity.gearWeights` turns a place's
   `shift` into rarities; the best rarities gain less per step, or late places would hand out Secrets. At least one Secret in a run of the first
-  land: 1 in 10,000 on Normal, 1 in 175 on Nightmare. The sure piece of a win is Rare or better.
+  land: 1 in 71,000 on Normal, 1 in 2,200 on Nightmare. The sure piece of a win is Rare or better. Epic and up is mostly for the smithy, on purpose.
 - **One of a kind items** (`ItemData.Uniques`, `RaidUniques`, built in `Specials`): 8 for each of the 50 dungeons and 45 raids, 760 in all, each 1 in 40,000 for every win (loot luck helps).
   One row is a key, name, slot, icon, colour, kind and line; slot and kind make the effect (`Specials.uniqueEffect`). They grow with their hero from the start
   (`Items.tierMult`). `Loot.unique` rolls them once at the end of a won run, not in the Infinity dungeon or the guild raid. In a playtest, `Dev` with `unique = true` makes every win bring one.
 - **Where things drop** (`Drops.where`): gear, materials, food and relics in a land and the hidden dungeons behind it; special pieces in two dungeons; potions in at
   most three; jokes and treasures in three down to one, the rarer the fewer. Books, keys, sigils, shards and evolution materials drop widely on purpose.
   Every info window says "Drops in ...".
-- **The farther, the better** (`Drops.far`, `Items.step`): each land's gear is 2.5% stronger than the one before, and rarer. On Normal a Legendary turns up in 5% of the runs in the
-  first land and 15% in the last, a Secret in 0.01% and 0.08%.
+- **The farther, the better** (`Drops.far`, `Items.step`): each land's gear is 2.5% stronger than the one before, and rarer. On Normal a Legendary turns up in 1.8% of the runs in the
+  first land and 4.7% in the last (Nightmare 14% and 20%), an Epic in 7% and 15%. The last raid gives a Legendary in a third of the wins.
 - **How strong a piece is** (`Items.stats`): growth with the wearer's level x 1.025 per land x rarity (Common 0.94 to Secret 4.3) x quality x upgrades. So rarity
   beats land: an Epic from the first land is about as good as a Common from the last. `Items.viewLevel` is the level the client shows numbers for when nobody wears the piece.
 - **Anime** (`Categories.anime`, source `"anime"`): twelve categories of 50 with their own family. They are not in `Categories.order` (no Echoes) and stand last in
@@ -167,10 +168,12 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Base** (`Shared.Base`): 8 rooms, 9 pieces of furniture, 7 heroes, 8 shelf places, 34 trophies that must be won.
 - **Forge** (`Shared.Smithing`): heat, hammer, quench. The server works the score out again from the raw taps. Bad work is never worse than
   quick craft.
-- **Recipes** (`ItemData.Recipes`): 25,884. One recipe, one fixed thing. Every one of the 19,008 pieces of gear has its own, at a rarity that
-  only depends on its id: in each place 210 Common, 210 Uncommon, 190 Rare, 120 Epic, 70 Legendary, 35 Mythic, 17 Divine, 8 Celestial,
-  3 Transcendent and 1 Secret. Every land's relic from Legendary to Secret, 1,500 potions, 88 meals, 98 parts, 6 books and keys. `get(id)` builds a
+- **Recipes** (`ItemData.Recipes`): 22,216. One recipe, one fixed thing. A piece of gear has its own unless its effect can only be found, at a rarity that
+  only depends on its id (found-only ones are counted here too): in each place 210 Common, 210 Uncommon, 190 Rare, 120 Epic, 70 Legendary, 35 Mythic, 17 Divine, 8 Celestial,
+  3 Transcendent and 1 Secret. Every land's relic from Legendary to Secret (the first step takes a found Epic one, each later step the one below), 1,500 potions, 88 meals, 98 parts, 6 books and keys. `get(id)` builds a
   recipe, `book(tab)` lists them for the screen, `maker(material)` finds what makes an ingredient.
+- **Found only** (`Recipes.FOUND`, `Recipes.foundOnly(id)`): gear with the effects echoes, command, giants, haste, greed and learning, and the special versions Chilled, Gilded, Grim, Explorer's and
+  Guardian. No recipe, and the workbench cannot put these effects on either. About 3,700 things, besides the one of a kind items. Whoever already owns one keeps it.
 - **Pieces** (`r.pieces`): 5,589 recipes also take finished things made before: gear from Legendary up, special pieces from Epic up, relics, wonders and a few jokes. A piece is always less rare, comes from
   the same place or an earlier one, and opens no later. Worn, locked and upgraded things are never used up. All steps together cost about 15% more than without.
 - **Special pieces, wonders and jokes** (`ItemData.Specials`): 100 special pieces (ten per place: a flail, a harpoon, a chainsaw) in 50 versions, so
@@ -180,7 +183,8 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   ever drops, merges, changes its effect or goes in a bulk sale (`def.fixed`). Measured with five heroes wearing the same piece against a
   cosmic Nightmare boss: strong wonders hold 1.1 to 1.9 times what gear of their own rarity does, the best Secret ones 2.3 to 3.1 times.
 - **What a rarity costs**: each one clearly more than the one below it. Epic needs fine ingots, Legendary a perfect ingot and a boss mark (10% per boss on Normal, 40% on
-  Nightmare), Divine and up Nightmare Shards (one per Nightmare boss), Secret perfect ingots from ten places. The bill is `BILL`.
+  Nightmare), Divine and up Nightmare Shards (one per Nightmare boss), Secret perfect ingots from ten places. The bill is `BILL`. Runs needed on Normal: Rare 4, Epic 10,
+  Legendary 25 to 29, Mythic about 60; on Nightmare Divine 74, Secret 240 to 280.
 - **Crafting rules** (`Shared.Crafting`, both sides use it): smith levels 1 to 20 (`profile.smith` is the XP). Uncommon opens at 3, Rare 6, Epic 9, Legendary
   12, Mythic 15, Divine 17, Celestial 18, Transcendent 19, Secret 20. Each level takes 2% off the coins. The first time a recipe is
   made counts double (`profile.made`). Up to 12 recipes can be pinned (`profile.pins`). The screen can make missing parts in one go.
