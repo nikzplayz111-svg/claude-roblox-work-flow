@@ -19,7 +19,7 @@ local MAX = 8
 
 local function describeHero(c: any): string
 	local def = Characters.get(c.id)
-	return "<b>" .. def.name .. "</b>\n" .. def.rarity .. (c.v ~= "Normal" and ", " .. c.v .. " finish" or "") .. "\n" .. def.category .. ", " .. def.role
+	return "<b>" .. def.name .. "</b>\n" .. def.rarity .. (c.v ~= "Normal" and ", " .. c.v .. " mutation" or "") .. "\n" .. def.category .. ", " .. def.role
 		.. "\nLevel " .. c.lv .. ", stage " .. c.ev + 1 .. ", " .. c.st .. " stars\n1 in " .. UI.short(Rarest.score(c.id, c.v))
 end
 

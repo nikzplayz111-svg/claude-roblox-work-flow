@@ -123,13 +123,15 @@ function Raids.gems(raid: any, first: boolean): number
 	return first and 34 + 2 * raid.i or 5 + math.floor(raid.i / 4)
 end
 
+Raids.COINS = 2 -- every raid pays this many times the coins its rooms would (the owner's wish)
+
 -- One room in the shape of a dungeon, so loot and enemies use the same rules. The gear is always
 -- as good as the raid is deep, also when a wing goes back to an early place.
 function Raids.room(raid: any, index: number): (any, any)
 	local theme = Dungeons.get(raid.places[index])
 	local land = theme.i > raid.land.i and Dungeons.list[theme.i] or raid.land
 	local dungeon = setmetatable({ level = raid.level + (raid.at[index].wing - 1) * (raid.level < 60 and 2 or 1), coins = land.coins, i = land.i, land = land.id, rule = raid.rule or false, pay = raid.pay }, { __index = theme })
-	return dungeon, { i = 2, levels = 0, reward = 1.8, rarityShift = 0.3 + 0.55 * (raid.i - 1) / (#Raids.list - 1), rooms = raid.rooms }
+	return dungeon, { i = 2, levels = 0, reward = 1.8, coins = Raids.COINS, rarityShift = 0.3 + 0.55 * (raid.i - 1) / (#Raids.list - 1), rooms = raid.rooms }
 end
 
 -- How many enemies wait in a room: 12 in the first, 20 at the end of a full group.

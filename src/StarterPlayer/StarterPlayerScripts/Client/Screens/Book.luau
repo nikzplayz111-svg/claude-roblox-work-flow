@@ -42,6 +42,11 @@ end
 local MAX_RESULTS = 400
 local view = { cat = Categories.order[1], open = groups[1] :: any, text = "" }
 
+-- How many mutations of a hero were found; the plain one is not a mutation.
+local function mutations(found: any): number
+	return State.count(found) - (found.Normal and 1 or 0)
+end
+
 -- How many heroes were found in each category.
 local function tally(): { [string]: number }
 	local n = {}
@@ -105,8 +110,8 @@ local function entry(def: any)
 		else
 			UI.text(body, "Nobody has written this page yet. Open the right case to meet them.", { x, 78, 0, 50 }, { size = 16, wrap = true, valign = "t" })
 		end
-		local owned = known and State.count(known.v) or 0
-		UI.text(body, "FINISHES " .. owned .. "/" .. #Variation.order .. (known and "   DRAWN " .. known.n .. "x" or ""), { 0, 190, 0, 14 }, { font = "title", size = 9, color = Theme.gold })
+		local owned = known and mutations(known.v) or 0
+		UI.text(body, "MUTATIONS " .. owned .. "/" .. #Variation.order - 1 .. (known and "   DRAWN " .. known.n .. "x" or ""), { 0, 190, 0, 14 }, { font = "title", size = 9, color = Theme.gold })
 		local cw = math.floor((math.min(640, UI.W - 20) - 28) / 5)
 		for i, v in Variation.order do
 			local have = known and known.v[v]
@@ -115,7 +120,7 @@ local function entry(def: any)
 			local s = Sprite.label(cell, {})
 			UI.at(s, { "c", 5, 48, 48 })
 			Sprite.character(s, def.look, v, 0, not have and "silhouette" or nil)
-			UI.text(cell, v, { 0, 54, 0, 16 }, { size = 14, align = "c", color = have and Variation.get(v).color or Theme.muted })
+			UI.text(cell, v .. (Variation.get(v).boost > 0 and " +" .. Variation.get(v).boost .. "%" or ""), { 0, 54, 0, 16 }, { size = 14, trunc = true, align = "c", color = have and Variation.get(v).color or Theme.muted })
 			if have then
 				UI.hit(cell, function()
 					show = v
@@ -323,7 +328,7 @@ function Screen.build(ctx: any, params: any)
 		local items = {}
 		for i, def in defs do
 			local b = State.p.book[def.id]
-			items[i] = { id = def.id, unknown = b == nil, note = b and State.count(b.v) > 1 and State.count(b.v) .. " finishes" or nil, noteColor = Theme.info }
+			items[i] = { id = def.id, unknown = b == nil, note = b and mutations(b.v) > 0 and mutations(b.v) .. (mutations(b.v) == 1 and " mutation" or " mutations") or nil, noteColor = Theme.info }
 		end
 		set(items, keep)
 	end

@@ -475,6 +475,24 @@ function Tests.run()
 		for k, g in players do
 			coinsBefore[k] = Data.get(g).coins
 		end
+		local Raids = require(RS.DungeonData.Raids)
+		local Dungeons = require(RS.DungeonData.Dungeons)
+		local poor, sum, single = nil, 0, 0
+		for _, raid in Raids.list do
+			sum = 0
+			for i, kind in raid.rooms do
+				local d, diff = Raids.room(raid, i)
+				sum += require(Services.LootService).room(d, diff, kind, { loot = 0, coins = 0, xp = 0 }).coins
+			end
+			single = 0
+			for _, kind in Dungeons.difficulties.Nightmare.rooms do
+				single += require(Services.LootService).room(raid.land, Dungeons.difficulties.Nightmare, kind, { loot = 0, coins = 0, xp = 0 }).coins
+			end
+			if sum < single then
+				poor = raid.id .. " " .. sum .. " < " .. single
+			end
+		end
+		check("every raid pays more coins than a Nightmare run of its land", poor == nil, poor)
 		local last, times = Bot.raid(players, "vault")
 		check("three players finish a raid", last == 15 and times == 1, last .. " " .. times)
 		local paid = 0
@@ -2186,6 +2204,22 @@ function Tests.gear()
 	for _, d in Characters.list do
 		hero[d.role] = hero[d.role] or d
 	end
+	local Variation = require(RS.Shared.Variation)
+	local weak = nil
+	for i = 1, #Characters.list, 61 do
+		local d = Characters.list[i]
+		for _, lv in { 1, 100 } do
+			local before = 0
+			for _, name in Variation.order do
+				local power = Stats.power(Stats.compute(d, { lv = lv, v = name }))
+				if power <= before * (before > 0 and name == "Gold" and 1.08 or 1) then
+					weak = d.id .. " " .. name .. " " .. lv
+				end
+				before = power
+			end
+		end
+	end
+	check("every rarer mutation makes a hero stronger, at level 1 and 100", weak == nil, weak)
 	local function gain(d: any, lv: number, item: any): number
 		return Stats.power(Stats.compute(d, { lv = lv }, Items.stats(item, lv))) - Stats.power(Stats.compute(d, { lv = lv }))
 	end

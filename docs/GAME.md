@@ -88,7 +88,8 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - 24,842 items, 334 enemies, 50 dungeons, 45 raids, 22,216 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
-- Ten finishes: Normal, Gold, Shadow, Neon, Ancient, Corrupted, Diamond, Rainbow, Galaxy, Cosmic.
+- **Mutations** (`Shared.Variation`, saved as `v`): one hero in eight from a case has one. They add to the five main stats at every level, so to base power too:
+  Gold 10%, Shadow 14%, Neon 18%, Ancient 23%, Corrupted 28%, Diamond 35%, Rainbow 45%, Galaxy 60%, Cosmic 80%, plus a small extra each. The rarer, the stronger.
 - 22 lands in order: forest, castle, crypt, desert, frozen, lava, cyber, sky, shadow, cosmic (level 1 to 52), then sunken, clockwork, toybox,
   circus, sweets, dino, pirates, giant, scrap, peaks, oldgods, bottom (level 56 to 96, all in `DungeonData.DeepLands`). One or two hidden dungeons
   behind each. All 50 have four difficulties; harder ones add levels, less and less the deeper the place is, so nothing goes above 106 (`Dungeons.TOP`).
@@ -123,7 +124,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Daily gifts** wait for a player who was away; nothing starts over. Claiming all three daily quests pays a bonus (`Quests.dailyAll`).
 - **Infinity dungeon** (`DungeonData.Endless`): deeper floors give more and rarer loot. A spin gives one blessing every three
   floors. Boss every tenth floor.
-- **Raids** (`DungeonData.Raids`): 45, from level 8 to 100, plus the guild raid with three other places every week, as strong as the
+- **Raids** (`DungeonData.Raids`, `Raids.COINS` = twice the coins: 2,600 for the first raid, 26,000 for the last, up to 57,000 for those that pay coins best): 45, from level 8 to 100, plus the guild raid with three other places every week, as strong as the
   heroes who enter. Each has three wings with a boss, its own rule, one thing it pays best and one prize nothing else drops (always on the
   first win, 1 in 8 after). Four heroes per player, 12 to 20 enemies in every fight, played 1.5 times as fast. `Raids.POWER` sets the enemies by number of
   players: many enemies need much health but soft hits. Simulated teams of the right level with Epic gear
@@ -215,7 +216,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   A gem never costs less than it brings, or players could make coins out of nothing. A check guards that.
 - **Dungeons again** (`Config.REPEAT_COINS`): 0.85 of the coins once that dungeon is beaten on that difficulty. Nothing else gets less.
   Not in Infinity, raids or the boss of the week.
-- **1 in X** (`Rarest.score`): the chance of that hero with that finish in a basic case. Better cases have better odds than the badge says.
+- **1 in X** (`Rarest.score`): the chance of that hero with that mutation in a basic case. Better cases have better odds than the badge says.
   The DETAILS button on a case lists the exact chance of every hero in it.
 
 ## The camera

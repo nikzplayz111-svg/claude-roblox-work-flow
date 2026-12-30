@@ -107,8 +107,8 @@ function Stats.power(s: { [string]: number }): number
 end
 
 -- What a hero is worth on its own: level 1, no items, no evolution, stars or prestige. Only the
--- finish counts. This is the number to compare a fresh hero with one that has been trained.
-Stats.BASE_TIP = "<b>Base power</b>\nPower at level 1, without items or upgrades. Use it to compare a new hero with a trained one."
+-- mutation counts. This is the number to compare a fresh hero with one that has been trained.
+Stats.BASE_TIP = "<b>Base power</b>\nPower at level 1, without items or upgrades. Mutations count. Use it to compare a new hero with a trained one."
 function Stats.baseOf(def: any, variation: string?): { [string]: number }
 	return Stats.compute(def, { lv = 1, v = variation or "Normal" })
 end

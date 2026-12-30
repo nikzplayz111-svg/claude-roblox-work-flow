@@ -88,7 +88,7 @@ function Roster.openFilter(f: any, onChange: () -> ())
 				return Rarity.get(n).color
 			end)
 			group("ROLE", f.role, Stats.roleOrder)
-			group("FINISH", f.variation, Variation.order)
+			group("MUTATION", f.variation, Variation.order)
 			-- only what you own: there are hundreds of jobs
 			local owned, seen = {}, {}
 			for _, c in State.p.chars do

@@ -250,7 +250,7 @@ function Screen.build(ctx: any, params: any)
 		block("Trait: " .. def.trait.name, Describe.hooks(def.trait.hooks), Theme.gold)
 		block("Passive: " .. def.passive.name, Describe.hooks(def.passive.hooks), Theme.info)
 		if c.v ~= "Normal" then
-			block(c.v .. " finish", Variation.get(c.v).note or "A special look.", Variation.get(c.v).color)
+			block(c.v .. " mutation", Variation.get(c.v).note .. " Base power " .. UI.short(Stats.basePower(def, c.v)) .. ", without it " .. UI.short(Stats.basePower(def)) .. ".", Variation.get(c.v).color)
 		end
 		local mates = {}
 		for _, e in Duos.ofHero(def) do

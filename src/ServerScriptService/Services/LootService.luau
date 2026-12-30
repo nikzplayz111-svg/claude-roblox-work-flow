@@ -85,7 +85,7 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 		return rng:NextNumber() < p * luck
 	end
 	local share = SHARE[kind]
-	out.coins = math.floor(dungeon.coins * difficulty.reward * share * (pay.coins or 1) * (1 + mods.coins / 100) * (mods.coinsX or 1) * rng:NextNumber(0.9, 1.1))
+	out.coins = math.floor(dungeon.coins * difficulty.reward * (difficulty.coins or 1) * share * (pay.coins or 1) * (1 + mods.coins / 100) * (mods.coinsX or 1) * rng:NextNumber(0.9, 1.1))
 	local level = Dungeons.levelOf(dungeon, difficulty)
 	out.xp = kind ~= "treasure" and math.floor((14 + Config.xpBase(level) * Loot.XP_SHARE) * share * (pay.xp or 1) * (1 + mods.xp / 100) * (mods.xpX or 1)) or 0
 

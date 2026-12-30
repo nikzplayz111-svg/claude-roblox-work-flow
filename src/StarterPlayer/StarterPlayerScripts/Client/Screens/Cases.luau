@@ -222,7 +222,7 @@ local function showHero(ctx: any, layer: Frame, r: any)
 	local rarity = Rarity.get(def.rarity)
 	Reveal.play(ctx, layer, {
 		tier = rarity.i, color = rarity.color, dark = rarity.dark, rarity = def.rarity, name = def.name,
-		line = (r.v ~= "Normal" and r.v:upper() .. " finish  |  " or "") .. def.category,
+		line = (Variation.title(r.v) and Variation.title(r.v) .. "  |  " or "") .. def.category,
 		odds = Rarest.score(r.id, r.v),
 		tag = r.new and "NEW" or r.newV and "NEW LOOK" or "DUPLICATE",
 		tagColor = r.new and Theme.hex(0x4BB35A) or r.newV and Theme.hex(0x3F6FE0) or Theme.raised,
@@ -420,7 +420,7 @@ local function reveal(ctx: any, layer: Frame, case: any, r: any, index: number, 
 	UI.text(layer, def.name, { 0, y + 18, 0, 26 }, { font = "title", size = 18, align = "c", stroke = 3, z = 8 })
 	local line = def.category .. "  |  " .. def.role
 	if r.v ~= "Normal" then
-		line = r.v:upper() .. " finish  |  " .. line
+		line = Variation.title(r.v) .. "  |  " .. line
 	end
 	UI.text(layer, line, { 0, y + 47, 0, 18 }, { align = "c", size = 17, font = "bold", color = r.v ~= "Normal" and Variation.get(r.v).color or Theme.muted, z = 8 })
 	local tag = r.new and "NEW" or r.newV and "NEW LOOK" or "DUPLICATE"
@@ -510,7 +510,7 @@ local function details(case: any)
 				table.insert(finishes, name .. " " .. percent(special * v.weight / Variation.totalWeight))
 			end
 		end
-		UI.text(body, "One opening gives one hero. Finish: Normal " .. percent(100 - special) .. ", " .. table.concat(finishes, ", ") .. ".", { 0, 0, 0, 54 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+		UI.text(body, "One opening gives one hero. Mutation: none " .. percent(100 - special) .. ", " .. table.concat(finishes, ", ") .. ".", { 0, 0, 0, 54 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
 		UI.text(body, "After " .. Config.PITY_LIMIT - 1 .. " openings without an Epic or better, the next one is Epic or better: the lower ones drop out and the rest keep their proportions. Percentages are rounded.", { 0, 56, 0, 54 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
 		local rows = {}
 		local odds = CasesData.odds(case.id)
