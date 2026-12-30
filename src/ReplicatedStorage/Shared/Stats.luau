@@ -106,6 +106,24 @@ function Stats.power(s: { [string]: number }): number
 	return math.round(offence * 2.2 + bulk * 0.22 + s.regen * 6)
 end
 
+-- What a hero is worth on its own: level 1, no items, no evolution, stars or prestige. Only the
+-- finish counts. This is the number to compare a fresh hero with one that has been trained.
+Stats.BASE_TIP = "<b>Base power</b>\nPower at level 1, without items or upgrades. Use it to compare a new hero with a trained one."
+function Stats.baseOf(def: any, variation: string?): { [string]: number }
+	return Stats.compute(def, { lv = 1, v = variation or "Normal" })
+end
+
+local known: { [string]: number } = {}
+function Stats.basePower(def: any, variation: string?): number
+	local key = def.id .. ":" .. (variation or "Normal")
+	local power = known[key]
+	if not power then
+		power = Stats.power(Stats.baseOf(def, variation))
+		known[key] = power
+	end
+	return power
+end
+
 -- What a hero is drawn as: the evolution stage, plus ten per prestige (see SpriteArt).
 function Stats.look(inst: any): number
 	return (inst.ev or 0) + 10 * (inst.pr or 0)

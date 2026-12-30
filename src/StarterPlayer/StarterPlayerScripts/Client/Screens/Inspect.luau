@@ -170,7 +170,7 @@ function Screen.build(ctx: any, params: any)
 		local c, def = State.p.chars[uid], State.def(uid)
 		local r = Rarity.get(def.rarity)
 		local box = UI.panel(left, { 0, 0, 0, 0 }, { color = r.dark:Lerp(Theme.panel, 0.45), edge = r.color, soft = true })
-		local artH = math.min(H - 16 - 178, 168)
+		local artH = math.min(H - 16 - 198, 168)
 		local window = UI.frame(box, { 10, 10, -10, artH }, Theme.slot, { ClipsDescendants = true })
 		UI.frame(window, { 0, artH * 0.62, 0, 0 }, r.color, { BackgroundTransparency = 0.6 })
 		local size = math.floor(artH / 24) * 24
@@ -206,16 +206,20 @@ function Screen.build(ctx: any, params: any)
 		local cap = Config.LEVEL_CAPS[c.ev + 1]
 		local need = Config.xpForLevel(c.lv)
 		UI.text(box, "LEVEL " .. c.lv .. "/" .. cap, { 14, y + 72, 130, 14 }, { font = "title", size = 9 })
-		UI.text(box, "PWR " .. State.powerOf(uid), { 100, y + 70, -14, 18 }, { size = 17, font = "bold", align = "r", color = Theme.gold })
-		UI.bar(box, { 12, y + 92, -12, 18 }, Theme.info, c.lv >= cap and 1 or c.xp / need, { text = c.lv >= cap and (c.ev < 2 and "Ready to evolve" or Progress.canPrestige(c) and "Ready to prestige" or "Maximum") or UI.short(c.xp) .. " / " .. UI.short(need) .. " XP" })
-		UI.button(box, { 12, y + 118, 134, 34 }, { text = active and "LEAVE TEAM" or "ADD TO TEAM", name = "TeamToggle", kind = active and "quiet" or "good", size = 9, onClick = function()
+		UI.text(box, "PWR " .. UI.short(State.powerOf(uid)), { 100, y + 70, -14, 18 }, { size = 17, font = "bold", align = "r", color = Theme.gold })
+		local base = UI.frame(box, { 14, y + 90, -14, 18 })
+		UI.text(base, "BASE POWER", { 0, 2, 130, 14 }, { font = "title", size = 9 })
+		UI.text(base, UI.short(Stats.basePower(def, c.v)), { 100, 0, 0, 18 }, { size = 17, font = "bold", align = "r", color = Theme.info })
+		UI.tip(base, Stats.BASE_TIP)
+		UI.bar(box, { 12, y + 112, -12, 18 }, Theme.info, c.lv >= cap and 1 or c.xp / need, { text = c.lv >= cap and (c.ev < 2 and "Ready to evolve" or Progress.canPrestige(c) and "Ready to prestige" or "Maximum") or UI.short(c.xp) .. " / " .. UI.short(need) .. " XP" })
+		UI.button(box, { 12, y + 138, 134, 34 }, { text = active and "LEAVE TEAM" or "ADD TO TEAM", name = "TeamToggle", kind = active and "quiet" or "good", size = 9, onClick = function()
 			if State.place(uid) == State.p.team then
 				Roster.leave(uid)
 			else
 				Roster.join(uid)
 			end
 		end })
-		UI.button(box, { 150, y + 118, -12, 34 }, { text = "COMPARE", kind = "quiet", size = 8, onClick = function()
+		UI.button(box, { 150, y + 138, -12, 34 }, { text = "COMPARE", kind = "quiet", size = 8, onClick = function()
 			Roster.pick({ title = "COMPARE WITH", only = function(other)
 				return other ~= uid
 			end, empty = "You need a second hero to compare." }, function(other)

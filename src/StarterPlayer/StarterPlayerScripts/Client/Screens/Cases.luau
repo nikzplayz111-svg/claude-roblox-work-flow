@@ -116,7 +116,7 @@ local function tally(results: { any }): string
 	return table.concat(out, "   ")
 end
 
-local CARD_W, CARD_H = 112, 154
+local CARD_W, CARD_H = 112, 168
 local function summary(layer: Frame, results: { any }, case: any, again: (() -> ())?, done: () -> ())
 	UI.clear(layer)
 	startRush()
@@ -136,7 +136,7 @@ local function summary(layer: Frame, results: { any }, case: any, again: (() -> 
 			return a.uid < b.uid
 		end)
 	end
-	-- a card with its rarity and, under it, how rare that is and where the hero comes from
+	-- a card with its rarity, its base power and, under it, how rare that is and where the hero comes from
 	local function make(parent: Instance): any
 		local card = Cards.character(parent, function(d)
 			if rush then
@@ -145,8 +145,8 @@ local function summary(layer: Frame, results: { any }, case: any, again: (() -> 
 			done()
 			App.go("Inspect", { uid = d.uid })
 		end)
-		local odds = UI.text(card.gui, "", { 3, 112, -3, 14 }, { size = 14, font = "bold", align = "c" })
-		local from = UI.text(card.gui, "", { 4, 127, -4, 25 }, { size = 13, font = "bold", align = "c", wrap = true, color = Theme.gold })
+		local odds = UI.text(card.gui, "", { 3, 126, -3, 14 }, { size = 14, font = "bold", align = "c" })
+		local from = UI.text(card.gui, "", { 4, 141, -4, 25 }, { size = 13, font = "bold", align = "c", wrap = true, color = Theme.gold })
 		from.LineHeight = 0.85
 		local base = card.set
 		return { gui = card.gui, set = function(r: any)

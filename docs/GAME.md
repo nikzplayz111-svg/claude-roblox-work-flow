@@ -66,7 +66,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - The look is a stone dungeon: colours in `Theme`, and in `UI` the parts `wall`, `torch`, `chain` and `rivet`. A new screen starts with
   `UI.wall(root)`; panels with `soft = true` get rivets, windows hang on chains, plain buttons are wood.
 - `State`: the profile copy. `State.request(action, args)` asks the server.
-- `Cards`: hero cards, item slots, reward chips, guild signs. `Sprite` draws the pixel art.
+- `Cards`: hero cards (with power and base power, `Stats.basePower`: level 1, no items or upgrades), item slots, reward chips, guild signs. `Sprite` draws the pixel art.
 - `Effects` + `Films`: everything that flies and flashes. Films are frame-by-frame pixel animations. `Effects` lowers its own
   amount when the frame rate drops, and `UI.low` (the FX button) lowers it further.
 - `Moves`: how fighters move when they attack. `Faces`: boss faces that react.

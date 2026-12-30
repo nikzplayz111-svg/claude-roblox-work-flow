@@ -13,7 +13,7 @@ local Cards = require(script.Parent.Cards)
 
 local Roster = {}
 
-Roster.sorts = { "Power", "Rarity", "Level", "Newest", "Name" }
+Roster.sorts = { "Power", "Base power", "Rarity", "Level", "Newest", "Name" }
 
 function Roster.newFilter(): any
 	return { sort = "Power", text = "", rarity = {}, role = {}, category = {}, variation = {}, fav = false }
@@ -41,6 +41,7 @@ function Roster.list(f: any, only: ((string, any, any) -> boolean)?): { string }
 			and (text == "" or def.name:lower():find(text, 1, true) or def.category:lower():find(text, 1, true)) and (not only or only(uid, c, def)) then
 			table.insert(out, uid)
 			key[uid] = if f.sort == "Power" then State.powerOf(uid)
+				elseif f.sort == "Base power" then Stats.basePower(def, c.v)
 				elseif f.sort == "Rarity" then Rarity.index(def.rarity) * 1000 + c.lv
 				elseif f.sort == "Level" then c.lv
 				elseif f.sort == "Newest" then tonumber(uid:match("%d+")) or 0
@@ -48,7 +49,7 @@ function Roster.list(f: any, only: ((string, any, any) -> boolean)?): { string }
 		end
 	end
 	local spots = {}
-	if f.teamFirst then
+	if f.teamFirst and f.sort ~= "Base power" then -- there the team is measured against the rest
 		for i, uid in State.p.teams[State.p.team].slots do
 			spots[uid] = i
 		end
@@ -180,12 +181,12 @@ function Roster.pick(o: any, onPick: (string) -> ())
 	end)
 end
 
--- Two heroes side by side.
+-- Two heroes side by side, as they are now or both at level 1 without items.
+local asBase = false
 function Roster.compare(a: string, b: string)
 	UI.modal({ title = "COMPARE", w = 700, h = 440 }, function(body)
 		local w = math.min(700, UI.W - 20) - 28
 		local half = w / 2
-		local sa, sb = State.statsOf(a), State.statsOf(b)
 		for i, uid in { a, b } do
 			local c, def = State.p.chars[uid], State.def(uid)
 			local x = (i - 1) * half
@@ -196,14 +197,36 @@ function Roster.compare(a: string, b: string)
 			UI.text(body, def.rarity .. " " .. def.role, { x + 104, 38, half - 112, 16 }, { size = 15, color = Theme.muted })
 			UI.text(body, "Level " .. c.lv .. ", stage " .. c.ev + 1 .. ", " .. c.st .. " stars", { x + 104, 56, half - 112, 16 }, { size = 15, color = Theme.muted })
 			local power, other = State.powerOf(uid), State.powerOf(i == 1 and b or a)
-			UI.text(body, "PWR " .. power, { x + 104, 78, half - 112, 16 }, { font = "title", size = 10, color = power >= other and Theme.good or Theme.bad })
+			UI.text(body, "Power " .. UI.short(power), { x + 104, 77, half - 112, 18 }, { font = "bold", size = 16, color = power >= other and Theme.good or Theme.bad })
+			local rival = State.p.chars[i == 1 and b or a]
+			local base, against = Stats.basePower(def, c.v), Stats.basePower(Characters.get(rival.id), rival.v)
+			UI.tip(UI.text(body, "Base power " .. UI.short(base), { x + 104, 97, half - 112, 18 }, { font = "bold", size = 16, color = base >= against and Theme.good or Theme.bad }), Stats.BASE_TIP)
 		end
-		local scroll = UI.scroll(body, { 0, 126, 0, 0 }, { auto = false })
-		for i, stat in Stats.order do
-			Cards.statLine(scroll, { 0, (i - 1) * 20, half - 10, 18 }, stat, sa[stat], sb[stat])
-			Cards.statLine(scroll, { half, (i - 1) * 20, half - 20, 18 }, stat, sb[stat], sa[stat])
+		local now, plain: any, any = nil, nil
+		local scroll = UI.scroll(body, { 0, 178, 0, 0 }, { auto = false })
+		local function draw()
+			now.set({ kind = asBase and "quiet" or "primary" })
+			plain.set({ kind = asBase and "primary" or "quiet" })
+			UI.clear(scroll)
+			local function of(uid: string): any
+				return asBase and Stats.baseOf(State.def(uid), State.p.chars[uid].v) or State.statsOf(uid)
+			end
+			local sa, sb = of(a), of(b)
+			for i, stat in Stats.order do
+				Cards.statLine(scroll, { 0, (i - 1) * 20, half - 10, 18 }, stat, sa[stat], sb[stat])
+				Cards.statLine(scroll, { half, (i - 1) * 20, half - 20, 18 }, stat, sb[stat], sa[stat])
+			end
+			scroll.CanvasSize = UDim2.fromOffset(0, #Stats.order * 20)
 		end
-		scroll.CanvasSize = UDim2.fromOffset(0, #Stats.order * 20)
+		now = UI.button(body, { 0, 140, half - 6, 30 }, { text = "AS THEY ARE NOW", name = "CompareNow", size = 9, onClick = function()
+			asBase = false
+			draw()
+		end })
+		plain = UI.button(body, { half, 140, half - 6, 30 }, { text = "LEVEL 1, NO ITEMS", name = "CompareBase", size = 9, onClick = function()
+			asBase = true
+			draw()
+		end })
+		draw()
 	end)
 end
 

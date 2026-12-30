@@ -43,7 +43,7 @@ function Cards.stars(parent: Instance, x: number, y: number, n: number, size: nu
 end
 
 -- character card ----------------------------------------------------------------
-Cards.W, Cards.H = 94, 118
+Cards.W, Cards.H = 94, 132
 
 --[[ data: { uid } for an owned character, or { id, v, unknown }. opts per set():
 	selected, note (corner text). ]]
@@ -56,6 +56,7 @@ function Cards.character(parent: Instance, onClick: (data: any) -> ()): any
 	local level = UI.text(window, "", { 3, 1, 50, 16 }, { size = 14, font = "bold", stroke = 1.5, z = 4 })
 	local name = UI.text(gui, "", { 3, 87, -3, 14 }, { size = 14, font = "bold", align = "c", trunc = true })
 	local sub = UI.text(gui, "", { 5, 100, -5, 12 }, { size = 13, align = "c", color = Theme.muted, trunc = true })
+	local basePower = UI.text(gui, "", { 5, 113, -5, 13 }, { size = 13, font = "bold", align = "c", color = Theme.info })
 	local role = Sprite.label(window, { ZIndex = 4 })
 	UI.at(role, { -1, 1, 20, 20 })
 	name.TextTruncate, sub.TextTruncate = Enum.TextTruncate.SplitWord, Enum.TextTruncate.SplitWord
@@ -103,6 +104,8 @@ function Cards.character(parent: Instance, onClick: (data: any) -> ()): any
 		lock.Position = UDim2.new(1, -19, 0, team and 42 or 58)
 		badge.Position = UDim2.fromOffset(0, team and 46 or 62)
 		UI.clear(starHolder)
+		basePower.Text = "Base " .. UI.short(Stats.basePower(def, v))
+		basePower.TextColor3 = data.unknown and Theme.muted or Theme.info
 		if data.unknown then
 			base, edge = Theme.panel, Theme.ink
 			Sprite.character(art, def.look, "Normal", 0, "silhouette")
@@ -119,7 +122,7 @@ function Cards.character(parent: Instance, onClick: (data: any) -> ()): any
 			name.TextSize = #def.name <= 12 and 14 or #def.name <= 14 and 12.5 or 11.5
 			level.Text = c and "Lv" .. c.lv or ""
 			if data.uid then
-				sub.Text = data.sub or "PWR " .. State.powerOf(data.uid)
+				sub.Text = data.sub or "PWR " .. UI.short(State.powerOf(data.uid))
 			else
 				sub.Text = data.sub or def.rarity
 			end
