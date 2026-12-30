@@ -28,12 +28,13 @@ return require(game.ServerScriptService.Tools.Tests).run()        -- 148 checks,
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
 return require(game.ServerScriptService.Tools.Tests).extras()     -- 50 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
-return require(game.ServerScriptService.Tools.Tests).profiles()   -- 61 checks; not at the same time as run()
+return require(game.ServerScriptService.Tools.Tests).profiles()   -- 69 checks; not at the same time as run()
 return require(game.ServerScriptService.Tools.Tests).crafting()   -- 71 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).raids()      -- 38 checks, a few seconds; not at the same time as more() or guildRaid()
 return require(game.ServerScriptService.Tools.Tests).history()    -- 15 checks, at once
-return require(game.ServerScriptService.Tools.Tests).gear()       -- 7 checks: rarer is better, whatever the land, and mutations too
+return require(game.ServerScriptService.Tools.Tests).gear()       -- 9 checks: rarer is better, whatever the land, mutations too, and crafted beats found
 return require(game.ServerScriptService.Tools.Tests).anime()      -- 7 checks, at once
+return require(game.ServerScriptService.Tools.Tests).puppets()    -- 3 checks: the moving pieces together are the picture
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
 ```

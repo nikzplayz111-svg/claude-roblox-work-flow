@@ -9,6 +9,9 @@ local Theme = require(Client.Theme)
 local State = require(Client.State)
 local Scene = require(Client.Scene)
 local Sprite = require(Client.Sprite)
+local Puppet = require(Client.Puppet)
+local Moves = require(Client.Moves)
+local Sfx = require(Client.Sfx)
 local Cards = require(Client.Cards)
 local Daily = require(Client.Daily)
 local Arena = require(RS.Shared.Arena)
@@ -56,21 +59,29 @@ function Home.build(ctx: any)
 			local y = scene.floorY + 14 + s[2] / 6 * (floorH - 40)
 			local z = 10 + math.floor(s[2] * 2)
 			UI.frame(scene.root, { math.floor(x + size * 0.18), math.floor(y - 4), math.floor(size * 0.62), 8 }, Theme.ink, { BackgroundTransparency = 0.6, ZIndex = z })
-			local art = Sprite.label(scene.root, { ZIndex = z + 1 })
-			UI.at(art, { math.floor(x), math.floor(y - size + 4), size, size })
-			Sprite.character(art, def.look, c.v, State.look(c))
+			local art = UI.frame(scene.root, { math.floor(x), math.floor(y - size + 4), size, size }, nil, { ZIndex = z + 1 })
+			local pup = Puppet.new(art, def.look, c.v, State.look(c), false, size)
 			local hit = UI.hit(art, function()
 				App.go("Inspect", { uid = uid })
 			end)
 			UI.tip(hit, "<b>" .. def.name .. "</b>\nLevel " .. c.lv .. " " .. def.role)
-			table.insert(bobbers, { art = art, y = math.floor(y - size + 4), x = math.floor(x), p = i * 1.3 })
+			table.insert(bobbers, { pup = pup, y = math.floor(y - size + 4), x = math.floor(x), p = i * 1.3 })
 		end
 	end
 	if UI.motion then
-		ctx.track(RunService.RenderStepped:Connect(function()
+		-- they breathe, and now and then one of them shows a move
+		local nextMove, last = os.clock() + 1.2, 0
+		ctx.track(RunService.RenderStepped:Connect(function(dt)
 			local t = os.clock()
+			if t > nextMove and #bobbers > 0 then
+				nextMove = t + 1.6 + math.random() * 2.4
+				last = (last + math.random(1, math.max(#bobbers - 1, 1)) - 1) % #bobbers + 1
+				local b = bobbers[last]
+				local moves = { Moves.ready, Moves.ready, Moves.cheers[2], Moves.cheers[3], Moves.cheers[4], Moves.list.play[1] }
+				b.pup.act(b.pup.held and moves[math.random(#moves)] or Moves.cheers[4], t)
+			end
 			for _, b in bobbers do
-				b.art.Position = UDim2.fromOffset(b.x, b.y + (math.sin(t * 3 + b.p) > 0.2 and 0 or 3))
+				b.pup.live(t, dt, b.x, b.y, b.p)
 			end
 		end))
 	end
@@ -265,6 +276,24 @@ function Home.build(ctx: any)
 		badges.Characters.Visible = empty ~= nil and State.count(p.chars) > 5 - State.count(p.teams[p.team].slots) and #bobbers < math.min(State.count(p.chars), 5)
 	end
 	drawBadges()
+	-- a present from the owner of the game
+	for _, state in p.gifts or {} do
+		if state == 1 then
+			task.delay(0.6, function()
+				if not ctx.alive() then
+					return
+				end
+				local ok, r = State.request("gift.open", nil, true)
+				if ok and #r.lines > 0 then
+					Sfx.play("claim")
+					if UI.confirm({ title = "A GIFT FOR YOU!", text = "You got " .. table.concat(r.lines, " and ") .. ". They are waiting for you under OPEN CASES.", yes = "OPEN CASES", no = "LATER" }) then
+						App.go("Cases", { id = r.case })
+					end
+				end
+			end)
+			break
+		end
+	end
 	ctx.listen(function()
 		drawGoal()
 		drawPast()

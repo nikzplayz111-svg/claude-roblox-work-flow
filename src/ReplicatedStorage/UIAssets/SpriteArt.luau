@@ -14,7 +14,7 @@ local SpriteArt = {}
 SpriteArt.SIZE = 24
 SpriteArt.OUTLINE = 0x1A1424
 
-export type Grid = { w: number, h: number, px: { number } }
+export type Grid = { w: number, h: number, px: { number }, tag: { string }? } -- tag: who drew a pixel, only kept while cutting pieces
 
 local function split(c: number): (number, number, number)
 	return bit32.rshift(c, 16), bit32.band(bit32.rshift(c, 8), 255), bit32.band(c, 255)
@@ -55,7 +55,7 @@ local function blank(w: number, h: number): Grid
 	return { w = w, h = h, px = table.create(w * h, -1) }
 end
 
-local function draw(g: Grid, part: { any }, pal: { [string]: number }, fromRow: number?)
+local function draw(g: Grid, part: { any }, pal: { [string]: number }, fromRow: number?, tag: string?)
 	local x0, y = part[1], part[2]
 	for row in (part[3] .. "\n"):gmatch("(.-)\n") do
 		if y >= 0 and y < g.h and (not fromRow or y >= fromRow) then
@@ -64,6 +64,9 @@ local function draw(g: Grid, part: { any }, pal: { [string]: number }, fromRow: 
 				local c = pal[row:sub(i, i)]
 				if c and x >= 0 and x < g.w then
 					g.px[y * g.w + x + 1] = c
+					if g.tag then
+						g.tag[y * g.w + x + 1] = tag or row:sub(i, i)
+					end
 				end
 			end
 		end
@@ -168,10 +171,147 @@ function SpriteArt.heldBy(look: string): string?
 	return if l.beast then nil else l.held
 end
 
+--[[ Pieces that move by themselves: legs that step, tails, wings and capes. Each has
+		kind   leg, claw, wing, tail, hem or the name of what is on the back
+		side   1 and -1 take turns
+		x, y   the pixel it turns around
+		rows and cols say which pixels of the drawing it takes, letters or tag narrow that down
+	Put together at rest they give exactly the "body" picture; Tools.Tests.puppets checks that. ]]
+local function pair(top: number, a: { number }, b: { number }, kind: string?, bottom: number?): { any }
+	local out = {}
+	for i, cols in { a, b } do
+		for c = 1, #cols, 2 do -- every leg has a hip of its own
+			table.insert(out, { kind = kind or "leg", side = i == 1 and 1 or -1, rows = { top, bottom or 23 }, cols = { cols[c], cols[c + 1] }, x = (cols[c] + cols[c + 1]) / 2, y = top })
+		end
+	end
+	return out
+end
+local function plus(list: { any }, piece: any): { any }
+	table.insert(list, 1, piece)
+	return list
+end
+local CUTS: { [string]: { any } } = {
+	wolf = plus(pair(18, { 3, 4, 15, 15 }, { 12, 13, 6, 6 }), { kind = "tail", rows = { 9, 12 }, cols = { 1, 3 }, x = 4, y = 12 }),
+	cat = plus(pair(17, { 5, 6, 16, 16 }, { 13, 14, 8, 8 }), { kind = "tail", rows = { 6, 10 }, cols = { 2, 4 }, x = 4, y = 11 }),
+	kitsune = plus(pair(16, { 6, 7, 16, 16 }, { 13, 14, 9, 9 }), { kind = "tail", rows = { 3, 7 }, cols = { 0, 11 }, x = 9, y = 9 }),
+	bear = pair(18, { 2, 5, 16, 17 }, { 11, 14, 7, 8 }),
+	elephant = pair(16, { 2, 5 }, { 11, 15, 7, 8 }),
+	rat = pair(18, { 6, 7, 15, 15 }, { 12, 13, 9, 9 }),
+	turtle = pair(19, { 2, 5 }, { 13, 16 }),
+	bird = pair(17, { 10, 12 }, { 14, 16 }),
+	penguin = pair(18, { 9, 11 }, { 14, 16 }),
+	owl = pair(20, { 7, 9 }, { 12, 14 }),
+	robot = pair(17, { 7, 10 }, { 13, 16 }),
+	mech = pair(16, { 6, 10 }, { 13, 17 }),
+	mecha = pair(17, { 6, 11 }, { 13, 18 }),
+	skeleton = pair(18, { 9, 10 }, { 12, 13 }),
+	golem = pair(17, { 7, 10 }, { 13, 16 }),
+	ogre = pair(18, { 5, 9 }, { 14, 18 }),
+	treant = pair(19, { 2, 8 }, { 14, 21 }),
+	vault = pair(21, { 6, 8 }, { 15, 17 }),
+	shroom = pair(20, { 7, 9 }, { 14, 16 }),
+	dragon = plus(pair(18, { 2, 8 }, { 9, 15 }), { kind = "wing", side = 1, rows = { 2, 11 }, cols = { 0, 12 }, letters = "wWv", x = 11, y = 11 }),
+	dragonling = plus(pair(17, { 5, 8 }, { 11, 14 }), { kind = "wing", side = 1, rows = { 6, 11 }, cols = { 1, 9 }, letters = "wW", x = 9, y = 11 }),
+	bat = pair(6, { 1, 6 }, { 17, 22 }, "wing", 14),
+	bee = { { kind = "wing", side = 1, rows = { 6, 10 }, cols = { 2, 17 }, letters = "xX", x = 12, y = 10 } },
+	shark = { { kind = "tail", side = 1, rows = { 9, 19 }, cols = { 1, 4 }, x = 5, y = 12 } },
+	crab = plus(plus(pair(17, { 2, 6 }, { 17, 21 }, "claw"), { kind = "claw", side = -1, rows = { 7, 11 }, cols = { 2, 6 }, x = 6, y = 11 }), { kind = "claw", side = 1, rows = { 7, 11 }, cols = { 17, 21 }, x = 17, y = 11 }),
+	spider = pair(10, { 1, 4 }, { 20, 22 }, "claw"),
+	scorpion = plus(pair(18, { 2, 4, 9, 10 }, { 6, 7, 12, 13 }, "claw"), { kind = "tail", side = 1, rows = { 6, 10 }, cols = { 2, 7 }, x = 5, y = 12 }),
+}
+do
+	local bat = CUTS.bat
+	bat[1].x, bat[1].y, bat[2].x, bat[2].y = 6, 10, 17, 10
+end
+local HIPS = { skirt = 20, hakama = 21 } :: { [string]: number }
+local cuts: { [string]: { any } } = {}
+function SpriteArt.pieces(look: string): { any }
+	local known = cuts[look]
+	if known then
+		return known
+	end
+	local l = parse(look)
+	local list: { any } = {}
+	if l.beast then
+		list = CUTS[l.beast] or list
+	else
+		if l.legs == "robe" then
+			list[1] = { kind = "hem", tag = "legs", side = 1, rows = { 20, 23 }, cols = { 0, 23 }, x = 12, y = 20 }
+		else
+			list = pair(HIPS[l.legs] or 19, { 0, 11 }, { 12, 23 })
+			list[1].tag, list[2].tag, list[1].x, list[2].x = "legs", "legs", 9.5, 14.5
+		end
+		if l.back ~= "none" then
+			table.insert(list, 1, { kind = l.back, tag = "back", side = 1, rows = { 0, 23 }, cols = { 0, 23 }, x = 11, y = 12 })
+		end
+	end
+	cuts[look] = list
+	return list
+end
+
+-- Cuts one piece out of a finished drawing. n = 0 is what is left: the torso. The torso lies on
+-- top, so a leg reaches a little under it, and "seam" draws the edge that shows once a leg moves.
+local function cut(g: Grid, before: { number }, list: { any }, n: number, whole: Grid?): Grid
+	local w, h = g.w, g.h
+	local out = blank(w, h)
+	local tags = g.tag :: { string }
+	local id = table.create(w * h, -1)
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			local i = y * w + x + 1
+			if before[i] >= 0 then
+				id[i] = 0
+				for k, p in list do
+					if y >= p.rows[1] and y <= p.rows[2] and (not p.tag or p.tag == tags[i]) and (not p.letters or p.letters:find(tags[i], 1, true)) then
+						for c = 1, #p.cols, 2 do
+							if x >= p.cols[c] and x <= p.cols[c + 1] then
+								id[i] = k
+							end
+						end
+					end
+					if id[i] ~= 0 then
+						break
+					end
+				end
+			end
+		end
+	end
+	local function near(i: number, x: number, y: number, k: number): boolean
+		return x > 0 and id[i - 1] == k or x < w - 1 and id[i + 1] == k or y > 0 and id[i - w] == k or y < h - 1 and id[i + w] == k
+	end
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			local i = y * w + x + 1
+			if n < 0 then
+				local p = id[i] > 0 and list[id[i]]
+				if p and (p.kind == "leg" or p.kind == "hem") and y > 0 and id[i - w] == 0 then
+					out.px[i] = -n
+				end
+			elseif id[i] == n or before[i] < 0 and g.px[i] >= 0 and near(i, x, y, n) then
+				out.px[i] = g.px[i]
+				local p = list[n]
+				if p and id[i] == n and y == p.rows[1] and (p.kind == "leg" or p.kind == "hem") then
+					for up = 1, 2 do
+						local j = i - up * w
+						if j > 0 and id[j] == 0 then
+							out.px[j] = g.px[i]
+						end
+					end
+				end
+			end
+			if whole and whole.px[i] >= 0 then
+				out.px[i] = whole.px[i]
+			end
+		end
+	end
+	return out
+end
+
 --[[ mode: nil, "silhouette" (undiscovered) or "flash" (hit). For battles a hero is drawn in
 	pieces: "body" (without the front arm), "arm" (hand and held item on a 40x40 canvas with
 	the hand in the middle, so it can be swung) and "item" (only the held item, centred).
-	"bodyflash" and "armflash" are the white versions.
+	"bodyflash" and "armflash" are the white versions. "torso" is the body without its moving pieces,
+	"seam" and "piece1", "piece2" ... are those (SpriteArt.pieces).
 	evo 1 adds gold shoulders, evo 2 a gold outline as well. Every ten on top is one prestige,
 	which dyes the outfit. ]]
 function SpriteArt.character(look: string, variation: string?, evo: number?, mode: string?): Grid
@@ -179,7 +319,14 @@ function SpriteArt.character(look: string, variation: string?, evo: number?, mod
 	local rank = DYES[(evo or 0) // 10]
 	local pal = palette(rank and rank[1] or LookSpec.colors[l.c1], rank and rank[2] or LookSpec.colors[l.c2])
 	local piece = mode and (mode:match("^body") or mode:match("^arm") or mode:match("^item"))
+	local loose = mode and (mode == "torso" and 0 or mode == "seam" and -1 or tonumber(mode:match("^piece(%d+)")))
+	if loose and not l.beast then
+		piece = "body"
+	end
 	local g = blank(SpriteArt.SIZE, SpriteArt.SIZE)
+	if loose then
+		g.tag = table.create(#g.px, "")
+	end
 	local stage = (evo or 0) % 10
 	local shiftX, shiftY = 0, 0
 	if (piece == "arm" or piece == "item") and not l.beast then
@@ -223,16 +370,20 @@ function SpriteArt.character(look: string, variation: string?, evo: number?, mod
 		local legs = HeroArt.matching[l.top] and dark(pal.p) or (l.c2 ~= "white" and l.c2 ~= "cream" and l.c2 ~= "silver") and mix(dark(pal.w), 0x2B2F55, 0.35) or 0x46507A
 		pal.l, pal.L = legs, dark(legs)
 		if l.back ~= "none" then
-			draw(g, HeroArt.back[l.back], pal)
+			draw(g, HeroArt.back[l.back], pal, nil, "back")
 		end
-		draw(g, HeroArt.legs[l.legs], pal)
+		draw(g, HeroArt.legs[l.legs], pal, nil, "legs")
 		local under = piece == "body" and table.clone(g.px) or nil
+		local underTag = g.tag and table.clone(g.tag)
 		draw(g, HeroArt.top[l.top], pal)
 		if under then -- the front hand belongs to the "arm" piece
 			for y = 15, 16 do
 				for x = 16, 17 do
 					local i = y * g.w + x + 1
 					g.px[i] = under[i]
+					if underTag then
+						(g.tag :: { string })[i] = underTag[i]
+					end
 				end
 			end
 		end
@@ -262,6 +413,17 @@ function SpriteArt.character(look: string, variation: string?, evo: number?, mod
 		end
 	end
 	local finish = variation and finishes[variation]
+	local list = loose and SpriteArt.pieces(look) or {}
+	local whole: Grid? = nil
+	if loose and list[loose] and list[loose].tag == "back" then -- what hides behind the hero is drawn as well
+		whole = blank(g.w, g.h)
+		draw(whole :: Grid, HeroArt.back[l.back], pal)
+		for i, c in (whole :: Grid).px do
+			if finish and c >= 0 then
+				(whole :: Grid).px[i] = finish.fn(c, (i - 1) % g.w, (i - 1) // g.w)
+			end
+		end
+	end
 	if finish then
 		for y = 0, g.h - 1 do
 			for x = 0, g.w - 1 do
@@ -272,7 +434,12 @@ function SpriteArt.character(look: string, variation: string?, evo: number?, mod
 			end
 		end
 	end
-	outline(g, stage >= 2 and 0xF2BE2E or finish and finish.outline or rank and rank[3] or SpriteArt.OUTLINE)
+	local before = loose and table.clone(g.px)
+	local edge = stage >= 2 and 0xF2BE2E or finish and finish.outline or rank and rank[3] or SpriteArt.OUTLINE
+	outline(g, edge)
+	if loose and before then
+		return cut(g, before, list, loose < 0 and -edge or loose, whole)
+	end
 	local flat = mode and (mode:find("flash$") and 0xFFFFFF or mode == "silhouette" and 0x3A3158)
 	if flat then
 		local c = flat

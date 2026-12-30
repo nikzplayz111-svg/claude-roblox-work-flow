@@ -51,6 +51,7 @@ local function newProfile(): any
 		weekly = { week = 0, dealt = 0, best = 0, hits = 0, got = 0, day = 0, used = 0 },
 		guild = { id = "", week = 0, mine = 0, got = 0 },
 		smith = 0, made = {}, pins = {}, -- smithing XP; how often each recipe was made; recipes pinned as a goal
+		gifts = {}, -- presents from the owner: see GiftService
 		iron = false, receipts = {}, -- an ironman profile; Robux purchases already handed over
 		base = { room = "cabin", left = "plant", right = "lamp", own = {}, heroes = {}, trophies = {}, likes = 0, liked = { day = 0, who = {} } }, -- own level, losses in a row per dungeon, deepest floor, raids cleared
 	}

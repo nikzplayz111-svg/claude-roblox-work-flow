@@ -15,6 +15,8 @@ local UI = require(Client.UI)
 local Theme = require(Client.Theme)
 local State = require(Client.State)
 local Sprite = require(Client.Sprite)
+local Puppet = require(Client.Puppet)
+local Moves = require(Client.Moves)
 local Sfx = require(Client.Sfx)
 local Art = require(RS.UIAssets.TitleArt)
 local Characters = require(RS.CharacterData.Characters)
@@ -87,11 +89,11 @@ function Screen.build(ctx: any, params: any)
 		end, flip)
 		return label, grid
 	end
-	local function person(parent: Instance, look: string, z: number, left: boolean?, v: string?, stageOf: number?): ImageLabel
-		local label = Sprite.label(parent, { ZIndex = z })
-		label.Size = at(24, 24)
-		Sprite.character(label, look, v or "Normal", stageOf or 0, nil, left)
-		return label
+	local function person(parent: Instance, look: string, z: number, left: boolean?, v: string?, stageOf: number?): any
+		local rig = UI.new("Frame", parent, { Name = "Person", BackgroundTransparency = 1, ZIndex = z, Size = at(24, 24) })
+		local pup = Puppet.new(rig, look, v or "Normal", stageOf or 0, left == true, 24 * q)
+		pup.snap = q
+		return pup
 	end
 
 	-- sky, clouds, hills
@@ -142,16 +144,16 @@ function Screen.build(ctx: any, params: any)
 
 	local cast = {}
 	for i, c in CAST :: { any } do
-		local label: ImageLabel
+		local label, pup = nil :: any, nil :: any
 		if c.look then
-			label = person(land, c.look, 3, c.left)
+			pup = person(land, c.look, 3, c.left)
 		else
 			label = Sprite.label(land, { ZIndex = 2 })
 			label.Size = at(16, 16)
 			Sprite.icon(label, c.icon, c.color)
 		end
 		local size = c.look and 24 or 16
-		cast[i] = { label = label, x = c.x - size / 2, y = c.y - size + (c.look and 1 or 0), dir = c.left and -1 or 1, does = c.does, clock = c.y == 52 and (c.x > 0 and 0.9 or 0) or c.x > 0 and 1.3 or 0.5 }
+		cast[i] = { label = label, pup = pup, look = c.look, x = c.x - size / 2, y = c.y - size + (c.look and 1 or 0), dir = c.left and -1 or 1, does = c.does, clock = c.y == 52 and (c.x > 0 and 0.9 or 0) or c.x > 0 and 1.3 or 0.5 }
 	end
 	-- a small star where a blow lands
 	local hits = {}
@@ -163,12 +165,16 @@ function Screen.build(ctx: any, params: any)
 		hits[i] = { star = star, clock = h[3] }
 	end
 	local BEAT = 1.9
-	local function act(a: any, t: number)
+	local function act(a: any, t: number, dt: number)
 		local k = (t + a.clock) % BEAT
 		local dx, dy = 0, 0
-		if a.does == "hit" then -- lean back, strike, step back
-			dx = k < 0.18 and -2 or k < 0.36 and 5 or k < 0.5 and 2 or 0
-			dy = k >= 0.18 and k < 0.27 and -1 or 0
+		local turn = (t + a.clock) // BEAT
+		if a.does == "hit" then -- the blow lands when the star shows, two different ones in turn
+			if a.turn ~= turn then
+				a.turn = turn
+				local list = Moves.list[a.look == COOK and "swing" or "heavy"]
+				a.pup.act(list[turn % 2 == 0 and 1 or 2], t - k + 0.22, 5)
+			end
 		elseif a.does == "hurt" then
 			dx = k >= 0.24 and k < 0.42 and -4 or k >= 0.42 and k < 0.56 and -2 or 0
 			dy = k >= 0.24 and k < 0.36 and -3 or 0
@@ -181,7 +187,17 @@ function Screen.build(ctx: any, params: any)
 			dx = k < 0.1 and 0 or k < 0.7 and -9 or k < 1.2 and -5 or k < 1.5 and -2 or 0
 			dy = k >= 0.06 and k < 0.24 and -5 or 0
 		end
-		a.label.Position = at(a.x + dx * a.dir, a.y + dy)
+		if a.pup then
+			a.pup.run = a.does == "scare" and (k > 0.7 and k < 1.5 or k > 0.02 and k < 0.24) and 0.8 or 0
+			local spot = at(a.x + dx * a.dir, a.y + dy)
+			a.pup.live(t, dt, spot.X.Offset, spot.Y.Offset, a.x * 0.37)
+			if a.does == "hurt" and dx ~= 0 then
+				a.pup.bend, a.pup.spread = -14, 0.8
+				a.pup.pose(t, dt)
+			end
+		else
+			a.label.Position = at(a.x + dx * a.dir, a.y + dy)
+		end
 	end
 
 	-- your team, waiting in line at the shaft
@@ -190,12 +206,12 @@ function Screen.build(ctx: any, params: any)
 	for _, uid in p.teams[p.team].slots do
 		local c = p.chars[uid]
 		if c then
-			table.insert(line, { label = person(land, Characters.get(c.id).look, 7, false, c.v, State.look(c)) })
+			table.insert(line, { pup = person(land, Characters.get(c.id).look, 7, false, c.v, State.look(c)) })
 		end
 	end
 	if #line == 0 then
 		for i, look in QUEUE do
-			line[i] = { label = person(land, look, 7) }
+			line[i] = { pup = person(land, look, 7) }
 		end
 	end
 	for i, h in line :: { any } do
@@ -302,28 +318,31 @@ function Screen.build(ctx: any, params: any)
 		for i, h in line :: { any } do
 			local k = math.clamp((t - OPEN - RISE * 0.62 - i * 0.05) / 1.15, 0, 1)
 			local x, y = h.from + (h.x - h.from) * k, 0
-			if k < 1 then
-				y = math.floor(t * 9 + i) % 2 == 0 and -2 or 0
-			else
-				y = (t * 0.9 + i * 0.37) % 1 > 0.55 and 1 or 0
+			h.pup.run = k > 0 and k < 1 and 1 or 0
+			if k >= 1 and not leaving and t > (h.show or READY + i * 0.9) then -- somebody warms up
+				h.show = t + 5 + math.random() * 5
+				h.pup.act(h.pup.held and math.random() < 0.7 and Moves.ready or Moves.cheers[4], t)
 			end
 			if leaving then
 				local run = -h.x / 210
 				local s = leaving - (i - 1) * 0.02
 				if s > 0 and s < run then
-					x, y = h.x + s * 210, math.floor(s * 14 + i) % 2 == 0 and -2 or 0
+					x, y = h.x + s * 210, 0
+					h.pup.run = 1
 				elseif s >= run then -- over the edge
 					local f = s - run
 					x, y = 0, math.min(-60 * f + 420 * f * f, 200)
+					h.pup.run = 0.6
 				end
 			end
-			h.label.Position = at(x - 12, y - 23)
+			local spot = at(x - 12, y - 23)
+			h.pup.live(t, dt, spot.X.Offset, spot.Y.Offset, i * 0.8)
 		end
 
 		-- down below
 		if UI.motion then
 			for _, a in cast do
-				act(a, t)
+				act(a, t, dt)
 			end
 			for _, h in hits do
 				local k = (t + h.clock) % BEAT
@@ -353,7 +372,7 @@ function Screen.build(ctx: any, params: any)
 		flash.BackgroundTransparency = leaving and 1 - math.clamp((leaving - 1.3) / 0.25, 0, 1) or 1
 	end
 	for _, a in cast do
-		act(a, 1.7)
+		act(a, 1.7, 0)
 	end
 	frame(0)
 	ctx.track(RunService.RenderStepped:Connect(frame))

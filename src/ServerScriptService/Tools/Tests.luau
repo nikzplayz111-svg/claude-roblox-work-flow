@@ -1646,6 +1646,55 @@ function Tests.profiles()
 		Boards._setStores(nil)
 	end
 
+	-- presents from the owner
+	do
+		local Gifts = require(Services.GiftService)
+		local kept = table.clone(Gifts.list)
+		check("every present names a real case", (function()
+			local seen = {}
+			for _, gift in kept do
+				for id, n in gift.cases do
+					if not Cases.byId[id] or n < 1 or n ~= math.floor(n) then
+						return false
+					end
+				end
+				if seen[gift.id] then
+					return false
+				end
+				seen[gift.id] = true
+			end
+			return true
+		end)())
+		table.insert(Gifts.list, { id = "t1", user = 671, cases = { history = 100 } })
+		table.insert(Gifts.list, { id = "t1b", user = 672, cases = { history = 100 } })
+		local a, ap = enter(671)
+		check("a present arrives on joining", ap.free.history == 100 and ap.gifts.t1 == 1 and not ap.gifts.t1b)
+		local ok, r = call(a, "gift.open")
+		check("the player is told once", ok and r.lines[1] == "100 free History Cases" and r.case == "history" and #select(2, call(a, "gift.open")).lines == 0)
+		ok, r = call(a, "case.open", { id = "history", n = 100 })
+		check("all of them open for free", ok and #r.results == 100 and ap.free.history == 0 and ap.coins == Config.START_COINS)
+		Data.release(a)
+		a, ap = enter(671)
+		check("joining again brings no second one", ap.free.history == 0 and ap.gifts.t1 == 2)
+		check("nor does a second profile", change(a, "profile.new", { slot = 2 }) and not Data.get(a).free.history and next(Data.get(a).gifts) == nil)
+		Data.release(a)
+		local b = enter(673)
+		check("nobody else gets it", next(Data.get(b).gifts) == nil and not Data.get(b).free.history)
+		Data.release(b)
+		-- an ironman in the first place: the next normal profile gets it
+		local c, cp = enter(674)
+		cp.iron = true
+		change(c, "profile.new", { slot = 2, iron = true })
+		table.insert(Gifts.list, { id = "t2", user = 674, cases = { history = 5 } })
+		change(c, "profile.open", { slot = 1 })
+		local none = next(Data.get(c).gifts) == nil
+		change(c, "profile.new", { slot = 3 })
+		check("an ironman gets none, the first normal profile does", none and Data.get(c).free.history == 5)
+		Data.release(c)
+		table.clear(Gifts.list)
+		table.move(kept, 1, #kept, 1, Gifts.list)
+	end
+
 	-- making and changing profiles
 	local g, p = enter(601)
 	p.coins = 777
@@ -2184,7 +2233,73 @@ function Tests.raids()
 	return result()
 end
 
--- Two members of one guild win a guild raid (up to 50 s).
+-- Puppets: the pieces of every kind of character, put together at rest, are the picture itself.
+function Tests.puppets()
+	local SpriteArt = require(RS.UIAssets.SpriteArt)
+	local Creatures = require(RS.UIAssets.CreatureArt)
+	local looks, moving = {}, 0
+	for name in Creatures do
+		table.insert(looks, "beast=" .. name .. " c=teal/gold")
+	end
+	for i = 1, #Characters.list, 7 do
+		table.insert(looks, Characters.list[i].look)
+	end
+	local wrong, empty = {}, {}
+	for i, look in looks do
+		local v = i % 3 == 0 and "Rainbow" or i % 7 == 0 and "Gold" or "Normal"
+		local ev = i % 5 == 0 and 2 or 0
+		local full = SpriteArt.character(look, v, ev, SpriteArt.heldBy(look) and "body" or nil)
+		local px = table.create(#full.px, -1)
+		local function lay(mode: string): number
+			local n = 0
+			for j, c in SpriteArt.character(look, v, ev, mode).px do
+				if c >= 0 then
+					px[j] = c
+					n += 1
+				end
+			end
+			return n
+		end
+		local list = SpriteArt.pieces(look)
+		moving += #list > 0 and 1 or 0
+		for pass = 1, 2 do -- what is behind, the seam, then the legs
+			for k, p in list do
+				if (p.kind == "leg" or p.kind == "hem") == (pass == 2) and lay("piece" .. k) == 0 then
+					table.insert(empty, look)
+				end
+			end
+			if pass == 1 then
+				lay("seam")
+			end
+		end
+		lay("torso")
+		for j, c in full.px do
+			if px[j] ~= c then
+				table.insert(wrong, look)
+				break
+			end
+		end
+		if i % 40 == 0 then
+			task.wait()
+		end
+	end
+	local out = {}
+	local passed = 0
+	for name, bad in { ["the pieces make the picture"] = wrong, ["no piece is empty"] = empty } do
+		if #bad == 0 then
+			passed += 1
+		else
+			table.insert(out, name .. " (" .. #bad .. ", " .. bad[1] .. ")")
+		end
+	end
+	if moving > #looks * 0.8 then
+		passed += 1
+	else
+		table.insert(out, "most characters have moving parts (" .. moving .. " of " .. #looks .. ")")
+	end
+	return #out == 0 and "All " .. passed .. " checks passed" or passed .. " passed, failed: " .. table.concat(out, "; ")
+end
+
 -- Gear: rarity counts more than the land, on every hero.
 function Tests.gear()
 	local passed, failed = 0, {}
@@ -2258,6 +2373,15 @@ function Tests.gear()
 			end
 		end
 	end
+	-- crafted gear is the strong gear
+	local Smithing = require(RS.Shared.Smithing)
+	local order = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Divine", "Celestial", "Transcendent", "Secret" }
+	local above = true
+	for i = 1, #order - 1 do
+		above = above and Items.rarityMult[order[i] ] * Items.quality(Smithing.QUICK) > Items.rarityMult[order[i + 1] ]
+	end
+	check("a quick craft beats loot one rarity higher", above)
+	check("the worst craft beats the same thing found, and better work is stronger", Items.quality(0) > 1.1 and Items.quality(100) > Items.quality(Smithing.QUICK) and Items.quality(nil) == 1)
 	check("an Epic beats a Common of its kind", wrong / pairs < 0.03, wrong .. " of " .. pairs)
 	check("a charm that wakes is never worse than before", charms == 0, charms)
 	local sword = { id = "sword.mossbound.thirst", r = "Rare" }
@@ -2265,6 +2389,7 @@ function Tests.gear()
 	return #failed == 0 and "All " .. passed .. " checks passed" or passed .. " passed, failed: " .. table.concat(failed, "; ")
 end
 
+-- Two members of one guild win a guild raid (up to 50 s).
 function Tests.guildRaid()
 	local check, result = checker()
 	local Guild = require(Services.GuildService)

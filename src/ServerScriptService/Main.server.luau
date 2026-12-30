@@ -24,7 +24,7 @@ local SaveCodec = require(RS.Shared.SaveCodec)
 local Request = RS.Remotes.Request :: RemoteFunction
 
 local handlers: { [string]: any } = {}
-for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService", "ProfileService" } do
+for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService", "ProfileService", "GiftService" } do
 	for action, fn in (require :: any)(Services[name]).handlers do
 		assert(not handlers[action], "duplicate handler " .. action)
 		handlers[action] = fn

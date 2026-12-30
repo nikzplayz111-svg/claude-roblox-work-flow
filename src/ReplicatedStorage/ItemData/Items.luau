@@ -174,13 +174,14 @@ local FLAT = { crit = true, cdmg = true, eva = true, acc = true, spd = true, reg
 local defs: { [string]: any } = {}
 local powerIndex: { [string]: number } = {}
 
--- Crafting quality: how much stronger or weaker the numbers are, and what to call it.
+-- Crafting quality: how much stronger the smith's work makes a piece than a found one. The owner wants
+-- crafted gear to beat most loot: a quick craft (40) already beats what is found one rarity higher.
 function Items.quality(q: number?): number
-	return q and 0.85 + 0.45 * math.clamp(q, 0, 100) / 100 or 1
+	return q and 1.12 + 0.38 * math.clamp(q, 0, 100) / 100 or 1
 end
--- The same as a number from 0 to 100; found gear counts as the quality that changes nothing.
+-- The same as a number from 0 to 100; no smith has touched found gear, so it counts as 0.
 function Items.qualityOf(item: any): number
-	return item.q or 33
+	return item.q or 0
 end
 Items.grades = { { 0, "Rough", 0xA79BC4 }, { 25, "Plain", 0xFFFFFF }, { 50, "Fine", 0x74DB74 }, { 72, "Superb", 0x4FA4F7 }, { 90, "Masterwork", 0xF2BE2E } }
 function Items.grade(q: number): (string, number)

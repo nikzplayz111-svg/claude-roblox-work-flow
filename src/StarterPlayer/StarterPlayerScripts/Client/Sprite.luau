@@ -179,7 +179,7 @@ local function template(grid: any, flip: boolean, key: string, exact: boolean): 
 		end
 	end
 	holder:SetAttribute("key", key)
-	if templateCount >= 600 then
+	if templateCount >= 900 then
 		for _, t in templates do
 			t:Destroy()
 		end

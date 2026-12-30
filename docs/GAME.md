@@ -39,6 +39,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 | `Services.BoardService` | Leaderboards (OrderedDataStores) |
 | `Services.QuestService` | Counts events (`bump`), pays quests, achievements, book and login rewards. Guild points listen here through `onBump` |
 | `Services.LevelService` | The player's own level |
+| `Services.GiftService` | Presents from the owner to single players (`LIST`: gift id, user id, cases). Once each, never in an ironman profile |
 | `Services.ProfileService` | Several profiles per account: list, open, new |
 | `Services.ShopService` | Shop, coin and gem swaps, settings, game passes |
 | `Combat.UnitBuilder` | Turns heroes and enemies into fighters |
@@ -69,7 +70,9 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - `Cards`: hero cards (with power and base power, `Stats.basePower`: level 1, no items or upgrades), item slots, reward chips, guild signs. `Sprite` draws the pixel art.
 - `Effects` + `Films`: everything that flies and flashes. Films are frame-by-frame pixel animations. `Effects` lowers its own
   amount when the frame rate drops, and `UI.low` (the FX button) lowers it further.
-- `Moves`: how fighters move when they attack. `Faces`: boss faces that react.
+- `Puppet`: a character in moving pieces (`SpriteArt.pieces`, cut per creature in `CUTS`): stepping legs, bending torso, arm, tail, wings, cape. `pose` for the battle, which does its own body movement; `live`
+  does everything for Home and the start screen. `gaitOf`: walk, stomp, hop, float, crawl, scuttle or roll. With low effects it is one picture and an arm.
+- `Moves`: the poses of every attack, kick, cheer and dodge. `Faces`: boss faces that react.
 - `Screens.Title`: the start screen, always first (`App.start`). The ground is cut open: people at work in the rooms under the grass, a dragon at the
   bottom. The view climbs up, the title falls into the sky, PLAY sends the team down the shaft. Its pictures are in `UIAssets.TitleArt`. `UI.bleed` lets it paint beside a phone's notch.
   The tutorial and the daily gift wait until it is gone. With motion off it stands still. Making and opening profiles is shared with `Screens.Profiles`.
@@ -142,7 +145,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   Every info window says "Drops in ...".
 - **The farther, the better** (`Drops.far`, `Items.step`): each land's gear is 2.5% stronger than the one before, and rarer. On Normal a Legendary turns up in 1.8% of the runs in the
   first land and 4.7% in the last (Nightmare 14% and 20%), an Epic in 7% and 15%. The last raid gives a Legendary in a third of the wins.
-- **How strong a piece is** (`Items.stats`): growth with the wearer's level x 1.025 per land x rarity (Common 0.94 to Secret 4.3) x quality x upgrades. So rarity
+- **How strong a piece is** (`Items.stats`): growth with the wearer's level x 1.025 per land x rarity (Common 0.94 to Secret 4.3) x quality (found 1, crafted 1.12 to 1.50, `Items.quality`) x upgrades. So rarity
   beats land: an Epic from the first land is about as good as a Common from the last. `Items.viewLevel` is the level the client shows numbers for when nobody wears the piece.
 - **Anime** (`Categories.anime`, source `"anime"`): twelve categories of 50 with their own family. They are not in `Categories.order` (no Echoes) and stand last in
   `Categories.all`, because names and Echoes depend on the order. A colleague of the same category can awaken them, as with jobs. Media and Anime share the Viral Spark.

@@ -18,6 +18,7 @@ local Sprite = require(Client.Sprite)
 local Cards = require(Client.Cards)
 local Effects = require(Client.Effects)
 local Moves = require(Client.Moves)
+local Puppet = require(Client.Puppet)
 local Duos = require(RS.Shared.Duos)
 local Faces = require(Client.Faces)
 local SpriteArt = require(RS.UIAssets.SpriteArt)
@@ -189,13 +190,12 @@ function Battle.build(ctx: any, params: any)
 	comboSub.Visible = false
 
 	-- units -----------------------------------------------------------------------
-	--[[ A fighter is a rig: body, front arm with its weapon (so it can swing), and white copies
-		of both that show for a moment when hit. Moves.lua has the poses. ]]
+	--[[ A fighter is a rig with a puppet in it: legs, torso, front arm with its weapon, and white
+		copies that show for a moment when hit. Moves has the poses, Puppet the steps. ]]
 	local units: { [number]: any } = {}
 	local cards: { [string]: any } = {}
 	local boss: any = nil
 	local anim = 0 -- like clock, but never reset and running between rooms
-	local ARM = SpriteArt.ARM / SpriteArt.SIZE
 
 	local function addUnit(v: any)
 		local size = v.giant and math.floor(math.min(unitSize * 2.75, H * 0.38) / 24) * 24 or v.boss and math.floor(unitSize * 1.75) or v.summon and math.floor(unitSize * 0.78) or unitSize
@@ -205,6 +205,7 @@ function Battle.build(ctx: any, params: any)
 			view = v, size = size, f = f, x = sx(v.x), y = sy(v.y), hp = v.hp, max = v.max, sh = v.sh, en = v.en, status = {}, px = 0, py = 0, gx = 0, gy = 0, phase = math.random() * 6, dead = v.dead,
 			leg = 1, step = 0,
 			dir = flip and -1 or 1, held = SpriteArt.heldBy(v.look), queue = {}, combo = 0, kx = 0, kv = 0, sq = 0, sv = 0, flash = 0,
+			bend = 0, bv = 0, lean = 0, lv = 0, wind = 0, wv = 0, leap = 0, reach = 0, high = 0, walked = 0,
 		}
 		-- a few of its own colours, to burst into
 		u.colors = {}
@@ -221,13 +222,11 @@ function Battle.build(ctx: any, params: any)
 		u.shadow = UI.frame(f, { math.floor(size * 0.2), size - 7, math.floor(size * 0.6), 7 }, Theme.ink, { BackgroundTransparency = 0.6 })
 		u.rig = UI.frame(f, { 0, 0, size, size }, nil, { ZIndex = 2 })
 		local full = UDim2.fromScale(1, 1)
-		u.art = Sprite.label(u.rig, { Size = full, ZIndex = 2 })
-		Sprite.character(u.art, v.look, v.v, v.ev, u.held and "body" or nil, flip)
-		u.white = Sprite.label(u.rig, { Size = full, ZIndex = 6, Visible = false })
+		u.pup = Puppet.new(u.rig, v.look, v.v, v.ev, flip, size)
+		u.art, u.arm = u.pup.art, u.pup.arm
+		u.white = Sprite.label(u.pup.torso, { Size = full, ZIndex = 6, Visible = false })
 		Sprite.character(u.white, v.look, v.v, v.ev, u.held and "bodyflash" or "flash", flip)
 		if u.held then
-			u.arm = Sprite.label(u.rig, { Size = UDim2.fromScale(ARM, ARM), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 5 })
-			Sprite.character(u.arm, v.look, v.v, v.ev, "arm", flip)
 			u.armWhite = Sprite.label(u.arm, { Size = full, ZIndex = 7, Visible = false })
 			Sprite.character(u.armWhite, v.look, v.v, v.ev, "armflash", flip)
 			u.armWhite.Parent = nil
@@ -272,7 +271,7 @@ function Battle.build(ctx: any, params: any)
 			local big = Sprite.label(window, { Size = UDim2.fromOffset(96, 96), Position = UDim2.fromOffset(23 - cx * 96, 23 - cy * 96) })
 			Sprite.character(big, v.look, v.v, v.ev, nil, flip)
 			u.faces = {}
-			for _, holder in { u.rig, big } do
+			for _, holder in { u.pup.torso, big } do
 				local face = Faces.attach(holder, v.look, v.v, v.ev, flip, 4)
 				if face then
 					table.insert(u.faces, face)
@@ -743,13 +742,14 @@ function Battle.build(ctx: any, params: any)
 			u.leg += 1
 		end
 		local a, b = path[u.leg], path[u.leg + 1]
-		u.x, u.y, u.walking = a[2], a[3], false
+		u.x, u.y, u.walking, u.arc = a[2], a[3], false, 0
 		if b and pathClock > a[1] then
 			local k = (pathClock - a[1]) / (b[1] - a[1])
 			u.x, u.y = a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k
 			u.walking = not b[4] and math.abs(b[2] - a[2]) + math.abs(b[3] - a[3]) > 2
 			if b[4] then
 				u.fromX, u.fromY = a[2], a[3]
+				u.arc = b[4] == 2 and math.sin(k * math.pi) or 0
 			end
 		end
 		if u.lead then -- running in at the start
@@ -805,7 +805,7 @@ function Battle.build(ctx: any, params: any)
 				end)
 			end
 			local flight = melee and 0 or Effects.flight(style)
-			table.insert(u.queue, { keys = Moves.list[e.class][e.move], t0 = e[1] - flight, target = t })
+			table.insert(u.queue, { keys = Moves.list[e.class][e.move], t0 = e[1] - flight, target = t, strong = strong })
 			if not melee then
 				cue(e[1] - flight, function()
 					if u.dead then
@@ -841,7 +841,7 @@ function Battle.build(ctx: any, params: any)
 			elseif vfx == "note" then
 				class = "play"
 			end
-			table.insert(u.queue, { keys = Moves.list[class][3], t0 = e[1], target = target })
+			table.insert(u.queue, { keys = Moves.list[class][3], t0 = e[1], target = target, strong = true })
 			if ult then
 				cue(e[1] - 0.36, function()
 					if not u.dead then
@@ -876,7 +876,7 @@ function Battle.build(ctx: any, params: any)
 			end
 		end
 		for _, u in { a, b } do
-			table.insert(u.queue, { keys = Moves.list.pounce[u == a and 3 or 1], t0 = e[1], target = target })
+			table.insert(u.queue, { keys = Moves.list.pounce[u == a and 3 or 1], t0 = e[1], target = target, strong = true })
 			cue(e[1] - 0.3, function()
 				if not u.dead then
 					fx.film("dust", 12, u.x + u.px, u.y + u.py + 2, hex(0xB9AE9C), { z = 9 })
@@ -1011,6 +1011,8 @@ function Battle.build(ctx: any, params: any)
 				local push = (crit and 330 or heavy and 240 or 120) * (u.view.boss and 0.35 or 1)
 				u.kv += away * push
 				u.sv += (crit or heavy) and 5 or 2.4
+				u.bv += away * u.dir * (crit and 640 or heavy and 430 or 190) * (u.view.boss and 0.35 or 1) -- the torso snaps back
+				u.fling = crit and 1.4 or heavy and 1.15 or 1
 				Sfx.play(crit and "crit" or "hit")
 				if crit then
 					fx.shake = math.max(fx.shake, 5)
@@ -1041,6 +1043,7 @@ function Battle.build(ctx: any, params: any)
 			end
 			u.kv += (from and (u.x >= from.x and 1 or -1) or -u.dir) * 230 -- a quick hop aside
 			u.hop = 1
+			u.bv -= 420
 			feel(u, "laugh", 0.7, 2)
 		end
 	end
@@ -1104,7 +1107,7 @@ function Battle.build(ctx: any, params: any)
 		end
 		u.dead, u.hp = true, 0
 		u.status, u.queue, u.act = {}, {}, nil
-		u.fall, u.fallTime = 0, u.view.boss and 1.25 or 0.5
+		u.fall, u.fallTime, u.landed = 0, u.view.boss and 1.25 or 0.78, false
 		statuses(u)
 		bars(u)
 		local x, y = center(u)
@@ -1235,11 +1238,11 @@ function Battle.build(ctx: any, params: any)
 	local REST = table.create(8, 0)
 
 	-- The pose a fighter is in now, and who it reaches for.
-	local function poseOf(u: any): (any, any)
+	local function poseOf(u: any): (any, any, any, number?, boolean?)
 		local a = u.act
 		if a then
 			if Moves.sample(a.keys, anim - a.t0, pose) then
-				return pose, a.target
+				return pose, a.target, a.keys, anim - a.t0, a.strong
 			end
 			u.act = nil
 		end
@@ -1250,11 +1253,65 @@ function Battle.build(ctx: any, params: any)
 		local m = q[1]
 		if m and clock - m.t0 >= m.keys[1][1] then
 			if Moves.sample(m.keys, clock - m.t0, pose) then
-				return pose, m.target
+				return pose, m.target, m.keys, clock - m.t0, m.strong
 			end
 			table.remove(q, 1)
 		end
 		return nil, nil
+	end
+
+	-- A pale copy that stays behind for a moment where somebody dashes past.
+	local echoes: { any } = {}
+	local function echo(u: any, thin: number)
+		if UI.low or not UI.motion or fx.calm then
+			return
+		end
+		local e, key = nil :: any, u.view.look .. u.dir .. u.size
+		for _, o in echoes do
+			if not o.t and (not e or o.key == key) then
+				e = o
+			end
+		end
+		if not e then
+			if #echoes >= 9 then
+				return
+			end
+			-- a group fades as one picture, so no lines show between its pieces
+			local group = UI.new("CanvasGroup", field, { BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false })
+			e = { f = group, art = Sprite.label(group, { Size = UDim2.fromScale(1, 1) }) }
+			table.insert(echoes, e)
+		end
+		local f, art = e.f, e.art
+		if e.key ~= key then
+			e.key = key
+			Sprite.character(art, u.view.look, nil, 0, "flash", u.dir < 0)
+		end
+		local tint = u.view.side == 1 and Rarity.get(u.view.rarity).color:Lerp(Color3.new(1, 1, 1), 0.35) or hex(0xFF9A8A)
+		local dots = art:FindFirstChild("px")
+		for _, d in dots and dots:GetChildren() or {} do
+			(d :: Frame).BackgroundColor3 = tint
+		end
+		art.ImageColor3 = tint
+		e.t, e.thin = 0.2, thin
+		f.GroupTransparency = thin
+		f.Size = u.rig.Size
+		f.Position = u.f.Position + u.rig.Position
+		f.Rotation = u.rig.Rotation
+		f.ZIndex = 9
+		f.Visible = true
+	end
+	local function stepEchoes(dt: number)
+		for _, e in echoes do
+			if e.t then
+				e.t -= dt
+				if e.t <= 0 then
+					e.t = nil
+					e.f.Visible = false
+				elseif e.t < 0.09 and e.f.GroupTransparency < e.thin + 0.05 then
+					e.f.GroupTransparency = e.thin + (1 - e.thin) * 0.55
+				end
+			end
+		end
 	end
 
 	local function stepUnit(u: any, dt: number)
@@ -1272,13 +1329,28 @@ function Battle.build(ctx: any, params: any)
 		u.sv = math.clamp(u.sv, -5, 5)
 		u.sq = math.clamp(u.sq + u.sv * dt, -0.5, u.view.boss and 0.1 or 0.22)
 
-		local ox, oy, turn, squash = u.kx, 0, math.clamp(u.kx * 0.7, u.view.boss and -9 or -24, u.view.boss and 9 or 24), u.sq
-		local lift = 0
-		local p, target = nil, nil
+		-- how fast it is going, forward and at all
+		local pup = u.pup
+		local wx, wy = u.x + u.px, u.y + u.py
+		if dt > 0.0005 then
+			local vx, vy = (wx - (u.wasX or wx)) / dt, (wy - (u.wasY or wy)) / dt
+			u.go = (u.go or 0) + (vx * dir - (u.go or 0)) * math.min(dt * 14, 1)
+			u.pace = (u.pace or 0) + (math.sqrt(vx * vx + vy * vy) - (u.pace or 0)) * math.min(dt * 14, 1)
+		end
+		u.wasX, u.wasY = wx, wy
+		local ahead = u.go >= -8 and 1 or -1
+
+		local ox, oy, turn, squash = u.kx, 0, 0, u.sq
+		local lift = (u.arc or 0) * size * 0.45
+		local p, target, keys, when, strong = nil, nil, nil, nil, nil
 		if not u.dead then
-			p, target = poseOf(u)
+			p, target, keys, when, strong = poseOf(u)
 		end
 		local held = u.status.freeze or u.status.stun
+		local lean, wind, bend = 0, 0, 0 -- where the body, the cape and the hip want to be
+		local run, kick, spread, tuck, dip = 0, 0, 0, 0, 0
+		local tired = not u.dead and not u.view.boss and u.hp < u.max * 0.28
+		local reach = 0
 		if p then
 			if target and p[6] ~= 0 then
 				local dx, dy = target.x + target.px - u.x - u.px, target.y + target.py - u.y - u.py
@@ -1286,26 +1358,102 @@ function Battle.build(ctx: any, params: any)
 				local go = math.clamp(d - (size + target.size) * 0.3, 16, W * 0.45) * p[6]
 				ox += dx / d * go
 				oy += dy / d * go
+				reach = p[6]
 			end
 			lift += p[7] * size / 72
-			turn += p[5] * dir
 			squash += p[8]
+			-- small leans bend at the hip over planted feet, big ones turn everything
+			local hip = 0.6 * math.clamp(1 - (math.abs(p[5]) - 40) / 40, 0, 1)
+			bend += p[5] * hip
+			turn += p[5] * (1 - hip) * dir
+			if math.abs(p[5]) < 60 then
+				spread = math.clamp(math.abs(reach) * 1.6 - 0.6, 0, 1)
+			end
+			kick = keys and Moves.legUp(keys, when or 0) or 0
+			run = math.max(u.run or 0, 0)
+			run -= run * math.min(dt * 16, 1)
+			wind = -p[5] * 0.4
 		elseif not u.dead and not held then
+			run = (u.run or 0) + ((moving and 1 or 0) - (u.run or 0)) * math.min(dt * 13, 1)
 			if moving then
-				-- a light run: leaning in, quick steps, dust behind the heels
-				local s = math.sin(anim * 17 + u.phase)
-				lift += math.abs(s) * size * 0.07
-				turn += 9 * dir + s * 2.5
-				u.step += dt
-				if u.step > 0.13 then
-					u.step = 0
-					fx.dust(u.x + u.px - dir * size * 0.2, u.y + u.py - 4, -dir * 50, -24, 0, 0.3, 6, hex(0xB9AE9C), 0, true)
-				end
+				u.walked += dt
+				lean = ahead > 0 and 9 or -7
+				wind = 24 + math.sin(pup.stride * 2) * 7
 			else
-				squash += not UI.low and math.sin(anim * (u.angry and 9 or 4.5) + u.phase) > 0.2 and 0.035 or 0 -- two steps: resizing a sprite is not free
+				if u.walked > 0.22 and UI.motion then -- it stops with a little slide
+					for i = 1, 3 do
+						fx.dust(wx + dir * size * 0.16, wy - 3, dir * ahead * (50 + i * 28), -20 - i * 12, 60, 0.3, 6, hex(0xB9AE9C), 0, true)
+					end
+				end
+				u.walked = 0
+				wind = math.sin(anim * 1.7 + u.phase) * 3
+				lean = tired and 4 or 0
+				bend = tired and 7 or 0
+				if not UI.low then
+					dip = math.sin(anim * (u.angry and 9 or tired and 7.5 or 4.2) + u.phase) > 0.2 and 1 or 0
+				end
 			end
 		elseif u.status.stun then
-			turn += math.sin(anim * 5) * 7
+			turn += math.sin(anim * 5) * 8
+			bend += math.sin(anim * 5 + 1.2) * 10
+		end
+		u.run = run < 0.02 and 0 or run
+
+		-- a dash: legs stretched on the way in, a short hop on the way back
+		if dt > 0.0005 then
+			local rush = (reach - u.reach) / dt
+			u.reach = reach
+			u.leap += (math.clamp(math.abs(rush) / 5, 0, 1) - u.leap) * math.min(dt * 22, 1)
+			u.back = rush < -0.5
+			if rush > 3 and strong or (u.arc or 0) > 0.05 then
+				if anim > (u.echoAt or 0) then
+					u.echoAt = anim + 0.045
+					echo(u, 0.45)
+				end
+			end
+		end
+		if u.leap > 0.05 then
+			spread = math.max(spread, u.back and 0 or u.leap)
+			if u.back then
+				lift += u.leap * size * 0.07
+				tuck = u.leap * 0.7
+			end
+			wind += (u.back and -14 or 34) * u.leap
+		end
+
+		-- the step itself
+		if u.run > 0 then
+			local before = pup.stride // math.pi
+			local gait = pup.gait
+			local beat = math.clamp(u.pace / (size * 1.15), gait == "stomp" and 1.2 or 1.8, gait == "stomp" and 2.1 or gait == "scuttle" and 5 or 3.2)
+			pup.stride += beat * math.pi * 2 * dt * ahead * (gait == "hop" and 0.55 or 1)
+			local s = math.abs(math.sin(pup.stride))
+			if gait == "hop" then
+				lift += s * size * 0.2 * u.run
+				squash += (0.13 - s * 0.24) * u.run
+			elseif gait == "float" then
+				lift += size * 0.05 * u.run
+			elseif gait == "crawl" then
+				squash += math.sin(pup.stride) * 0.11 * u.run
+				bend += math.sin(pup.stride) * 5 * u.run
+			elseif gait == "roll" then
+				lift += (math.sin(pup.stride * 3) > 0 and 2 or 0) * u.run
+			elseif gait == "scuttle" then
+				lift += (math.sin(pup.stride * 2) > 0 and 2 or 0) * u.run
+			else
+				lift += s * size * (gait == "stomp" and 0.035 or 0.055) * u.run
+				bend += math.cos(pup.stride) * (gait == "stomp" and 4 or 2) * u.run
+			end
+			if pup.stride // math.pi ~= before and moving then -- a foot comes down
+				fx.dust(wx - dir * size * 0.14, wy - 4, -dir * ahead * 50, -26, 40, 0.3, gait == "stomp" and 8 or 6, hex(0xB9AE9C), 0, true)
+				if gait == "stomp" and u.view.boss then
+					fx.shake = math.max(fx.shake, 1.5)
+				end
+			end
+		end
+		if pup.gait == "float" and not u.dead then
+			lift += (3.5 + math.floor(math.sin(anim * 2.6 + u.phase) * 1.4 + 0.5)) * size / 48
+			dip = 0
 		end
 		p = p or REST
 		if u.hop and u.hop > 0 then
@@ -1318,6 +1466,7 @@ function Battle.build(ctx: any, params: any)
 			else
 				ox += math.sin(clock * 60) * 3
 				squash += 0.08
+				spread = math.max(spread, 0.7)
 			end
 		end
 		if u.flash > 0 then
@@ -1326,7 +1475,7 @@ function Battle.build(ctx: any, params: any)
 		local lit = u.flash > 0
 		if lit ~= u.lit then
 			u.lit = lit
-			u.white.Visible, u.white.Parent = lit, lit and u.rig or nil
+			u.white.Visible, u.white.Parent = lit, lit and u.pup.torso or nil
 			if u.armWhite then
 				u.armWhite.Visible, u.armWhite.Parent = lit, lit and u.arm or nil
 			end
@@ -1348,10 +1497,22 @@ function Battle.build(ctx: any, params: any)
 					fx.play("fire", x, y)
 				end
 			else
-				-- everyone else is knocked off their feet
-				ox -= dir * 110 * f
-				lift += math.sin(f * math.pi) * 56
-				turn -= dir * 400 * f
+				-- everyone else is knocked off their feet, lands on their back and bounces once
+				local far = u.fling or 1
+				local a, b = math.min(f / 0.46, 1), math.clamp((f - 0.46) / 0.2, 0, 1)
+				ox -= dir * (92 * a + 20 * b) * far
+				lift += math.sin(a * math.pi) * 50 * far + math.sin(b * math.pi) * 11 - size * 0.24 * a
+				turn -= dir * (90 + (far > 1.3 and 360 or 0)) * (1 - (1 - a) ^ 1.6)
+				bend = math.sin(b * math.pi) * 12
+				tuck, wind = 1 - b, 40 * (1 - a)
+				if a >= 1 and not u.landed then
+					u.landed = true
+					Sfx.play("land", 0.9, 0.7)
+					fx.film("dust", 12, wx + ox, wy + 2, hex(0xB9AE9C), { z = 9 })
+				end
+				if f > 0.8 then
+					u.flash = math.floor(anim * 22) % 2 == 0 and 0.03 or 0
+				end
 			end
 			if f >= 1 then
 				u.fall = nil
@@ -1391,6 +1552,47 @@ function Battle.build(ctx: any, params: any)
 			end
 		end
 
+		-- lean, bend and cape follow like springs, so they swing past and settle
+		u.lv += ((lean - u.lean) * 170 - u.lv * 15) * dt
+		u.lean = math.clamp(u.lean + u.lv * dt, -22, 22)
+		u.bv += (-u.bend * 250 - u.bv * 17) * dt
+		u.bend = math.clamp(u.bend + u.bv * dt, -32, 32)
+		u.wv += ((wind - u.wind) * 95 - u.wv * 9) * dt
+		u.wind = math.clamp(u.wind + u.wv * dt, -14, 58)
+		if not u.dead then
+			turn += (u.lean * 0.45 + math.clamp(u.kx * dir * 0.3, -12, 12)) * dir
+			bend += u.lean * 0.55 + u.bend
+			-- in the air the legs come up; a hard landing stirs the floor
+			if u.run < 0.3 and pup.gait ~= "float" then
+				tuck = math.max(tuck, math.clamp((lift - 6) / (size * 0.24), 0, 1))
+			end
+			if u.high > size * 0.3 and lift < 4 then
+				fx.film("dust", 9, wx + ox, wy + oy + 2, hex(0xB9AE9C), { z = 9 })
+				u.high = 0
+			end
+			u.high = lift < 4 and 0 or math.max(u.high, lift)
+			if squash > 0.1 then
+				spread = math.max(spread, math.min((squash - 0.1) * 6, 0.7))
+			end
+			-- small turns go around the feet, a somersault around the middle
+			local foot = math.clamp(1 - (math.abs(turn) - 45) / 60, 0, 1)
+			local fxx, fyy = Puppet.around(turn, 0, size * 0.46)
+			ox += fxx * foot
+			oy += fyy * foot
+		end
+		pup.run, pup.spread, pup.tuck, pup.kick = u.run, spread, tuck * (1 - kick), kick
+		pup.bend, pup.dip, pup.wind = bend, dip, u.wind
+		pup.busy = (moving or p ~= REST or u.fall) and 1 or u.angry and 0.6 or 0
+		if u.dead and u.fall then
+			pup.run = u.landed and 0 or 0.7
+			pup.stride += dt * 22
+		end
+		if not (u.status.freeze and not u.dead) then
+			pup.pose(anim + u.phase, dt)
+		end
+		if dip > 0 and not pup.stepping then
+			squash += 0.035 -- no legs to sink on
+		end
 		squash = UI.low and 0 or math.clamp(squash, -0.28, 0.3) -- resizing redraws the whole fighter
 		local w, h = size * (1 + squash), size * (1 - squash)
 		u.rig.Size = UDim2.fromOffset(math.floor(w), math.floor(h))
@@ -1398,10 +1600,12 @@ function Battle.build(ctx: any, params: any)
 		u.rig.Rotation = UI.low and math.floor(turn / 15 + 0.5) * 15 or math.floor(turn + 0.5)
 		u.shadow.Position = UDim2.fromOffset(math.floor(size * 0.2 + ox), math.floor(size - 7 + oy))
 		if u.arm then
-			local sway = p ~= REST and p[2] or moving and math.sin(anim * 17 + u.phase) * 16 or math.sin(anim * 4.5 + u.phase) > 0.2 and 3 or -2
-			u.arm.Position = UDim2.fromScale(0.5 + (5 + p[3]) * dir / 24, (16 + p[4]) / 24)
-			u.arm.Rotation = math.floor(sway * dir + 0.5)
+			-- the weapon swings against the step, breathes a little later than the body, and flops when hit
+			local late = p == REST and not moving and math.sin(anim * 4.2 + u.phase - 1.1) > 0.2 and 1 or 0
+			local sway = p ~= REST and p[2] or u.run > 0.05 and math.sin(pup.stride) * 20 * u.run or late * 5 - 2
+			sway -= u.bend * 0.9
 			u.arm.Visible = not (u.empty and clock < u.empty)
+			pup.hand(p[3], p[4] + late * 0.4, sway)
 		end
 		u.f.Position = UDim2.fromOffset(math.floor(u.x + u.px - size / 2), math.floor(u.y + u.py - size + 4))
 		u.f.ZIndex = 10 + math.floor((u.y + u.py) / 4) + (p ~= REST and p[6] > 0.3 and 40 or 0)
@@ -1529,6 +1733,7 @@ function Battle.build(ctx: any, params: any)
 				u.gy = math.clamp(u.y + u.gy, yTop - 6, yBottom + 6) - u.y
 			end
 		end
+		stepEchoes(dt)
 		for _, u in units do
 			if not u.dead or u.fall then
 				stepUnit(u, dt)
@@ -1834,7 +2039,7 @@ function Battle.build(ctx: any, params: any)
 			if e[2] == "sum" and not warm[e[3].look] then
 				local v = e[3]
 				warm[v.look] = true
-				Sprite.warm(v.look, v.v, v.ev, SpriteArt.heldBy(v.look) ~= nil, v.side == 2)
+				Puppet.warm(v.look, v.v, v.ev, v.side == 2)
 			end
 		end
 		for _, v in room.views do
@@ -1918,7 +2123,7 @@ function Battle.build(ctx: any, params: any)
 			say(weekly and UI.short(duel.result.dealt) .. " DAMAGE!" or room.kind == "boss" and "BOSS DEFEATED!" or "VICTORY!", Theme.gold, 0.9)
 			for _, u in units do
 				if u.view.side == 1 and not u.dead then
-					task.delay(math.random() * 0.25, act, u, Moves.cheer)
+					task.delay(math.random() * 0.25, act, u, Moves.cheers[math.random(#Moves.cheers)])
 				end
 			end
 		else

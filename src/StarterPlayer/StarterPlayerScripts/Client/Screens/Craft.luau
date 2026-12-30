@@ -1028,6 +1028,7 @@ function Screen.build(ctx: any, params: any)
 				end
 			end
 			iy += 4
+			words(string.format("Stronger than a found one: +%d%% quick, +%d%% perfect.", (Items.quality(quick) - 1) * 100 + 0.5, (Items.quality(100) - 1) * 100 + 0.5), 14.5, Theme.gold)
 			iy += Cards.effectLines(info, 0, iy, full, Items.effects({ id = id, r = rarity, lv = 0 }), 14.5) + 3
 			if def.roles then
 				words("For: " .. table.concat(def.roles, ", "), 14, Theme.muted)
@@ -1436,7 +1437,7 @@ function Screen.build(ctx: any, params: any)
 		local under = item.r .. " " .. def.slot .. (item.lv > 0 and " +" .. item.lv or "") .. (item.b and ", " .. Items.bath[item.b].name:lower() .. " bath" or "")
 		local q = Items.qualityOf(item)
 		local grade, gradeColor = Items.grade(q)
-		local gradeText = item.q and grade .. " " .. q .. "/100" or "Found, counts as " .. q
+		local gradeText = item.q and grade .. " " .. q .. "/100" or "Found, no smith's work"
 		local words = {}
 		local stats = Items.stats(item)
 		for _, stat in Stats.order do

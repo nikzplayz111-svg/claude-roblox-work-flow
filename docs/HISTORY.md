@@ -1,7 +1,7 @@
 # What was asked for, decided and left open
 
 As of 29 December 2026. Place version 156 is **live**: everything up to 53 (the history update). The owner publishes themselves.
-Everything from 54 on is saved (version 178) but **not published yet**.
+Everything from 54 on is saved (version 188) but **not published yet**.
 The game's Roblox page still says 110 dungeons and has an older description; it is 50.
 
 ## What the owner asked for, in order
@@ -98,6 +98,11 @@ The game's Roblox page still says 110 dungeons and has an older description; it 
     The drawbacks are gone. The game now says "mutation" where it said "finish", as the owner does.
 62. "Too hard to get smithing level up too." So: a smith level takes half the XP, and quick crafts teach 70% instead of 50%. What things cost did not change.
 63. Fixed on the way: who let 30 seconds pass at a blessing in a raid was not asked again in the next rooms.
+64. "Give this player 100 free history crates." So: `Services.GiftService`. The gift arrives the first time that player joins after the update is published, with a window on Home.
+65. "The stuff crafted should be more powerful than most items from the dungeon." So: crafted gear is 12% (poor work) to 50% (perfect) stronger than the same thing found. A quick craft beats loot one rarity higher.
+66. "Make all characters and items slightly less pixelated and more detailed." Built, seen, and turned down: "It looks kinda ass, revert the changes." Everything looks as before. **Do not make the art finer again.**
+67. "Instead, make the fighting and movement animations even better." So: characters are puppets now. Legs step, kick and tuck, arms reach, bodies bend, capes, tails and wings swing, every kind of creature has its own way
+    of moving, dashes leave pale copies, the fallen are thrown on their backs, winners cheer in four ways. Home and the start screen use the same movement. Standing still they look exactly as before.
 
 ## Ideas that were offered but not approved
 
@@ -116,7 +121,8 @@ Do not build these unless the owner asks:
 - Leaderboards (after the fix), chat, the boss of the week and guilds between players on several servers
 - Inviting Roblox friends to a raid, and being brought to their server
 - Duels, trades, raids, guilds and base visits between two real players
-- How the music sounds, and how smooth it is on a real phone
+- The gift for a single player, on that player's own account
+- How the music sounds, and how smooth it is on a real phone (the simulated one runs at 60 frames a second, also in raids)
 
 The rules behind all of these are covered by checks with pretend players and a pretend store. The game is live now, so the owner should try
 them with a friend soon. If something is wrong with saving, that comes before everything else.

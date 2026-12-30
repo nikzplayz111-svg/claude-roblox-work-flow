@@ -10,6 +10,7 @@ local QuestService = require(script.Parent.QuestService)
 local DungeonService = require(script.Parent.DungeonService)
 local TradeService = require(script.Parent.TradeService)
 local GuildService = require(script.Parent.GuildService)
+local GiftService = require(script.Parent.GiftService)
 local Config = require(RS.Shared.Config)
 local Ironman = require(RS.Shared.Ironman)
 local Quests = require(RS.QuestData.Quests)
@@ -44,6 +45,7 @@ function ProfileService.begin(player: Player)
 			end
 		end
 	end
+	GiftService.deliver(player)
 	QuestService.refresh(player)
 end
 
