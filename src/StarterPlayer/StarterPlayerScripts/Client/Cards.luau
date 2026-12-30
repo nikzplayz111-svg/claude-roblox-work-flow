@@ -387,7 +387,8 @@ function Cards.effectLines(parent: Instance, x: number, y: number, w: number, li
 end
 
 -- Item name, rarity, stats (against another item if given), what it does and what it is. Returns height.
-function Cards.itemText(parent: Instance, x: number, y: number, w: number, item: any, against: any?): number
+-- lv: the level of the hero it is for; the best hero's without one.
+function Cards.itemText(parent: Instance, x: number, y: number, w: number, item: any, against: any?, lv: number?): number
 	local def, r = Items.get(item.id), Rarity.get(item.r)
 	UI.text(parent, def.name, { x, y, w, 34 }, { size = 17, font = "bold", color = r.color, wrap = true, valign = "t" })
 	local cy = y + 36
@@ -404,8 +405,8 @@ function Cards.itemText(parent: Instance, x: number, y: number, w: number, item:
 		UI.text(parent, "Quenched in " .. bath.name:lower(), { x + 24, cy, w - 24, 16 }, { size = 14, color = Theme.muted })
 		cy += 20
 	end
-	local stats = Items.stats(item)
-	local before = against and Items.stats(against) or nil
+	local stats = Items.stats(item, lv)
+	local before = against and Items.stats(against, lv) or nil
 	for _, stat in Stats.order do
 		if stats[stat] or before and before[stat] then
 			Cards.statLine(parent, { x, cy, w, 18 }, stat, stats[stat] or 0, before and (before[stat] or 0))
@@ -414,12 +415,10 @@ function Cards.itemText(parent: Instance, x: number, y: number, w: number, item:
 	end
 	cy += 5
 	cy += Cards.effectLines(parent, x, cy, w, Items.effects(item)) + 3
-	local note = Items.note(item):gsub("^%s+", "")
-	if #note > 0 then
-		local h = Cards.textHeight(note, w, 14.5)
-		UI.text(parent, note, { x, cy, w, h }, { size = 14.5, wrap = true, valign = "t", color = Theme.gold })
-		cy += h + 4
-	end
+	local note = "Numbers for a level " .. (lv or Items.viewLevel or 1) .. " hero. Gear grows with whoever wears it."
+	local nh = Cards.textHeight(note, w, 14.5)
+	UI.text(parent, note, { x, cy, w, nh }, { size = 14.5, wrap = true, valign = "t", color = Theme.gold })
+	cy += nh + 4
 	local about = Items.about(item.id)
 	local ah = Cards.textHeight(about, w, 15)
 	UI.text(parent, about, { x, cy, w, ah }, { size = 15, wrap = true, valign = "t", color = Theme.text })

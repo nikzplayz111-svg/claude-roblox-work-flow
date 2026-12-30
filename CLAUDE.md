@@ -42,7 +42,7 @@ sure it matches Studio: other people or sessions may have worked on the place si
 
 ## Lines not to cross without a clear yes in the chat
 
-- **Publishing the place.** The game is live and public since 28 December 2026 (place version 131). Saving is fine (`save_place` never
+- **Publishing the place.** The game is live and public since 28 December 2026 (version 156 is live; `docs/WORKFLOW.md` says how to see which). Saving is fine (`save_place` never
   publishes); players only see what is published.
 - Changing game or account settings (HTTP requests, Studio access to API services, "Allow Mesh / Image APIs"), buying
   anything, downloading files.
@@ -76,6 +76,9 @@ sure it matches Studio: other people or sessions may have worked on the place si
 - Passes and products on Roblox cannot be deleted once made. Look at the existing ones before creating any.
 - Famous people from history are welcome (the owner asked for them), but only those who died more than 100 years ago, with a true, respectful line about each.
   No founders of religions, no recent politicians. Living or recently famous people and brands stay out without their permission, not even with a letter changed.
+- Anime heroes are original people in well-known styles. Never copy a character from a show, game or comic: not the name, not the look, not the story.
+- A rarer piece of gear must be better than a commoner one of the same kind. Rarity counts more than the land it comes from.
+- Leaderboards must be full at any time, also when nobody on them is playing.
 - Player-written text (guild names) goes through Roblox's text filter before anyone sees it.
 - No cap on heroes. Four items per hero: a weapon, two pieces of gear, one charm.
 - The player must never get stuck: after a loss there is always something that makes them stronger.
@@ -93,7 +96,7 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()`, `.history()` | 145, 60, 50, 5, 54, 66, 38 and 15 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()`, `.history()`, `.gear()`, `.anime()` | 145, 60, 50, 5, 61, 66, 38, 15, 6 and 7 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
 | `tools/studio/client-check.luau` | 50 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |

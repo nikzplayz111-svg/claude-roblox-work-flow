@@ -76,6 +76,8 @@ end
 -- Famous people only: no Echoes. It stands right after the first three.
 table.insert(Cases.list, 4, { id = "history", name = "History Case", cats = { "Historical" }, only = "authored", fresh = true, currency = "coins", price = 260, weights = FINE, color = 0xC23B4E, icon = "crown", desc = "Napoleon, Cleopatra, Alexander the Great and many more real people from the past." })
 
+table.insert(Cases.list, 5, { id = "anime", name = "Anime Case", cats = Categories.anime, fresh = true, currency = "coins", price = 260, weights = FINE, color = 0xFF7AB8, icon = "star", desc = "600 heroes in anime style: ninjas, mech pilots, magical girls, demon hunters and more." })
+
 Cases.byId = {} :: { [string]: any }
 Cases.pools = {} :: { [string]: { [string]: { string } } }
 

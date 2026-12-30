@@ -1,6 +1,6 @@
 --!strict
 -- Creature sprites on a 24x24 canvas, facing right. Same letters as HeroArt.
-return {
+local CreatureArt = {
 	glider = { 1, 4, [[
 .ww...................
 wWwww.................
@@ -645,3 +645,7 @@ pwwwwwwwwwwppppp
 qpppppppppppppqq
 .qq.qqqp.qqq.qq.]] },
 } :: { [string]: { any } }
+for name, art in require(script.Parent.AnimeArt).beast do
+	CreatureArt[name] = art
+end
+return CreatureArt

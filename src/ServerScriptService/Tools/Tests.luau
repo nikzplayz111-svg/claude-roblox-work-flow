@@ -1270,6 +1270,84 @@ function Tests.extras()
 	return result()
 end
 
+-- The 600 anime heroes: their categories, their case and their team bonus.
+function Tests.anime()
+	local check, result = checker()
+	local call = Bot.call
+	local Categories = require(RS.CharacterData.Categories)
+	local Progress = require(RS.Shared.Progress)
+	local Rarity = require(RS.Shared.Rarity)
+	local case = Cases.byId.anime
+	local people = {}
+	check("twelve categories of fifty, every rarity", (function()
+		local seen = {}
+		for _, cat in Categories.anime do
+			local best = 0
+			for _, def in Characters.byCategory[cat] do
+				seen[def.rarity] = true
+				best = math.max(best, Rarity.index(def.rarity))
+				table.insert(people, def)
+				if def.source ~= "anime" or def.family ~= "Anime" then
+					return false
+				end
+			end
+			if #Characters.byCategory[cat] ~= 50 or best < 9 then
+				return false
+			end
+		end
+		for _, r in Rarity.order do
+			if not seen[r] then
+				return false
+			end
+		end
+		return #Categories.anime == 12 and #people == 600
+	end)())
+	check("the case holds all of them and nobody else", (function()
+		local n = 0
+		for _, ids in Cases.pools.anime do
+			for _, id in ids do
+				n += 1
+				if Characters.get(id).source ~= "anime" then
+					return false
+				end
+			end
+		end
+		return n == 600 and #Cases.odds("anime") == 10
+	end)())
+	check("they are in the cases with everybody too", Cases.contains(Cases.byId.everyone, people[1]) and Cases.contains(Cases.byId.secret, people[50]))
+	check("the older lists did not move", #Categories.order == 30 and Categories.all[#Categories.all] == "Yokai" and not table.find(Categories.order, "Yokai"))
+
+	local pl, p = Bot.new(3401)
+	p.coins = 1e6
+	local ok, r = call(pl, "case.open", { id = "anime", n = 10 })
+	check("opening it gives anime heroes for the price shown", ok and #r.results == 10 and p.coins == 1e6 - case.price * 10 and (function()
+		for _, res in r.results do
+			local got = p.chars[res.uid]
+			if got and Characters.get(got.id).source ~= "anime" then
+				return false
+			end
+		end
+		return true
+	end)(), r)
+	local mine, others = Characters.byCategory["Spirit Fighters"], Characters.byCategory["Ninja Academy"]
+	check("a colleague helps to awaken, a weaker or foreign one does not", Progress.canAwaken(mine[1], mine[20]) and Progress.canAwaken(mine[1], mine[1]) and not Progress.canAwaken(mine[20], mine[1]) and not Progress.canAwaken(mine[1], others[40]))
+	check("the family makes a team bonus", (function()
+		local ids = {}
+		for i = 1, 5 do
+			local cat = Categories.anime[i]
+			table.insert(ids, Characters.byCategory[cat][30])
+		end
+		for _, s in require(RS.Shared.Synergy).compute(ids) do
+			if s.name:find("Anime") then
+				return true
+			end
+		end
+		return false
+	end)())
+	Data._profiles[pl], Data._marks[pl] = nil, nil
+	return result()
+end
+
 -- The history update: its case, the Road of History and the pairs of two exact heroes.
 function Tests.history()
 	local check, result = checker()
@@ -1420,7 +1498,17 @@ function Tests.profiles()
 				assert(type(key) == "string" and type(value) == "number" and value == math.floor(value), "not a whole number")
 				self.data[key] = value
 			end
+			function o:UpdateAsync(key, change)
+				local new, more = change(self.data[key])
+				assert(more == nil, "517: Additional parameter UserIds not allowed")
+				if new ~= nil then
+					self:SetAsync(key, new)
+				end
+			end
 			function o:GetSortedAsync(_, size)
+				if self.down then
+					error("fake outage")
+				end
 				local page = {}
 				for key, value in self.data do
 					table.insert(page, { key = key, value = value })
@@ -1436,6 +1524,8 @@ function Tests.profiles()
 		end
 		local hero = { data = {}, SetAsync = function(self, key, value)
 			self.data[key] = value
+		end, UpdateAsync = function(self, key, change)
+			self.data[key] = change(self.data[key]) or self.data[key]
 		end, GetAsync = function(self, key)
 			return self.data[key]
 		end }
@@ -1458,7 +1548,76 @@ function Tests.profiles()
 		end
 		check("players of other servers are on every board", first("infinity") == 37 and first("weekly") == 12345 and (first("rarest") or 0) > 0 and view.rarest.list[1].hero.id == "theo", view)
 		check("your own place counts them", fine and view.infinity.rank == 2 and #view.infinity.list == 2 and view.live)
+
+		-- somebody leaves: still on the board, also when the next read fails
+		mock.infinity.down, mock.rarest.down = true, true
+		Boards.publish(here)
+		Boards.cleanup(here)
 		Data.release(here)
+		Boards.refresh(0)
+		local seen = false
+		for _, e in Boards.top("infinity", 50) do
+			seen = seen or e.id == 657 and e.value == 5
+		end
+		check("whoever leaves stays on the board", seen)
+		mock.infinity.down, mock.rarest.down = nil, nil
+
+		-- a game that never kept a score: everybody comes from the saves, once
+		local old = { infinity = sorted(), rarest = sorted(), hero = { data = {}, UpdateAsync = hero.UpdateAsync, GetAsync = hero.GetAsync, SetAsync = hero.SetAsync }, ["weekly" .. WeekBoss.week()] = sorted() }
+		Boards._setStores(old)
+		local keys = { "User_701", "User_702", "User_702_2", "User_703", "User_704" }
+		local saves = { read = 0, data = {
+			User_701 = { data = { chars = { a = "theo|Gold", b = "theo" }, infinity = { best = 12 }, weekly = { week = WeekBoss.week(), dealt = 99 } } },
+			User_702 = { data = { chars = { a = "theo" }, infinity = { best = 3 }, weekly = { week = 1, dealt = 5000 } } },
+			User_702_2 = { data = { iron = true, chars = { a = { id = "theo", v = "Normal", eq = {} } }, infinity = { best = 40 } } },
+			User_703 = { data = "broken" },
+			User_704 = { data = { chars = { a = "nobody_like_this" }, infinity = { best = 0 } } },
+		} }
+		function saves:GetAsync(key)
+			self.read += 1
+			return self.data[key]
+		end
+		function saves:ListKeysAsync(_, _, cursor)
+			local pages = { at = tonumber(cursor) or 1 }
+			local function look()
+				pages.Cursor, pages.IsFinished = tostring(pages.at), pages.at + 2 > #keys
+			end
+			look()
+			function pages:GetCurrentPage()
+				local list = {}
+				for i = self.at, math.min(self.at + 1, #keys) do
+					table.insert(list, { KeyName = keys[i] })
+				end
+				return list
+			end
+			function pages:AdvanceToNextPageAsync()
+				self.at += 2
+				look()
+			end
+			return pages
+		end
+		old.infinity.data["701"] = 15 -- newer than the save
+		local marks = fakeStore()
+		local tries = 0
+		local cut = pcall(Boards.fill, saves, marks, function()
+			tries += 1
+			if tries == 3 then
+				error("server closed")
+			end
+		end)
+		local half = marks.data.state and marks.data.state.cursor
+		check("a second server waits for the first", Boards.fill(saves, marks) == 0)
+		marks.data.state.t = 0
+		Boards.fill(saves, marks)
+		local ironKey = tostring(ProfileId.make(702, 2, true))
+		check("filling goes on after a closed server", not cut and half == "3" and marks.data.state.done == true and saves.read == 6, saves.read)
+		check("everybody who played before is on the boards", old.infinity.data["702"] == 3 and old.infinity.data[ironKey] == 40 and old.rarest.data["701"] and old.hero.data["701"].v == "Gold" and old["weekly" .. WeekBoss.week()].data["701"] == 99)
+		check("newer scores and old weeks are left alone", old.infinity.data["701"] == 15 and old["weekly" .. WeekBoss.week()].data["702"] == nil and old.infinity.data["704"] == nil and old.rarest.data["704"] == nil)
+		check("the filling happens once", Boards.fill(saves, marks) == 0 and saves.read == 6)
+		local alone = enter(658)
+		local _, view2 = call(alone, "board.open")
+		check("alone in the game, the boards are full", view2.infinity.list[1].id == ProfileId.make(702, 2, true) and #view2.infinity.list == 3 and view2.rarest.list[1].hero.v == "Gold")
+		Data.release(alone)
 		Boards._setStores(nil)
 	end
 
@@ -1794,7 +1953,7 @@ function Tests.raids()
 			for i = 2, #Dungeons.list do
 				local r1, s1 = good(Dungeons.list[i - 1], name)
 				local r2, s2 = good(Dungeons.list[i], name)
-				if r2 <= r1 or s2 < s1 * 1.05 or Items.step(i) < 0.05 then
+				if r2 <= r1 or s2 < s1 * 1.02 or Items.step(i) < 0.02 then
 					error("land " .. i .. " is not better than the one before")
 				end
 				for _, h in Dungeons.list[i].hidden do
@@ -2001,6 +2160,70 @@ function Tests.raids()
 end
 
 -- Two members of one guild win a guild raid (up to 50 s).
+-- Gear: rarity counts more than the land, on every hero.
+function Tests.gear()
+	local passed, failed = 0, {}
+	local function check(name, ok, detail)
+		if ok then
+			passed += 1
+		else
+			table.insert(failed, name .. (detail and (" (" .. tostring(detail) .. ")") or ""))
+		end
+	end
+	local Items = require(RS.ItemData.Items)
+	local Stats = require(RS.Shared.Stats)
+	local Characters = require(RS.CharacterData.Characters)
+	local Dungeons = require(RS.DungeonData.Dungeons)
+	local last = #Dungeons.list
+	for low, high in { Common = "Epic", Uncommon = "Legendary", Rare = "Mythic" } do
+		local fine = true
+		for _, lv in { 1, 25, 52, 80, 100 } do
+			fine = fine and Items.rarityMult[high] * Items.tierMult({ tier = 1 }, lv) > Items.rarityMult[low] * Items.tierMult({ tier = last }, lv)
+		end
+		check(high .. " of the first land beats " .. low .. " of the last", fine)
+	end
+	local hero: { [string]: any } = {}
+	for _, d in Characters.list do
+		hero[d.role] = hero[d.role] or d
+	end
+	local function gain(d: any, lv: number, item: any): number
+		return Stats.power(Stats.compute(d, { lv = lv }, Items.stats(item, lv))) - Stats.power(Stats.compute(d, { lv = lv }))
+	end
+	local pairs, wrong, charms = 0, 0, 0
+	for key, base in Items.bases do
+		if base[2] == "Charm" then
+			for _, power in Items.powersBySlot.Charm do
+				local id = key .. ".starforged." .. power
+				local epic, legend = -math.huge, -math.huge
+				for _, d in hero do
+					epic = math.max(epic, gain(d, 50, { id = id, r = "Epic" }))
+					legend = math.max(legend, gain(d, 50, { id = id, r = "Legendary" }))
+				end
+				charms += legend <= epic and 1 or 0
+			end
+			continue
+		end
+		local d = hero[base[5] and base[5][1] or base[4].sp and not base[4].atk and "Mage" or "Warrior"]
+		local common, epic = {}, {}
+		for origin in Items.origins do
+			local id = key .. "." .. origin .. "." .. Items.powersBySlot[base[2] ][1]
+			table.insert(common, gain(d, 50, { id = id, r = "Common" }))
+			table.insert(epic, gain(d, 50, { id = id, r = "Epic" }))
+		end
+		for _, c in common do
+			for _, e in epic do
+				pairs += 1
+				wrong += e <= c and 1 or 0
+			end
+		end
+	end
+	check("an Epic beats a Common of its kind", wrong / pairs < 0.03, wrong .. " of " .. pairs)
+	check("a charm that wakes is never worse than before", charms == 0, charms)
+	local sword = { id = "sword.mossbound.thirst", r = "Rare" }
+	check("gear grows with its hero", Items.stats(sword, 60).atk > 2 * Items.stats(sword, 10).atk)
+	return #failed == 0 and "All " .. passed .. " checks passed" or passed .. " passed, failed: " .. table.concat(failed, "; ")
+end
+
 function Tests.guildRaid()
 	local check, result = checker()
 	local Guild = require(Services.GuildService)

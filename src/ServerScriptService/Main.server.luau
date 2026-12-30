@@ -152,7 +152,10 @@ for _, player in Players:GetPlayers() do
 	task.spawn(join, player)
 end
 game:BindToClose(function()
-	Data.closeAll(settle)
+	Data.closeAll(function(player)
+		settle(player)
+		task.spawn(pcall, BoardService.cleanup, player) -- beside the saving, which must not wait for it
+	end)
 end)
 Data.start()
 LevelService.start()

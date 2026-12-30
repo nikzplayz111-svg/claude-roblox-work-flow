@@ -23,14 +23,21 @@ Categories.families = {
 	Future = { name = "Future", color = 0x3BC7E8, material = "quantum_chip", titles = { "Mk II", "Omega" },
 		cats = { "Robots", "Astronauts", "Superheroes", "Villains" },
 		synergy = { [2] = "always: acc 5, res 10", [3] = "always: dmg 7, res 15", [5] = "always: dmg 14, res 25, taken -6" } },
+	Anime = { name = "Anime", color = 0xFF7AB8, material = "viral_spark", titles = { "Season Two", "Final Form" },
+		cats = { "Spirit Fighters", "Ninja Academy", "Magical Girls", "Mech Pilots", "Demon Hunters", "Power School", "Magic Guild", "Monster Tamers", "Sky Pirates", "Blade Masters", "Pop Idols", "Yokai" },
+		synergy = { [2] = "always: cdmg 12", [3] = "always: cdmg 20, spd 5", [5] = "always: cdmg 35, spd 9, dmg 8" } },
 } :: { [string]: any }
-Categories.familyOrder = { "Athletics", "Media", "Civic", "Legends", "Wilds", "Future" }
+Categories.familyOrder = { "Athletics", "Media", "Civic", "Legends", "Wilds", "Future", "Anime" }
+-- Categories of their own: no Echoes, no special case weights, and last in every list (Echoes and names depend on the order).
+Categories.anime = Categories.families.Anime.cats :: { string }
 
 Categories.order = {} :: { string }
 Categories.familyOf = {} :: { [string]: string }
 for _, fam in Categories.familyOrder do
 	for _, cat in Categories.families[fam].cats do
-		table.insert(Categories.order, cat)
+		if fam ~= "Anime" then
+			table.insert(Categories.order, cat)
+		end
 		Categories.familyOf[cat] = fam
 	end
 end
@@ -91,5 +98,6 @@ for _, shelf in Categories.shelves do
 		table.insert(Categories.fields, out)
 	end
 end
+table.move(Categories.anime, 1, #Categories.anime, #Categories.all + 1, Categories.all)
 
 return Categories

@@ -38,6 +38,15 @@ end
 local wornBy: { [string]: { any } }? = nil
 local powers: { [string]: number } = {}
 
+-- Numbers of gear that nobody wears are shown for the best hero (Items.viewLevel).
+local function look()
+	local top = 1
+	for _, c in State.p.chars do
+		top = math.max(top, c.lv)
+	end
+	Items.viewLevel = top
+end
+
 local function apply(patch: { any })
 	local changed = {}
 	for _, e in patch do
@@ -62,6 +71,9 @@ local function apply(patch: { any })
 			State.p[e.k] = e.v
 		end
 		changed[e.k] = true
+	end
+	if changed.chars then
+		look()
 	end
 	notify(changed)
 end
@@ -103,6 +115,7 @@ function State.take(r: any)
 	wornBy, powers, complete, countedAt = nil, {}, {}, -1
 	State.p, State.memoryOnly = SaveCodec.unpack(r.profile), r.memoryOnly
 	State.slot, State.id = r.slot, r.id
+	look()
 	-- messages about these two may already be here, and are newer than what comes along
 	State.policy = told.policy or r.policy
 	State.passes = told.passes or r.passes

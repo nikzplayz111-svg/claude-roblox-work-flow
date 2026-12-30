@@ -31,6 +31,7 @@ Items.loadout = { "Weapon", "Gear1", "Gear2", "Charm" } -- what a hero carries
 Items.loadoutName = { Weapon = "Weapon", Gear1 = "Gear", Gear2 = "Gear", Charm = "Charm" } :: { [string]: string }
 Items.isGear = { Helmet = true, Armor = true, Boots = true } :: { [string]: boolean }
 local STRENGTH = { Weapon = 1.15, Helmet = 1.5, Armor = 1.5, Boots = 1.5, Charm = 1.35 } :: { [string]: number }
+local EXTRA = 0.6 -- how much of its land's extra stat a piece gets: less than a step in rarity is worth
 -- What a one-stat charm gives at tier 1, Common.
 local ONE = { hp = 50, atk = 10, sp = 10, def = 12, res = 12, crit = 5, cdmg = 13, eva = 3.5, acc = 7, spd = 7, regen = 0.8 } :: { [string]: number }
 local PLACES = {} :: { string }
@@ -167,7 +168,7 @@ for _, bath in Items.baths do
 	Items.bath[bath.key] = bath
 end
 
-Items.rarityMult = { Common = 1, Uncommon = 1.2, Rare = 1.45, Epic = 1.75, Legendary = 2.1, Mythic = 2.5, Divine = 2.9, Celestial = 3.3, Transcendent = 3.7, Secret = 4.2 }
+Items.rarityMult = { Common = 0.94, Uncommon = 1.16, Rare = 1.45, Epic = 1.8, Legendary = 2.2, Mythic = 2.6, Divine = 3, Celestial = 3.4, Transcendent = 3.8, Secret = 4.3 }
 local FLAT = { crit = true, cdmg = true, eva = true, acc = true, spd = true, regen = true, range = true }
 
 local defs: { [string]: any } = {}
@@ -217,7 +218,7 @@ function Items.get(id: string): any
 		end
 		local stats = table.clone(base[4])
 		for stat, v in origin[4] do
-			stats[stat] = (stats[stat] or 0) + v
+			stats[stat] = (stats[stat] or 0) + v * EXTRA
 		end
 		local one: { [string]: number }? = nil
 		if base[2] == "Charm" then
@@ -228,6 +229,11 @@ function Items.get(id: string): any
 			table.sort(names)
 			local stat = names[(powerIndex[p] - 1) % #names + 1]
 			one = { [stat] = ONE[stat] }
+			-- awake it keeps that stat and gets the others on top, so it is never worse than before
+			for other, v in stats do
+				stats[other] = v * 0.7
+			end
+			stats[stat] = ONE[stat] / STRENGTH.Charm + stats[stat] * 0.4
 		end
 		for stat, v in stats do
 			stats[stat] = v * STRENGTH[base[2] ]
@@ -243,49 +249,47 @@ function Items.awake(item: any): boolean
 	return Items.get(item.id).one == nil or Rarity.index(item.r) >= CHARM_WAKES
 end
 
---[=[ Gear of the lands past the tenth grows a little faster than heroes do. A hero below that level cannot use all of it yet. Pieces there is only one
-	kind of (special pieces, wonders, relics) keep growing with whoever wears them. ]=]
+--[=[ How strong a piece is = how far its hero has come (`growth`) x its land (`LAND`) x its rarity (`rarityMult`).
+	Gear grows with whoever wears it, so two pieces on the same hero differ by land and rarity only. All 22 lands
+	together are worth less than the step from Common to Epic: an Epic beats a Common of its kind from anywhere, a
+	Legendary an Uncommon. Tests.gear checks that. The owner asked for it. ]=]
+local LAND = 1.025 -- each land's gear is this much better than the one before
+local AHEAD = 0.3 -- teams fight in lands above their own level, and their gear has to keep up with that
 local HOME = Dungeons.list[10].level
 local CAUGHT_UP = Dungeons.list[15].level
-local FARTHER = 0.01 -- each land's gear is this much better still than its level asks for
-local DEEPER = 1.014 -- and from there on every level adds this much on top, so each land is worth reaching
-local function grown(level: number): number
-	return (1 + 0.055 * (level - 1)) * DEEPER ^ math.max(level - HOME, 0)
+local function curve(level: number): number
+	local first = 1 + 0.36 * 9
+	if level >= HOME then
+		-- from here on every level adds a little on top, because the enemies do too
+		return first * 1.09 / LAND ^ 9 * (1 + 0.055 * (level - 1)) / (1 + 0.055 * (HOME - 1)) * 1.007 ^ (level - HOME)
+	end
+	return 1 + (first * 1.09 / LAND ^ 9 - 1) * ((level - 1) / (HOME - 1)) ^ 0.9
 end
+local function growth(lv: number): number
+	return curve(math.max(lv + AHEAD * lv * (1 - lv / 100), 1))
+end
+
+-- The level the numbers on screen are for when no hero wears the piece. The client sets it to the best hero's.
+Items.viewLevel = nil :: number?
+
 function Items.tierMult(def: any, lv: number?): number
-	local at = Dungeons.list[def.tier].level
-	local tier = math.min(def.tier, 10)
-	if def.version and lv then
-		-- special pieces of the first lands turn up again far down, and must be worth wearing there
-		tier += (10 - tier) * 0.8 * math.clamp((lv - HOME) / (CAUGHT_UP - HOME), 0, 1)
+	local tier = def.tier
+	local at = lv or Items.viewLevel or Dungeons.list[tier].level
+	if tier < 10 and (def.version or def.unique) then
+		-- special pieces of the first lands turn up again far down, and one of a kind pieces are too rare to be outgrown
+		local from = def.unique and Dungeons.list[tier].level or HOME
+		local to = def.unique and HOME or CAUGHT_UP
+		tier += (10 - tier) * (def.unique and 1 or 0.8) * math.clamp((at - from) / math.max(to - from, 1), 0, 1)
 	end
-	if def.unique and lv then
-		-- far too rare to be outgrown: these keep up with the hero from the start
-		tier += (10 - tier) * math.clamp((lv - at) / math.max(HOME - at, 1), 0, 1)
-	end
-	local mult = (1 + 0.36 * (tier - 1)) * (1 + FARTHER * (def.tier - 1))
-	if def.tier > 10 then
-		mult *= grown(math.min(at, math.max(lv or at, HOME))) / grown(HOME)
-	end
-	if def.fixed and lv and lv > math.max(at, HOME) then
-		mult *= grown(lv) / grown(math.max(at, HOME))
-	end
-	return mult
+	return growth(at) * LAND ^ (tier - 1)
 end
 
--- How much stronger the gear of a land is than that of the land before it: 0.2 = 20%.
+-- How much stronger the gear of a land is than that of the land before it, on the same hero: 0.03 = 3%.
 function Items.step(place: number): number
-	return place > 1 and Items.tierMult({ tier = place }) / Items.tierMult({ tier = place - 1 }) - 1 or 0
+	return place > 1 and LAND - 1 or 0
 end
 
--- What to know about a piece and the level of its hero. "" when there is nothing to say.
-function Items.note(item: any): string
-	local def = Items.get(item.id)
-	local at = Dungeons.list[def.tier].level
-	return (def.tier > 10 and " Full strength from hero level " .. at .. "." or "") .. (def.unique and " It grows with its hero." or def.fixed and " Above level " .. math.max(at, HOME) .. " it grows with its hero." or "")
-end
-
--- Final flat stats of an owned item. lv: the level of the hero who wears it, if there is one.
+-- Final flat stats of an owned item. lv: the level of the hero who wears it. Without one: for the level on screen.
 function Items.stats(item: any, lv: number?): { [string]: number }
 	local def = Items.get(item.id)
 	local mult = (Items.rarityMult[item.r] or 1) * Items.quality(item.q)
@@ -302,7 +306,7 @@ function Items.stats(item: any, lv: number?): { [string]: number }
 	end
 	for stat, v in from do
 		if FLAT[stat] then
-			out[stat] = math.floor(v * math.sqrt(mult) * (1 + (level - 1) * 0.4) * (def.relic and 1 or 1 + 0.03 * math.min(def.tier, 10) + 0.01 * math.max(def.tier - 10, 0)) * 10 + 0.5) / 10
+			out[stat] = math.floor(v * math.sqrt(mult) * (1 + (level - 1) * 0.4) * (def.relic and 1 or 1.1 + 0.015 * def.tier) * 10 + 0.5) / 10
 		else
 			out[stat] = math.floor(v * mult * level * tier + 0.5)
 		end

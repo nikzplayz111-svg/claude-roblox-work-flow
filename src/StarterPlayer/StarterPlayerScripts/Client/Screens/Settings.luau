@@ -117,12 +117,12 @@ function Screen.build(ctx: any)
 		UI.text(guide, g[3], { 46, y, half - 86, lines * 17 + 2 }, { size = 16, wrap = true, valign = "t" })
 		y += math.max(lines * 17, 36) + 12
 	end
-	local made = { authored = 0, echo = 0, job = 0 }
+	local made = { authored = 0, anime = 0, echo = 0, job = 0 }
 	for _, d in Characters.list do
 		made[d.source] += 1
 	end
-	local jobs = #Categories.all - #Categories.order
-	local text = made.authored .. " hand-written heroes, " .. UI.short(made.job) .. " working people generated from " .. UI.short(jobs) .. " real jobs, " .. made.echo .. " generated Echoes, " .. UI.short(Items.count()) .. " items."
+	local jobs = #Categories.all - #Categories.order - #Categories.anime
+	local text = made.authored .. " hand-written heroes, " .. made.anime .. " anime heroes, " .. UI.short(made.job) .. " working people generated from " .. UI.short(jobs) .. " real jobs, " .. made.echo .. " generated Echoes, " .. UI.short(Items.count()) .. " items."
 	text ..= "\nMusic: APM Music, from Roblox's free audio library."
 	if State.memoryOnly then
 		text ..= "\nProgress is not being saved in this session."

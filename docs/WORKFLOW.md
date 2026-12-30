@@ -28,10 +28,12 @@ return require(game.ServerScriptService.Tools.Tests).run()        -- 145 checks,
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
 return require(game.ServerScriptService.Tools.Tests).extras()     -- 50 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
-return require(game.ServerScriptService.Tools.Tests).profiles()   -- 54 checks; not at the same time as run()
+return require(game.ServerScriptService.Tools.Tests).profiles()   -- 61 checks; not at the same time as run()
 return require(game.ServerScriptService.Tools.Tests).crafting()   -- 66 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).raids()      -- 38 checks, a few seconds; not at the same time as more() or guildRaid()
 return require(game.ServerScriptService.Tools.Tests).history()    -- 15 checks, at once
+return require(game.ServerScriptService.Tools.Tests).gear()       -- 6 checks: rarer is better, whatever the land
+return require(game.ServerScriptService.Tools.Tests).anime()      -- 7 checks, at once
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
 ```
@@ -114,6 +116,9 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
 
 ## Mistakes already made, so you do not have to
 
+- What is live: ask Open Cloud for `/assets/v1/assets/<place id>/versions`; the entry with `"published": true` is what players see. Do not guess it from the notes.
+- `Duos.luau` has a comment that ends before the list does. Add new pairs before the `]]` that closes `ROWS`, not the first one in the file.
+- Code run with `execute_luau` in the Client gets its own copies of the modules. Calling `App.go` there fails and puts an error in the console that is not the game's.
 - Closing and opening the place gives Studio a new `studio_id`; ask `list_roblox_studios` for it before `open_place`.
 - The buttons on Home must leave the team's heads free, and a phone has room for only one row under the level bar (`low` in `Screens.Home`).
 

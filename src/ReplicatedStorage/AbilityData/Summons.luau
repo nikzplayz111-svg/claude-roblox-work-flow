@@ -28,4 +28,12 @@ return {
 	old_guard = { name = "Old Guard", look = "s1 hair=short:black hat=tophat face=mustache top=uniform held=blaster c=navy/white", hp = 0.4, atk = 0.55, def = 0.8, spd = 105, range = 9, style = "bolt", life = 15 },
 	companion = { name = "Companion", look = "s2 hair=short:brown hat=corinthian top=armor back=cape held=spear c=gold/purple", hp = 0.45, atk = 0.6, def = 0.8, spd = 125, range = 1.6, style = "stab", life = 14 },
 	crew = { name = "Deckhand", look = "s3 hair=short:black hat=bandana top=vest held=cutlass c=navy/red", hp = 0.4, atk = 0.5, def = 0.7, spd = 105, range = 1.6, style = "slash", life = 14 },
+	dragon_pup = { name = "Baby Dragon", look = "beast=dragonling c=lime/cream", hp = 0.4, atk = 0.55, def = 0.7, spd = 110, range = 6, style = "flame", life = 14 },
+	fox_kit = { name = "Fox Spirit", look = "beast=kitsune c=amber/cream", hp = 0.3, atk = 0.6, def = 0.5, spd = 130, range = 1.6, style = "bite", life = 13 },
+	mini_mech = { name = "Mini Mech", look = "beast=mecha c=teal/white", hp = 0.55, atk = 0.5, def = 1.1, spd = 95, range = 8, style = "laser", life = 15, threat = 1.6 },
+	baby_ogre = { name = "Baby Ogre", look = "beast=ogre c=green/brown", hp = 0.65, atk = 0.45, def = 1, spd = 90, range = 1.6, style = "smash", life = 15, threat = 2 },
+	star_cat = { name = "Star Cat", look = "beast=cat c=violet/yellow", hp = 0.28, atk = 0.5, def = 0.5, spd = 125, range = 7, style = "star", life = 13 },
+	paper_guard = { name = "Paper Soldier", look = "s1 hat=foxmask top=haori legs=hakama held=longblade c=white/crimson", hp = 0.4, atk = 0.5, def = 0.8, spd = 105, range = 1.6, style = "slash", life = 14, threat = 1.4 },
+	backup_dancer = { name = "Backup Dancer", look = "s3 hair=bob:navy top=idol legs=skirt held=glowstick c=violet/pink", hp = 0.35, atk = 0.5, def = 0.6, spd = 125, range = 1.6, style = "kick", life = 14 },
+	storm_gull = { name = "Storm Gull", look = "beast=bird c=white/sky", hp = 0.25, atk = 0.55, def = 0.4, spd = 130, range = 7, style = "spark", life = 13 },
 } :: { [string]: any }

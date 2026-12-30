@@ -115,7 +115,7 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 		bad("roster", e)
 	end
 	local kits, names, authored = {}, {}, 0
-	local looks, bios, grids, bySource = {}, {}, {}, { authored = 0, echo = 0, job = 0 }
+	local looks, bios, grids, bySource = {}, {}, {}, { authored = 0, anime = 0, echo = 0, job = 0 }
 	local roleCount = {}
 	for i, def in Characters.list do
 		if i % 250 == 0 then
@@ -453,7 +453,10 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 	end
 
 	-- collection bonuses
-	for _, cat in Categories.order do
+	for _, cat in Categories.all do
+		if Categories.jobs[cat] then
+			continue
+		end
 		if not Collection.perks[cat] then
 			bad("category " .. cat, "has no set perk")
 		else
@@ -553,7 +556,7 @@ end
 
 function Validate.report(echoes: number?): string
 	local problems, info = Validate.run(echoes)
-	local head = `{info.characters} characters ({info.sources.authored} authored, {info.sources.job} working people, {info.sources.echo} Echoes), {info.items} items, {info.enemies} enemies, {info.dungeons} dungeons, {info.raids} raids, {info.recipes} recipes`
+	local head = `{info.characters} characters ({info.sources.authored} authored, {info.sources.anime} anime, {info.sources.job} working people, {info.sources.echo} Echoes), {info.items} items, {info.enemies} enemies, {info.dungeons} dungeons, {info.raids} raids, {info.recipes} recipes`
 	if info.echoStress then
 		head ..= `, {info.echoStress} generated in the stress test`
 	end

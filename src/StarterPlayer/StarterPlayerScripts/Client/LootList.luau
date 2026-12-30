@@ -79,7 +79,7 @@ local function open(title: string, list: any, first: any?, place: number?)
 			if #section.rows == 0 then
 				continue
 			end
-			head(section.title, section.title == "ONE OF A KIND" and "1 in " .. UI.short(1 / Drops.UNIQUE + 0.5) .. " each, found nowhere else" or section.title == "GEAR" and "About " .. math.floor(list.pieces * 10 + 0.5) / 10 .. " pieces per run" .. (place and place > 1 and ", " .. math.floor(Items.step(place) * 100 + 0.5) .. "% stronger than one land earlier" or list.last and ", the last one is " .. list.last .. " or better" or "") or #section.rows .. (#section.rows == 1 and " kind" or " kinds"))
+			head(section.title, section.title == "ONE OF A KIND" and "1 in " .. UI.short(1 / Drops.UNIQUE + 0.5) .. " each, found nowhere else" or section.title == "GEAR" and "About " .. math.floor(list.pieces * 10 + 0.5) / 10 .. " pieces per run" .. (place and place > 1 and ", rarer than one land earlier" or list.last and ", the last one is " .. list.last .. " or better" or "") or #section.rows .. (#section.rows == 1 and " kind" or " kinds"))
 			for i, row in section.rows do
 				local r: any = { text = section.title == "ONE OF A KIND" and "" or odds(row.chance) }
 				if row.slot then

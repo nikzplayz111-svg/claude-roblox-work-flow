@@ -183,6 +183,9 @@ local function setsWindow(onPick: (string) -> ())
 			UI.text(mine, "YOUR BONUSES (" .. total.sets .. ")", { 0, 0, mw, 14 }, { font = "title", size = 9, color = Theme.gold })
 			local y = 22
 			for _, key in Categories.familyOrder do
+				if not Collection.families[key] then
+					continue -- no jobs in this family
+				end
 				local n, fam = total.families[key] or 0, Collection.families[key]
 				UI.text(mine, Categories.families[key].name .. " jobs", { 0, y, mw * 0.5, 18 }, { size = 15, color = Theme.hex(Categories.families[key].color), font = "bold", trunc = true })
 				UI.text(mine, Collection.percent(n) .. " " .. fam.name, { mw * 0.42, y, mw * 0.58, 18 }, { size = 15, align = "r", color = n > 0 and Theme.good or Theme.muted })
@@ -196,7 +199,7 @@ local function setsWindow(onPick: (string) -> ())
 				y += 24 + lines * 16
 			end
 			if #total.perks == 0 then
-				UI.text(mine, "The first 30 categories each have a special bonus. Finish one to see it here.", { 0, y, mw, 50 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
+				UI.text(mine, "Every category in the first seven groups has a special bonus. Finish one to see it here.", { 0, y, mw, 50 }, { size = 14, wrap = true, valign = "t", color = Theme.muted })
 				y += 54
 			end
 			mine.CanvasSize = UDim2.fromOffset(0, y)

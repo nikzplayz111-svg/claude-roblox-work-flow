@@ -83,7 +83,7 @@ local function pickItem(uid: string, slot: string)
 				UI.text(tag, "WEARING THIS NOW", { 26, 0, -4, 0 }, { size = 15, font = "bold", stroke = 1.5 })
 				top = 26
 			end
-			local h = Cards.itemText(textScroll, 0, top, left - 20, item, selected ~= current and current and State.p.items[current] or nil)
+			local h = Cards.itemText(textScroll, 0, top, left - 20, item, selected ~= current and current and State.p.items[current] or nil, c.lv)
 			textScroll.CanvasSize = UDim2.fromOffset(0, h + top)
 			local eq = table.clone(c.eq)
 			eq[slot] = selected
@@ -421,10 +421,10 @@ function Screen.build(ctx: any, params: any)
 			for other in State.p.chars do
 				spares += spare(other) and 1 or 0
 			end
-			UI.text(d, (def.source == "job" and "Uses up a copy or an equal or rarer colleague per star. +8% main stats, stronger trait. You have " or "Uses up one spare copy per star. +8% main stats and a stronger trait. You have ") .. spares .. (spares == 1 and " spare." or " spares."), { 12, 30, -150, 50 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
+			UI.text(d, ((def.source == "job" or def.source == "anime") and "Uses up a copy or an equal or rarer colleague per star. +8% main stats, stronger trait. You have " or "Uses up one spare copy per star. +8% main stats and a stronger trait. You have ") .. spares .. (spares == 1 and " spare." or " spares."), { 12, 30, -150, 50 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
 			local cost = { coins = Progress.awakenCost(c.st) }
 			Cards.bundle(d, w - 130, 10, cost, { cost = true })
-			UI.button(d, { -10, -10, 126, 38 }, { text = "AWAKEN", size = 9, kind = "primary", disabled = spares == 0 or not State.canPay(cost), why = spares == 0 and (def.source == "job" and "You need another copy, or another " .. def.category .. " of equal or better rarity." or "You need another copy of this hero.") or "Not enough coins.", onClick = function()
+			UI.button(d, { -10, -10, 126, 38 }, { text = "AWAKEN", size = 9, kind = "primary", disabled = spares == 0 or not State.canPay(cost), why = spares == 0 and ((def.source == "job" or def.source == "anime") and "You need another copy, or another " .. def.category .. " of equal or better rarity." or "You need another copy of this hero.") or "Not enough coins.", onClick = function()
 				Roster.pick({ title = "WHO IS USED UP?", only = spare }, function(other)
 					local o = State.p.chars[other]
 					if UI.confirm({ title = "AWAKEN?", text = "The level " .. o.lv .. (o.v ~= "Normal" and " " .. o.v or "") .. " " .. State.def(other).name .. " is used up for good. Any gear returns to your bag.", yes = "AWAKEN", danger = o.v ~= "Normal" or o.lv >= 10 }) and State.request("char.awaken", { uid = uid, fodder = other }) then

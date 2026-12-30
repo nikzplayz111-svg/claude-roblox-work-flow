@@ -253,7 +253,7 @@ function Screen.build(ctx: any, params: any)
 			UI.text(a, #Dungeons.rooms(d, diff) .. " rooms" .. (ph >= 112 and (new and ", then gear, coins, XP and first-clear gems." or ", then gear, XP and coins. " .. less .. "% fewer coins than the first time.") or new and ", first-clear gems" or ", " .. less .. "% fewer coins now"), { 12, 73, -10, ph >= 112 and 34 or 17 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
 		end
 		if ph >= 200 then
-			UI.text(a, d.i > 1 and "Gear is " .. math.floor(Items.step(d.i) * 100 + 0.5) .. "% stronger than in " .. Dungeons.list[d.i - 1].name .. ", and rarer." or "The farther you go, the stronger and rarer the gear gets.", { 12, 112, -10, 34 }, { size = 15, wrap = true, valign = "t", color = Theme.good })
+			UI.text(a, d.i > 1 and "Better gear drops here than in " .. Dungeons.list[d.i - 1].name .. "." or "The farther you go, the rarer and stronger the gear gets.", { 12, 112, -10, 34 }, { size = 15, wrap = true, valign = "t", color = Theme.good })
 		end
 
 		local b = UI.panel(main, { half + 8, y, half, ph }, {})

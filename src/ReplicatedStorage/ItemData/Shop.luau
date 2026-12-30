@@ -18,6 +18,9 @@ end
 
 for _, fam in Categories.familyOrder do
 	local m = Materials.get(Categories.families[fam].material)
+	if Shop.byId["t_" .. m.id] then
+		continue -- Media and Anime share one
+	end
 	add("t_" .. m.id, "Tokens", m.icon, m.color, "2 " .. m.name, { tokens = 5 }, { [m.id] = 2 })
 end
 add("t_sigil", "Tokens", "sigil", "red", "Boss Sigil", { tokens = 6 }, { boss_sigil = 1 })

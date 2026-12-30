@@ -2,7 +2,7 @@
 --[[
 	Collection bonuses: a finished set (every hero of one category found, and its reward
 	claimed in the Book) makes your whole team better for good.
-	The thirty core categories each have a perk of their own. Every job adds to the bonus of
+	The thirty core categories and the twelve anime ones each have a perk of their own. Every job adds to the bonus of
 	its family, more for bigger jobs, up to a limit.
 	They count in dungeons, the infinity dungeon, raids and boss fights, not in duels.
 ]]
@@ -23,6 +23,10 @@ Collection.perks = {
 	Mythology = { "Blessed", "always: atk 2, sp 2" }, Historical = { "Lessons Learned", "always: xp 6" },
 	Animals = { "The Pack", "perally: dmg 1" }, Monsters = { "Fear Itself", "vsstrong: dmg 4" }, Explorers = { "Keen Eye", "always: loot 4" },
 	Robots = { "Steel Plating", "always: res 5" }, Astronauts = { "Zero Gravity", "always: eva 1" }, Superheroes = { "Never Give Up", "lowhp: taken -5" }, Villains = { "Cruelty", "vsdebuff: dmg 4" },
+	["Spirit Fighters"] = { "Training Arc", "always: atk 3" }, ["Ninja Academy"] = { "Graduation Day", "early: spd 4" }, ["Magical Girls"] = { "Power of Love", "always: regen 4" },
+	["Mech Pilots"] = { "Spare Armour", "always: def 4" }, ["Demon Hunters"] = { "Until Dawn", "vsboss: dmg 4" }, ["Power School"] = { "Class President", "always: sp 3" },
+	["Magic Guild"] = { "Open Library", "always: xp 6" }, ["Monster Tamers"] = { "Good Company", "perally: dmg 1" }, ["Sky Pirates"] = { "Sky Treasure", "always: coins 6" },
+	["Blade Masters"] = { "Sharp Edge", "always: cdmg 5" }, ["Pop Idols"] = { "Fan Club", "always: spd 2" }, Yokai = { "Lucky Lantern", "always: loot 4" },
 } :: { [string]: { string } }
 
 Collection.LIMIT = 30 -- percent per family, from jobs

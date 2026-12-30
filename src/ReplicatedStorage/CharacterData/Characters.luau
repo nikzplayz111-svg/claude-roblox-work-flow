@@ -56,7 +56,7 @@ for _, module in script.Parent.Roster:GetChildren() do
 		for category, list in (require :: any)(module) do
 			for _, row in list do
 				if Characters.byCategory[category] and row[1] and Rarity.byName[row[2]] then
-					add(Factory.id(row[1]), row[1], category, row[2], "authored", row)
+					add(Factory.id(row[1]), row[1], category, row[2], Categories.familyOf[category] == "Anime" and "anime" or "authored", row)
 				else
 					table.insert(Characters.errors, module.Name .. "/" .. tostring(row[1]) .. ": bad category or rarity")
 				end
@@ -65,11 +65,7 @@ for _, module in script.Parent.Roster:GetChildren() do
 	end
 end
 
-for _, cat in Categories.order do
-	for i = 1, Config.ECHOES_PER_CATEGORY do
-		local row = Forge.row(cat, i)
-		add("echo_" .. Factory.id(cat) .. "_" .. i, row[1], cat, row[2], "echo", row)
-	end
+local function byRarity(cat: string)
 	table.sort(Characters.byCategory[cat], function(a, b)
 		local ra, rb = Rarity.index(a.rarity), Rarity.index(b.rarity)
 		if ra ~= rb then
@@ -77,6 +73,17 @@ for _, cat in Categories.order do
 		end
 		return a.id < b.id
 	end)
+end
+
+for _, cat in Categories.order do
+	for i = 1, Config.ECHOES_PER_CATEGORY do
+		local row = Forge.row(cat, i)
+		add("echo_" .. Factory.id(cat) .. "_" .. i, row[1], cat, row[2], "echo", row)
+	end
+	byRarity(cat)
+end
+for _, cat in Categories.anime do
+	byRarity(cat)
 end
 
 for _, field in Categories.fields do

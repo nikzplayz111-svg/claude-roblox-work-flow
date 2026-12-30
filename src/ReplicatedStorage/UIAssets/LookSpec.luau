@@ -16,14 +16,14 @@ local function set(text: string): { [string]: boolean }
 	return out
 end
 
-LookSpec.hair = set("none short spiky long bun afro mohawk ponytail curly bob swept braids")
-LookSpec.hat = set("none cap hardhat wizard crown knight ninja pirate headband halo horns chef police firehat space headphones beret hood tophat antenna laurel grad visor bandana miner feather cowl mitre scrubcap nurse straw bowler captain cowboy aviator headwrap bicorne corinthian nemes furhat uraeus")
-LookSpec.top = set("tee jersey suit robe armor coat vest hoodie uniform gi space overalls tunic apron scrubs labcoat hivis sweater toga ruff")
-LookSpec.legs = set("pants shorts robe")
-LookSpec.face = set("none beard mustache glasses shades mask eyepatch paint bigbeard")
-LookSpec.back = set("none cape wings pack quiver tank")
-LookSpec.held = set("none basketball soccer football bat stick racket sword greatsword dagger katana axe hammer spear staff wand bow blaster book camera phone mic guitar pan wrench flask gavel shield torch flag briefcase clipboard drill hose sign orb scythe trident brush coin cutlass gloves baton controller whip syringe cards puck tennis scissors broom saw shovel rake pickaxe plate mug laptop microscope stetho letter box globe ruler scale magnifier bouquet basket fish rod megaphone yarn wheel paper telescope bucket lantern trumpet clapper bone pizza cake bread key vase quill apple violin scroll crook eagle mirror playmask twinswords")
-LookSpec.beast = set("wolf cat bear bird frog turtle snake robot mech slime ghost golem eye spider bat skeleton dragon treant shark flame crystal mimic rat crab shroom bee octopus worm scorpion penguin owl bell train vault clock page elephant glider")
+LookSpec.hair = set("none short spiky long bun afro mohawk ponytail curly bob swept braids cowlick drills flow fringe hime messy sidetail super topknot twintails wild")
+LookSpec.hat = set("none cap hardhat wizard crown knight ninja pirate headband halo horns chef police firehat space headphones beret hood tophat antenna laurel grad visor bandana miner feather cowl mitre scrubcap nurse straw bowler captain cowboy aviator headwrap bicorne corinthian nemes furhat uraeus bunnyears catears flower foxears foxmask goggles cloakhood kasa oni pilothelm ribbon schoolcap starpin tiara")
+LookSpec.top = set("tee jersey suit robe armor coat vest hoodie uniform gi space overalls tunic apron scrubs labcoat hivis sweater toga ruff battlegi blazer haori idol jacket kimono magical mantle pilot sailor shrine")
+LookSpec.legs = set("pants shorts robe boots hakama skirt stockings")
+LookSpec.face = set("none beard mustache glasses shades mask eyepatch paint bigbeard blueeyes blushblue blushgreen blushred blushviolet calm fangs goldeyes greeneyes halfmask monocle redeyes scar violeteyes warpaint")
+LookSpec.back = set("none cape wings pack quiver tank aura bigblade darkwings foxtails jets petals rings scarf")
+LookSpec.held = set("none basketball soccer football bat stick racket sword greatsword dagger katana axe hammer spear staff wand bow blaster book camera phone mic guitar pan wrench flask gavel shield torch flag briefcase clipboard drill hose sign orb scythe trident brush coin cutlass gloves baton controller whip syringe cards puck tennis scissors broom saw shovel rake pickaxe plate mug laptop microscope stetho letter box globe ruler scale magnifier bouquet basket fish rod megaphone yarn wheel paper telescope bucket lantern trumpet clapper bone pizza cake bread key vase quill apple violin scroll crook eagle mirror playmask twinswords armcannon beamblade charms handclaws darkblade egg energy fan glowstick heartwand keystaff kunai longblade micstand naginata parasol shuriken sickle starwand")
+LookSpec.beast = set("wolf cat bear bird frog turtle snake robot mech slime ghost golem eye spider bat skeleton dragon treant shark flame crystal mimic rat crab shroom bee octopus worm scorpion penguin owl bell train vault clock page elephant glider dragonling kitsune mecha ogre")
 
 LookSpec.colors = {
 	red = 0xD9404A, crimson = 0x9E2138, orange = 0xF0833A, amber = 0xF2A73B, yellow = 0xF7D94C, lime = 0xA5DB4B, green = 0x4BB35A, teal = 0x2F9E8F,

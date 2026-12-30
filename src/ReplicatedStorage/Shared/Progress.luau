@@ -40,7 +40,7 @@ end
 -- exact copies are rare, a colleague from the same job of equal or better rarity.
 function Progress.canAwaken(hero: any, spare: any): boolean
 	return hero.id == spare.id
-		or (hero.source == "job" and hero.category == spare.category and Rarity.index(spare.rarity) >= Rarity.index(hero.rarity))
+		or ((hero.source == "job" or hero.source == "anime") and hero.category == spare.category and Rarity.index(spare.rarity) >= Rarity.index(hero.rarity))
 end
 
 function Progress.awakenCost(stars: number): number

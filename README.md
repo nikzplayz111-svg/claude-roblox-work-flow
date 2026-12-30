@@ -6,7 +6,7 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 ## What is in the game
 
 - Cases with listed odds, opened one, ten, a hundred or as many as you can afford at a time
-- Over 27,000 heroes from real jobs and hobbies, with their own looks, skills and finishes
+- Over 27,000 heroes from real jobs and hobbies, with their own looks, skills and finishes, and 600 original anime heroes
 - Automatic battles and 50 dungeons (28 of them hidden), all the way to level 100, plus an endless Infinity dungeon
 - 45 raids for up to four players, with 12 to 20 enemies in every fight and invitations for friends
 - A list for every dungeon and raid of what it can drop, with rarities and chances. Most loot has its own two or three dungeons, most drops

@@ -57,7 +57,7 @@ local list: { [string]: { any } } = {
 	boss_sigil = { "Boss Sigil", "material", "Epic", "sigil", "red", "Proof that you beat a boss. Goes into Epic gear and better.", 60 },
 	-- evolution materials, one per family
 	trophy_shard = { "Trophy Shard", "evolution", "Rare", "trophy", "gold", "Heroes of the Athletics family need it to evolve.", 40 },
-	viral_spark = { "Viral Spark", "evolution", "Rare", "spark", "pink", "Heroes of the Media family need it to evolve.", 40 },
+	viral_spark = { "Viral Spark", "evolution", "Rare", "spark", "pink", "Heroes of the Media and Anime families need it to evolve.", 40 },
 	iron_badge = { "Iron Badge", "evolution", "Rare", "badge", "silver", "Heroes of the Civic family need it to evolve.", 40 },
 	myth_ember = { "Myth Ember", "evolution", "Rare", "flame", "orange", "Heroes of the Legends family need it to evolve.", 40 },
 	primal_fang = { "Primal Fang", "evolution", "Rare", "fang", "cream", "Heroes of the Wilds family need it to evolve.", 40 },

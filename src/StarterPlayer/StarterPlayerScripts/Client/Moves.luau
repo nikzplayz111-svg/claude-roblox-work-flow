@@ -109,10 +109,10 @@ local function set(words: string): { [string]: boolean }
 	end
 	return out
 end
-local LIGHT = set("bat stick racket baton sword katana cutlass key rake broom whip bone fish flag torch")
+local LIGHT = set("bat stick racket baton sword katana cutlass key rake broom whip bone fish flag torch longblade darkblade beamblade glowstick twinswords kunai parasol")
 local BIG = set("greatsword hammer pickaxe sign shovel guitar gavel box wheel")
-local GUNS = set("blaster camera phone hose megaphone laptop drill mic trumpet controller telescope lantern microscope")
-local MUSIC = set("guitar trumpet mic")
+local GUNS = set("blaster camera phone hose megaphone laptop drill mic trumpet controller telescope lantern microscope armcannon")
+local MUSIC = set("guitar trumpet mic micstand violin")
 
 local MELEE = { slash = "swing", smash = "heavy", wrench = "heavy", stab = "thrust", punch = "punch", kick = "kick", claw = "pounce", bite = "pounce" } :: { [string]: string }
 local THROWN = { ball = true, puck = true, wrench = true, card = true, coin = true, book = true } :: { [string]: boolean }

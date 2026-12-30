@@ -51,7 +51,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - `Shared.Stats`: the one formula for a hero's final numbers, used for fighting and for display.
 - `Shared.*`: rules that server and client both need (`Bulk`, `Duos`, `Collection`, `Guilds`, `Base`, `Arena`, `Smithing`, `Crafting`,
   `PlayerLevel`, `Progress`, `Synergy`, `Rarity`, `Variation`, `Rarest`, `Fit`, `SaveCodec`, `Rng`).
-- `CharacterData`: `Roster` (225 hand-written heroes; `FamousPeople` holds 45 of the 51 from history), `Professions` + `Jobs` (real jobs), `People` (names), `Forge` (builds
+- `CharacterData`: `Roster` (225 hand-written heroes; `FamousPeople` holds 45 of the 51 from history; the four `Anime…` modules hold 600 more), `Professions` + `Jobs` (real jobs), `People` (names), `Forge` (builds
   heroes from jobs, always the same for the same input), `Factory` (compiles a row), `Characters` (the database).
 - `AbilityData.Ability`: the ability language. Skills, traits, item powers, blessings and boss moves are short strings that
   compile to data; `Describe` turns the same data into text, so descriptions cannot be wrong. Read its header first.
@@ -83,7 +83,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 
 ## Content and numbers
 
-- 27,334 heroes: 225 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
+- 27,934 heroes: 225 hand-written, 600 anime heroes, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
 - 24,842 items, 334 enemies, 50 dungeons, 45 raids, 25,884 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
@@ -138,19 +138,25 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Where things drop** (`Drops.where`): gear, materials, food and relics in a land and the hidden dungeons behind it; special pieces in two dungeons; potions in at
   most three; jokes and treasures in three down to one, the rarer the fewer. Books, keys, sigils, shards and evolution materials drop widely on purpose.
   Every info window says "Drops in ...".
-- **The farther, the better** (`Drops.far`, `Items.step`): each land's gear is 8 to 37% stronger than the one before, and rarer. On Normal a Legendary turns up in 5% of the runs in the
+- **The farther, the better** (`Drops.far`, `Items.step`): each land's gear is 2.5% stronger than the one before, and rarer. On Normal a Legendary turns up in 5% of the runs in the
   first land and 15% in the last, a Secret in 0.01% and 0.08%.
+- **How strong a piece is** (`Items.stats`): growth with the wearer's level x 1.025 per land x rarity (Common 0.94 to Secret 4.3) x quality x upgrades. So rarity
+  beats land: an Epic from the first land is about as good as a Common from the last. `Items.viewLevel` is the level the client shows numbers for when nobody wears the piece.
+- **Anime** (`Categories.anime`, source `"anime"`): twelve categories of 50 with their own family. They are not in `Categories.order` (no Echoes) and stand last in
+  `Categories.all`, because names and Echoes depend on the order. A colleague of the same category can awaken them, as with jobs. Media and Anime share the Viral Spark.
+  Their sprite parts are in `UIAssets.AnimeArt`; `HeroArt` and `CreatureArt` take them in.
 - **Useful drops** (`Shared.Fit`, `Drops.FITS`): three of four pieces of gear are picked to suit the heroes on the team. The result screen marks an UPGRADE.
 - **Crowded fights**: with more than 12 fighters `Effects` turns calm (`fx.calm`): fewer numbers at once and skill effects on a few targets only.
-- **Leaderboards** (`BoardService`): a new score is written within seconds and read every 20 seconds while somebody looks. Until version 131 scores never reached other
-  servers (see the mistakes in `WORKFLOW.md`).
+- **Leaderboards** (`BoardService`): a new score is written within seconds and read every 20 seconds while somebody looks, at once when a server starts, and again after 10 s if
+  a read failed. Boards hold everybody, online or not: `keep` leaves a player who left on the list, and `fill` goes through all saves once for the whole game (read only;
+  progress in the store `Board_Fill_v1`) and adds scores that were never written. It starts 30 s after a live server does, and never runs in Studio.
 - **Chat**: Roblox's own (`TextChatService`), which filters words and knows who may chat. `Client.Main` closes it at the start and gives it the game's dark colour.
 - **Boss of the week** (`DungeonData.WeekBoss`): changes Monday 00:00 UTC. Three attacks a day, sixty seconds each. Ten levels
   that all players beat together; each beaten level pays everyone who hit the boss. The total is spread over ten keys and
   written once a minute, to stay inside the DataStore limits. Last week's rewards can still be claimed.
 - **Guilds** (`Shared.Guilds`): 5,000 coins to found, 30 members, points from normal play, five weekly chests, levels that give
   +1% coins and XP each. One record per guild plus one that reserves its name.
-- **Hero pairs** (`Shared.Duos`): 41 pairs of jobs and 13 pairs of two exact heroes (`#hero_id`, such as Napoleon and Wellington),
+- **Hero pairs** (`Shared.Duos`): 49 pairs of categories and jobs and 13 pairs of two exact heroes (`#hero_id`, such as Napoleon and Wellington),
   which are stronger and are looked for first. Two such heroes on a team strike together now and then.
 - **Road of History** (`Shared.History`, `history.claim`, `Client.HistoryRoad`): eight gifts for meeting people of the category Historical, once per profile:
   free History Cases, gems, Joan of Arc at 18, Napoleon at 32, Alexander at 40, the last gift at 50 of 51 (the secret one is not needed). Echoes do not count.

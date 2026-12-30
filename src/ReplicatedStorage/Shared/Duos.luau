@@ -74,6 +74,14 @@ command|Command Performance|William Shakespeare|#william_shakespeare|Elizabeth I
 longway|The Long Way Round|Marco Polo|#marco_polo|Ibn Battuta|#ibn_battuta|all:X 0.9,mark 18/6;allies:spdup 20/6,heal 0.4|portal|6DB9F2|I have been there too!
 wall|The Long Wall|Sun Tzu|#sun_tzu|Qin Shi Huang|#qin_shi_huang|all:X 0.8,root 1;allies:shield 0.9|shield|2F9E8F|Nobody gets past!
 greenthumb|Green Thumb|Gardener|Gardener,Florist,Beekeeper,@land_orchard|Plant expert|Botanist,Zoologist,Entomologist,@science_life|all:X 0.7,poison 0.12/5,root 1|venom|74DB74|It is alive and hungry!
+arc|Training Arc|Fighter|Spirit Fighters|Blade|Blade Masters|rand*8:X 0.5;self:atkup 25/6|slash|F08A3C|One more time!
+nightshift|Night Shift|Demon hunter|Demon Hunters|Ninja|Ninja Academy,Ninjas|all:X 0.9,bleed 0.12/4;allies:evaup 14/6|smoke|7A5BD8|They come out at night!
+encore|Glitter Encore|Magical girl|Magical Girls|Idol|Pop Idols,Musicians|all:X 0.7;allies:heal 0.5,spdup 18/6|star|FF8FC7|This one is for you!
+launch|After-School Launch|Pilot|Mech Pilots,Robots|Student|Power School|strong:X 2.2,stun 1;allies:shield 0.5|beam|5AB4F0|Ready for launch!
+circle|Summoning Circle|Mage|Magic Guild,Wizards|Tamer|Monster Tamers|rand*6:X 0.6;allies:spup 20/6|arcane|9C7BFF|Come out, big one!
+ghostship|Ghost Ship|Sky pirate|Sky Pirates,Pirates|Spirit|Yokai|all:X 0.9,weaken 18/5,slow 20/4|portal|5FD3C0|All aboard!
+bigrobot|Monster Week|Pilot|Mech Pilots|Tamer|Monster Tamers|all:X 1,knock 3|slam|74C95A|Mine is bigger!
+festival|Summer Festival|Idol|Pop Idols|Spirit|Yokai|all:X 0.7,blind 18/4;allies:critup 16/6,regenup 30/6|fire|FFB347|Look at the fireworks!
 ]]
 
 local function sideOf(id: string, text: string): { [string]: boolean }

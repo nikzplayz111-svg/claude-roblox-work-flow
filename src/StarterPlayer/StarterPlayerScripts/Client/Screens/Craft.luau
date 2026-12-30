@@ -1170,7 +1170,7 @@ function Screen.build(ctx: any, params: any)
 					local open = (State.p.cleared[other.id] or 0) >= 1
 					table.insert(rows, { key = other.id, icon = m.icon, color = m.color, name = other.name, note = placeNote(other.id) })
 				end
-				choose("WHICH PLACE?", "Gear from later places is much stronger.", rows, key, function(pick)
+				choose("WHICH PLACE?", "Later places make a little stronger gear. Rarity counts far more.", rows, key, function(pick)
 					view.place = pick
 					drawTab()
 				end)

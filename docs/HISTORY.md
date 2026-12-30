@@ -1,8 +1,8 @@
 # What was asked for, decided and left open
 
-As of 29 December 2026. Place version 131 is **live**: the owner published it that day and the game is public.
-The description on its Roblox page was rewritten to match.
-Everything from 39 on is saved (version 158) but **not published yet**. The page still says 110 dungeons; it is 50 after the next publish.
+As of 29 December 2026. Place version 156 is **live**: everything up to 53 (the history update). The owner publishes themselves.
+Everything from 54 on is saved (version 166) but **not published yet**.
+The game's Roblox page still says 110 dungeons and has an older description; it is 50.
 
 ## What the owner asked for, in order
 
@@ -82,6 +82,12 @@ Everything from 39 on is saved (version 158) but **not published yet**. The page
     Case, the Road of History with gifts, and 13 famous pairs such as Waterloo. Everyone died more than 100 years ago.
 54. "Show base power for heroes with levels and items, so I can compare my newer heroes." So: every hero card, the hero page and the case results show
     base power (level 1, no items or upgrades). HEROES can be sorted by it, and COMPARE has a "level 1, no items" view.
+55. "Make an anime section, up to 600 characters, you can copy their looks but not their name." So: 600 heroes in twelve anime styles, 50 each, an Anime
+    Case, an Anime family with its own team bonus, 8 pairs and 12 set bonuses. They are original people, not copies of characters from shows: a look is
+    protected just like a name, and Roblox can take a game down for it. The owner was told and did not object.
+56. "Leaderboards only work when people are in the game, they need to work all the time." So: a score stays on the board when its player leaves, a new
+    server reads the boards at once, a failed read is tried again after 10 seconds, and one server goes through all saves once so older players appear too.
+57. "Some common gear is better than the epic gear." So: rarity counts far more than the land a piece comes from, and gear grows with whoever wears it.
 
 ## Ideas that were offered but not approved
 

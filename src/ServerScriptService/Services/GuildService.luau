@@ -244,6 +244,7 @@ local function readTop()
 		return boardStores[week]:GetSortedAsync(false, TOP):GetCurrentPage()
 	end)
 	if not ok then
+		boardAt = os.clock() - (BoardService.watched() and 10 or 170) -- try again in ten seconds
 		return
 	end
 	local list = {}

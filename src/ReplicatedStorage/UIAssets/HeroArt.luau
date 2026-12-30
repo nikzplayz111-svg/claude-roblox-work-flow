@@ -10,6 +10,7 @@
 	The outline is added automatically.
 	hat.cover hides hair above that row (24 hides all of it).
 ]]
+local AnimeArt = require(script.Parent.AnimeArt)
 local HeroArt = {}
 
 HeroArt.head = { 7, 4, [[
@@ -679,5 +680,15 @@ for name, art in {
 	twinswords = { 13, 4, "G........G\nGG......GG\n.Gg....GG.\n.GGg..GGg.\n..GGgGGg..\n...GGGg...\n...gGGg...\n..GGggGg..\n..yy..yy..\n.yk....ky.\n.r......r.\n.k......k." },
 } do
 	HeroArt.held[name] = art
+end
+for _, part in { "hair", "hat", "top", "legs", "face", "back", "held" } do
+	local into = (HeroArt :: any)[part]
+	for name, art in AnimeArt[part] do
+		assert(not into[name], "drawn twice: " .. name)
+		into[name] = art
+	end
+end
+for _, name in { "battlegi", "kimono", "pilot", "mantle" } do
+	HeroArt.matching[name] = true
 end
 return HeroArt
