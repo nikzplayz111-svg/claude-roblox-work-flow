@@ -78,7 +78,8 @@ sure it matches Studio: other people or sessions may have worked on the place si
 - Famous people from history are welcome (the owner asked for them), but only those who died more than 100 years ago, with a true, respectful line about each.
   No founders of religions, no recent politicians. Living or recently famous people and brands stay out without their permission, not even with a letter changed.
 - Anime heroes are original people in well-known styles. Never copy a character from a show, game or comic: not the name, not the look, not the story.
-- Mutations (Gold to Cosmic) must make a hero clearly stronger, base power included; the rarer, the stronger. Raids pay well in coins, more than a Nightmare run.
+- Mutations (Gold to Cosmic) must make a hero clearly stronger, base power included; the rarer, the stronger. Raids pay well in coins: more than a Nightmare run, and each raid more than the one before.
+- Smith levels come fairly quickly (the owner found them too slow); what things cost keeps strong gear hard to make.
 - A rarer piece of gear must be better than a commoner one of the same kind. Rarity counts more than the land it comes from.
 - Leaderboards must be full at any time, also when nobody on them is playing.
 - Player-written text (guild names) goes through Roblox's text filter before anyone sees it.
@@ -98,7 +99,7 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()`, `.history()`, `.gear()`, `.anime()` | 146, 60, 50, 5, 61, 71, 38, 15, 7 and 7 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()`, `.history()`, `.gear()`, `.anime()` | 148, 60, 50, 5, 61, 71, 38, 15, 7 and 7 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
 | `tools/studio/client-check.luau` | 50 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |

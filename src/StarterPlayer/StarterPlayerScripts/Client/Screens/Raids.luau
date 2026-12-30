@@ -14,6 +14,7 @@ local Cards = require(Client.Cards)
 local LootList = require(Client.LootList)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Raids = require(RS.DungeonData.Raids)
+local Ironman = require(RS.Shared.Ironman)
 local Enemies = require(RS.DungeonData.Enemies)
 local WeekBoss = require(RS.DungeonData.WeekBoss)
 local Describe = require(RS.AbilityData.Describe)
@@ -159,9 +160,11 @@ function Screen.build(ctx: any, params: any)
 		-- rule, what it pays best, the prize
 		local info = UI.panel(top, { 0, bannerH + 6, 0, infoH }, {})
 		local pw = 214
+		local best = raid.id == "guild" and "guild chests" or not raid.pay.coins and Dungeons.bestFor(raid) or nil
+		local coins = math.round(raid.coins * (p.iron and Ironman.SHARE or 1) / 100) * 100
 		local lines: { { any } } = {
 			{ "FIGHTS", #raid.rooms .. " rooms, " .. Raids.MIN_FOES .. " to " .. Raids.MAX_FOES .. " enemies each", Theme.info },
-			{ "BEST FOR", Dungeons.bestFor(raid) or "guild chests", Theme.good },
+			{ "PAYS", "About " .. UI.short(coins) .. " coins" .. (best and ", " .. best or ""), Theme.good },
 			{ "RULE", raid.rule and table.concat(Dungeons.ruleText(raid, Describe.hooks), " ") or "None", Theme.bad },
 		}
 		for i, line in lines do

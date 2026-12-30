@@ -478,12 +478,17 @@ function Tests.run()
 		local Raids = require(RS.DungeonData.Raids)
 		local Dungeons = require(RS.DungeonData.Dungeons)
 		local poor, sum, single = nil, 0, 0
+		local off, before = nil, 0
 		for _, raid in Raids.list do
 			sum = 0
 			for i, kind in raid.rooms do
 				local d, diff = Raids.room(raid, i)
 				sum += require(Services.LootService).room(d, diff, kind, { loot = 0, coins = 0, xp = 0 }).coins
 			end
+			if raid.coins <= before or math.abs(sum / raid.coins - 1) > 0.11 then
+				off = raid.id .. " " .. sum .. " of " .. raid.coins
+			end
+			before = raid.coins
 			single = 0
 			for _, kind in Dungeons.difficulties.Nightmare.rooms do
 				single += require(Services.LootService).room(raid.land, Dungeons.difficulties.Nightmare, kind, { loot = 0, coins = 0, xp = 0 }).coins
@@ -494,6 +499,8 @@ function Tests.run()
 		end
 		check("every raid pays more coins than a Nightmare run of its land", poor == nil, poor)
 		local last, times = Bot.raid(players, "vault")
+		check("every raid pays more coins than the one before, as its screen says", off == nil, off)
+		check("an answer about an earlier raid room does not count", not Bot.late)
 		check("three players finish a raid", last == 15 and times == 1, last .. " " .. times)
 		local paid = 0
 		for k, g in players do
@@ -2675,7 +2682,7 @@ function Tests.crafting()
 	for _ = 1, 5 do
 		call(pl, "craft", { id = of.Common })
 	end
-	check("quick work teaches a little, the first time more", p.smith == 10 + 4 * 5 and Crafting.level(p.smith) == 2 and p.stats.smithlevel == 2, p.smith)
+	check("quick work teaches a little, the first time more", p.smith == 14 + 4 * 7 and Crafting.level(p.smith) == 3 and p.stats.smithlevel == 3, p.smith)
 
 	-- the workbench
 	p.items = {}

@@ -420,7 +420,9 @@ H["raid.start"] = function(player: Player)
 		run.dungeon, run.difficulty = Raids.room(data, 1)
 		run.startedAt, run.minTime = os.clock(), 1e9 -- nothing to bank before the first room
 		run.next = function(a: any)
-			if os.clock() - run.startedAt < run.minTime then
+			if a.room ~= nil and a.room ~= run.index then
+				return true, { waiting = true } -- an answer about an earlier room, the others went on
+			elseif os.clock() - run.startedAt < run.minTime then
 				return false, "The fight is not over yet."
 			end
 			run.ready, run.pick = true, a.boon

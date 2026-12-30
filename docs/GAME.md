@@ -124,7 +124,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **Daily gifts** wait for a player who was away; nothing starts over. Claiming all three daily quests pays a bonus (`Quests.dailyAll`).
 - **Infinity dungeon** (`DungeonData.Endless`): deeper floors give more and rarer loot. A spin gives one blessing every three
   floors. Boss every tenth floor.
-- **Raids** (`DungeonData.Raids`, `Raids.COINS` = twice the coins: 2,600 for the first raid, 26,000 for the last, up to 57,000 for those that pay coins best): 45, from level 8 to 100, plus the guild raid with three other places every week, as strong as the
+- **Raids** (`DungeonData.Raids`, `raid.coins`: 2,600 for the first raid, 3,300 for the third, 74,000 for the last, each at least 4% more than the one before): 45, from level 8 to 100, plus the guild raid with three other places every week, as strong as the
   heroes who enter. Each has three wings with a boss, its own rule, one thing it pays best and one prize nothing else drops (always on the
   first win, 1 in 8 after). Four heroes per player, 12 to 20 enemies in every fight, played 1.5 times as fast. `Raids.POWER` sets the enemies by number of
   players: many enemies need much health but soft hits. Simulated teams of the right level with Epic gear
@@ -186,7 +186,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - **What a rarity costs**: each one clearly more than the one below it. Epic needs fine ingots, Legendary a perfect ingot and a boss mark (10% per boss on Normal, 40% on
   Nightmare), Divine and up Nightmare Shards (one per Nightmare boss), Secret perfect ingots from ten places. The bill is `BILL`. Runs needed on Normal: Rare 4, Epic 10,
   Legendary 25 to 29, Mythic about 60; on Nightmare Divine 74, Secret 240 to 280.
-- **Crafting rules** (`Shared.Crafting`, both sides use it): smith levels 1 to 20 (`profile.smith` is the XP). Uncommon opens at 3, Rare 6, Epic 9, Legendary
+- **Crafting rules** (`Shared.Crafting`, both sides use it): smith levels 1 to 20 (`profile.smith` is the XP; 825 for level 12, 2,337 for level 20; a quick craft teaches 70%). Uncommon opens at 3, Rare 6, Epic 9, Legendary
   12, Mythic 15, Divine 17, Celestial 18, Transcendent 19, Secret 20. Each level takes 2% off the coins. The first time a recipe is
   made counts double (`profile.made`). Up to 12 recipes can be pinned (`profile.pins`). The screen can make missing parts in one go.
   The READY tab lists everything from all kinds and places that can be made right now, by kind and rarity, best or easiest first.

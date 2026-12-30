@@ -50,8 +50,6 @@ function Loot.atLeast(dungeonId: string, shift: number, least: string, fit: any?
 	return item
 end
 
-local SHARE = { battle = 0.6, elite = 1, treasure = 0.8, boss = 2 }
-
 -- A special piece of this dungeon, in one of its versions, never worse than least.
 function Loot.find(dungeon: any, shift: number, least: string?): any
 	local thing, rarity = Rng.pick(rng, Drops.finds(dungeon)), Loot.rarity(shift)
@@ -84,7 +82,7 @@ function Loot.room(dungeon: any, difficulty: any, kind: string, mods: any): any
 	local function chance(p: number): boolean
 		return rng:NextNumber() < p * luck
 	end
-	local share = SHARE[kind]
+	local share = Dungeons.SHARE[kind]
 	out.coins = math.floor(dungeon.coins * difficulty.reward * (difficulty.coins or 1) * share * (pay.coins or 1) * (1 + mods.coins / 100) * (mods.coinsX or 1) * rng:NextNumber(0.9, 1.1))
 	local level = Dungeons.levelOf(dungeon, difficulty)
 	out.xp = kind ~= "treasure" and math.floor((14 + Config.xpBase(level) * Loot.XP_SHARE) * share * (pay.xp or 1) * (1 + mods.xp / 100) * (mods.xpX or 1)) or 0

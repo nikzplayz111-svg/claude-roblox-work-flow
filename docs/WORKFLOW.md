@@ -24,7 +24,7 @@ means equal. If they differ, someone changed the game since the last commit: exp
 First run `tools/studio/refresh.luau`, or the tests use old code. Then, side by side in one message:
 
 ```lua
-return require(game.ServerScriptService.Tools.Tests).run()        -- 146 checks, 12 s
+return require(game.ServerScriptService.Tools.Tests).run()        -- 148 checks, 12 s
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
 return require(game.ServerScriptService.Tools.Tests).extras()     -- 50 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s

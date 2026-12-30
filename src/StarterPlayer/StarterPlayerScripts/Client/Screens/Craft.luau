@@ -1144,7 +1144,7 @@ function Screen.build(ctx: any, params: any)
 					App.screen("Forge").start({ id = r.id })
 				end
 			end })
-			UI.button(inner, { iw * 0.56 + 6, -0.01, iw * 0.44 - 6, 42 }, { text = "QUICK CRAFT", name = "QuickCraft", size = 8, kind = "quiet", disabled = not ready, why = missing, tip = "Skips the forge. Always quality " .. quick .. ", and half the smithing XP.", onClick = function()
+			UI.button(inner, { iw * 0.56 + 6, -0.01, iw * 0.44 - 6, 42 }, { text = "QUICK CRAFT", name = "QuickCraft", size = 8, kind = "quiet", disabled = not ready, why = missing, tip = "Skips the forge. Always quality " .. quick .. ", and " .. Crafting.QUICK_XP * 100 .. "% of the smithing XP.", onClick = function()
 				if making then
 					return
 				end

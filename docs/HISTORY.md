@@ -1,7 +1,7 @@
 # What was asked for, decided and left open
 
 As of 29 December 2026. Place version 156 is **live**: everything up to 53 (the history update). The owner publishes themselves.
-Everything from 54 on is saved (version 175) but **not published yet**.
+Everything from 54 on is saved (version 178) but **not published yet**.
 The game's Roblox page still says 110 dungeons and has an older description; it is 50.
 
 ## What the owner asked for, in order
@@ -93,8 +93,11 @@ The game's Roblox page still says 110 dungeons and has an older description; it 
     be found before a smith can make it better. The smith window has a list of what can only be found.
 59. "Combine the teams tab and the heroes tab." So: one screen, HEROES & TEAM. Team on the left, everyone on the right. Tap a hero to look at them; tap a place, then a hero, to put them there.
 60. "Give more coins for each raid." So: every raid pays twice the coins it did (`Raids.COINS`), always more than a Nightmare run of the same land.
+    Then: "I got only 1.2k for the 3rd raid, the others gave more." So: every raid pays more than the one before it, and its screen says about how much.
 61. "The mutations should make the characters stronger and base stronger." So: Gold +10% up to Cosmic +80% on HP, ATK, DEF, SP and RES, in base power too, also for heroes people already have.
     The drawbacks are gone. The game now says "mutation" where it said "finish", as the owner does.
+62. "Too hard to get smithing level up too." So: a smith level takes half the XP, and quick crafts teach 70% instead of 50%. What things cost did not change.
+63. Fixed on the way: who let 30 seconds pass at a blessing in a raid was not asked again in the next rooms.
 
 ## Ideas that were offered but not approved
 

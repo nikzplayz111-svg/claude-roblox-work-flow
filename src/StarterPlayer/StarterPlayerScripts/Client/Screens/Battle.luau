@@ -2004,7 +2004,7 @@ function Battle.build(ctx: any, params: any)
 			curtain(raid and "WAITING FOR THE OTHERS" or "...", "", Theme.muted)
 			local ok, r
 			for _ = 1, 6 do
-				ok, r = State.request("run.next", { boon = boon, dare = dare }, true)
+				ok, r = State.request("run.next", { boon = boon, dare = dare, room = raid and room.index or nil }, true)
 				if ok or r ~= "The fight is not over yet." then
 					break
 				end

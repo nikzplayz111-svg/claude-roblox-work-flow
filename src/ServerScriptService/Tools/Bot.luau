@@ -146,7 +146,9 @@ function Bot.raid(players, id)
 				last = run.index
 				if run.minTime < 1e8 and not run.ready then
 					run.minTime = -1
-					Bot.call(player, "run.next", {})
+					Bot.call(player, "run.next", { room = run.index - 1 }) -- too late, must not count
+					Bot.late = Bot.late or run.ready
+					Bot.call(player, "run.next", { room = run.index })
 				end
 			end
 		end

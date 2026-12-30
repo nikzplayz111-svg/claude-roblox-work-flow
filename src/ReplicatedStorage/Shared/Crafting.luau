@@ -43,9 +43,10 @@ for _, perk in Crafting.perks do
 	Crafting.at[perk[2] ] = perk[1]
 end
 
--- XP from this level to the next.
+-- XP from this level to the next. Half of what it was: the owner found levels too slow. What
+-- things cost is what keeps strong gear hard to make, not the level.
 function Crafting.need(level: number): number
-	return 30 + 25 * (level - 1)
+	return 15 + 12 * (level - 1)
 end
 
 -- Level, XP into it, XP it takes.
@@ -72,10 +73,11 @@ function Crafting.coins(coins: number, level: number): number
 	return math.ceil(coins * (1 - Crafting.COIN_CUT * (level - 1)))
 end
 
+Crafting.QUICK_XP = 0.7 -- what a quick craft teaches, next to one by hand
 -- Smithing XP for a new piece, for work on an old one. The first time counts double.
 function Crafting.xpForge(r: any, quality: number, byHand: boolean, first: boolean): number
 	local base = Recipes.XP[r.rarity] + 2 * r.place
-	return math.floor(base * (byHand and (quality >= 90 and 1.5 or quality >= 72 and 1.25 or 1) or 0.5) * (first and 2 or 1))
+	return math.floor(base * (byHand and (quality >= 90 and 1.5 or quality >= 72 and 1.25 or 1) or Crafting.QUICK_XP) * (first and 2 or 1))
 end
 function Crafting.xpBench(tier: number): number
 	return 6 + 2 * tier

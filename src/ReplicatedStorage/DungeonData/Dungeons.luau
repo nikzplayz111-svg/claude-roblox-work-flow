@@ -16,6 +16,9 @@ Dungeons.difficulties = {
 } :: { [string]: any }
 Dungeons.difficultyOrder = { "Normal", "Advanced", "Expert", "Nightmare" }
 
+-- What each kind of room pays in coins and XP, next to an elite room.
+Dungeons.SHARE = { battle = 0.6, elite = 1, treasure = 0.8, boss = 2 }
+
 -- palette: sky, back, mid, floor, accent (hex). weather is a client particle style.
 Dungeons.list = {
 	{ id = "forest", name = "Forgotten Forest", level = 1, boss = "oldroot", elite = "bark_brute", foes = { "mossling", "thorn_wolf", "capspitter", "grove_shaman" }, mats = { "mossbark", "heartwood" }, evo = { "primal_fang" }, coins = 26,
