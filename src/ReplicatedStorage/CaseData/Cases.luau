@@ -73,6 +73,9 @@ for i, shelf in Categories.shelves do
 	table.insert(Cases.list, 17 + i, { id = "shelf_" .. shelf.id, name = f[1], cats = shelf.jobs, currency = "coins", price = f[2], weights = f[3], color = shelf.color, icon = f[4], unlock = f[5], desc = f[6] })
 end
 
+-- Famous people only: no Echoes. It stands right after the first three.
+table.insert(Cases.list, 4, { id = "history", name = "History Case", cats = { "Historical" }, only = "authored", fresh = true, currency = "coins", price = 260, weights = FINE, color = 0xC23B4E, icon = "crown", desc = "Napoleon, Cleopatra, Alexander the Great and many more real people from the past." })
+
 Cases.byId = {} :: { [string]: any }
 Cases.pools = {} :: { [string]: { [string]: { string } } }
 
@@ -82,8 +85,10 @@ for i, case in Cases.list do
 	local pool: { [string]: { string } } = {}
 	for _, cat in case.cats do
 		for _, def in Characters.byCategory[cat] or {} do
-			pool[def.rarity] = pool[def.rarity] or {}
-			table.insert(pool[def.rarity], def.id)
+			if not case.only or case.only == def.source then
+				pool[def.rarity] = pool[def.rarity] or {}
+				table.insert(pool[def.rarity], def.id)
+			end
 		end
 	end
 	Cases.pools[case.id] = pool
@@ -95,7 +100,7 @@ end
 
 -- Whether a case can give this hero.
 function Cases.contains(case: any, def: any): boolean
-	return case.has[def.category] == true and case.weights[def.rarity] > 0
+	return case.has[def.category] == true and case.weights[def.rarity] > 0 and (not case.only or case.only == def.source)
 end
 
 -- Exact chance per rarity, in percent. Rarities with no characters in the pool are

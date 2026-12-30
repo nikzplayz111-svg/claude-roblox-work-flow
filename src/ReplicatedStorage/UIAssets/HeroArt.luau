@@ -656,4 +656,28 @@ for name, art in {
 } do
 	HeroArt.held[name] = art
 end
+-- People from history.
+for name, art in {
+	bicorne = { 3, 0, ".......zzzz.......\n....zzzzzzzzzz....\n..zzzzdzzzuxrzzz..\n.zzzdzzzzzzyzzzzz.\nzzzzzzzzzzzzzzzzzz\nzzzyyyyyyyyyyyyzzz\n.zz............zz.", cover = 6 },
+	corinthian = { 4, 0, "...wwwwwwwww....\n..wwWWwwwwwwww..\n.www.yyyyyy.www.\n.ww.yYYyyyyy.ww.\nww.yYYyyyyyyy...\nww.yYyyyyyyyyo..\nww.yyyyyyyyyyo..\nw..yyyooooooyo..\nw..yyy......yo..\n...yyy......yo..\n...oyyy....yyo..\n....oyy....yo...", cover = 24 },
+	nemes = { 4, 2, "....yyyyyyyy....\n...yyuuyuuyuyE..\n..yyuuyyuuyyuy..\n..yuuyyuuyyuuy..\n.yyuuyyyyyyyyy..\n.yuuy...........\n.yyuu...........\n.yuuy...........\nyyuuy...........\nyuuyy...........\nyyuuy...........\n.yuuy...........\n..yy............", cover = 24 },
+	furhat = { 4, 0, "........r.......\n.......ppp......\n.....ppPPppp....\n...ppPPpppppqq..\n..bBbBbBbBbBbBn.\n..BbBbBbBbBbBbn.\n..bBbBbBbBbBbBn.\n..bBn...........\n..Bbn...........\n...bn...........", cover = 7 },
+	uraeus = { 6, 3, ".........Ey.\n.........Yy.\n.yyyyyyyyyyy\n.oyoyoyoyoyo" },
+} do
+	HeroArt.hat[name] = art
+end
+HeroArt.top.toga = { 6, 12, "..wwwssspp..\n.wWWwwsppww.\nwwWwwppwwwvw\nss.wppWww.ss\nss.ppwwwv.ss\n..ppwwwwvv.." }
+HeroArt.top.ruff = { 6, 12, ".xXxXxXxXxX.\n.pXxXxXxXpp.\nppqpwwwwpqpp\npP.ppwwpp.pp\nxx.ppyypp.xx\n...pppppp..." }
+for name, art in {
+	apple = { 17, 12, "..n.e.\n..nee.\n.rrnrr\nrRrrrr\nrRrrrr\n.rrrr." },
+	violin = { 13, 8, "........nn\n.......nk.\n......nk..\n..oo.nk...\n.ooookoo..\n.oYkknoo..\n..oknoo...\nooknkoo...\noYoooo....\n.oooo....." },
+	scroll = { 15, 10, "BBBBBBBB\nnbbbbbbn\n.xxxxxx.\n.xXXXXx.\n.xxxxxx.\n.xXXXxx.\n.xxxxxx.\nnbbbbbbn\nBBBBBBBB" },
+	crook = { 15, 2, ".yuyu.\ny....y\nu....u\n.....y\n....yu\n....u.\n...y..\n...u..\n...y..\n...u..\n...y..\n...u..\n...y..\n...u..\n...y..\n...u..\n...y..\n...u.." },
+	eagle = pole("yy...yy\nyyyyyyy\n.yYYyy.\n..yyy..\nrrrrrrr\nrryyyrr\nrrrrrrr\nr.r.r.r", 15, 1, 3, 12, "b"),
+	mirror = { 15, 7, "..yyy..\n.yCCCy.\nyCxxCCy\nyCxCCCy\nyCCCCcy\n.yCccy.\n..yyy..\n...y...\n...y...\n...o..." },
+	playmask = { 15, 10, "xxxxxxx\nxxxxxxx\nxkkxkkx\nxxxxxxx\nxkxxxkx\nxkkkkkx\n.xRRRx.\n..xxx.." },
+	twinswords = { 13, 4, "G........G\nGG......GG\n.Gg....GG.\n.GGg..GGg.\n..GGgGGg..\n...GGGg...\n...gGGg...\n..GGggGg..\n..yy..yy..\n.yk....ky.\n.r......r.\n.k......k." },
+} do
+	HeroArt.held[name] = art
+end
 return HeroArt

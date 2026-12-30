@@ -1,7 +1,8 @@
 --!strict
 --[[
 	Hero pairs: two heroes who belong together fight as a pair and share a team-up attack.
-	Each side is a list of categories; "@id" stands for every job in that field.
+	Each side is a list of categories; "@id" stands for every job in that field, "#id" for one hero.
+	Pairs of two exact heroes are stronger, and they come before the general ones.
 
 	A row: id | name | what one is | who counts | what the other is | who counts | effects | vfx | colour | what they shout
 	In effects, X is damage from whichever is higher, ATK or SKILL POWER. Both heroes apply it.
@@ -10,8 +11,9 @@ local RS = game:GetService("ReplicatedStorage")
 local Ability = require(RS.AbilityData.Ability)
 local Describe = require(RS.AbilityData.Describe)
 local Categories = require(RS.CharacterData.Categories)
+local Characters = require(RS.CharacterData.Characters)
 
-local Duos = { list = {} :: { any }, byId = {} :: { [string]: any }, errors = {} :: { string } }
+local Duos = { list = {} :: { any }, order = {} :: { any }, byId = {} :: { [string]: any }, errors = {} :: { string } }
 
 Duos.EVERY = 15 -- seconds between team-ups of one pair
 Duos.FIRST = 7
@@ -58,13 +60,31 @@ street|Street Party|Street seller|@world_street,@history_street|Entertainer|Musi
 tour|World Tour|Traveler|Tour Guide,@world_routes,@transport,Explorers|Local maker|@world_workshop,@world_land|all:X 0.8,mark 15/6;allies:evaup 10/6|portal|3FB8C9|Next stop: you!
 makeover|Home Makeover|Handy person|House Painter,Plumber,Glazier,Tiler,@trades|Host or shop|Estate Agent,@civic_lodge,@civic_shop|all:X 0.5;allies:shield 0.7|shield|C98F55|Mind the wet paint!
 butler|The Butler Did It|Detective|Private Detective,Digital Forensics Analyst,Store Detective,Police|Suspect|Butler,Hotel Doorman,Novelist,@civic_lodge|weak:X 2.1,mark 30/6|hex|7D8AA8|I knew it!
+waterloo|Waterloo|Napoleon Bonaparte|#napoleon_bonaparte|Duke of Wellington|#duke_of_wellington|all:X 1.1,stun 0.8,burn 0.1/4|fire|C23B4E|Same side, for once!
+oneriver|Rome Meets Egypt|Julius Caesar|#julius_caesar|Cleopatra|#cleopatra|all:X 0.9,weaken 25/6;allies:atkup 20/6,spup 20/6|star|F2BE2E|Together we rule!
+mysun|Out of My Sun|Alexander the Great|#alexander_the_great|Diogenes|#diogenes|strong:X 3,stun 1.2;allies:heal 0.5|beam|FFE55A|You are in my light!
+rivals|Worthy Rivals|Richard the Lionheart|#richard_the_lionheart|Saladin|#saladin|strong:X 2.6,sunder 30/6;allies:shield 0.6|slash|E8B923|My respect!
+steppe|Riders of the Steppe|Attila the Hun|#attila_the_hun|Genghis Khan|#genghis_khan|rand*7:X 0.62,bleed 0.12/4|storm|A08A6C|Faster!
+crowns|Two Crowns|Ramesses the Great|#ramesses_the_great|Tutankhamun|#tutankhamun|all:X 1.1,blind 25/5;allies:shield 0.8|beam|3FB8C9|Kneel before Egypt!
+falling|Falling Things|Isaac Newton|#isaac_newton|Galileo Galilei|#galileo_galilei|all:X 1,slow 30/5,stun 0.5|slam|A5DB4B|What goes up!
+machines|Drawing Board|Leonardo da Vinci|#leonardo_da_vinci|Archimedes|#archimedes|rand*6:X 0.65,burn 0.12/4|fire|CFA06B|It works on paper!
+persia|Run to Sparta|King Leonidas|#king_leonidas|Pheidippides|#pheidippides|all:X 0.8,knock 3;allies:defup 35/6,spdup 20/6|shield|D9404A|Sparta is coming!
+piratecrown|Pirate Royalty|Blackbeard|#blackbeard|Zheng Yi Sao|#zheng_yi_sao|all:X 1,burn 0.15/4,mark 15/5|water|6B7690|Split it in half!
+command|Command Performance|William Shakespeare|#william_shakespeare|Elizabeth I|#elizabeth_i|all:X 0.8,silence 1.5;allies:critup 18/6,regenup 40/6|star|D1459F|The queen is watching!
+longway|The Long Way Round|Marco Polo|#marco_polo|Ibn Battuta|#ibn_battuta|all:X 0.9,mark 18/6;allies:spdup 20/6,heal 0.4|portal|6DB9F2|I have been there too!
+wall|The Long Wall|Sun Tzu|#sun_tzu|Qin Shi Huang|#qin_shi_huang|all:X 0.8,root 1;allies:shield 0.9|shield|2F9E8F|Nobody gets past!
 greenthumb|Green Thumb|Gardener|Gardener,Florist,Beekeeper,@land_orchard|Plant expert|Botanist,Zoologist,Entomologist,@science_life|all:X 0.7,poison 0.12/5,root 1|venom|74DB74|It is alive and hungry!
 ]]
 
 local function sideOf(id: string, text: string): { [string]: boolean }
 	local set = {}
 	for name in text:gmatch("[^,]+") do
-		if name:sub(1, 1) == "@" then
+		if name:sub(1, 1) == "#" then
+			if not Characters.get(name:sub(2)) then
+				table.insert(Duos.errors, id .. ": no hero " .. name)
+			end
+			set[name] = true
+		elseif name:sub(1, 1) == "@" then
 			local found = false
 			for _, field in Categories.fields do
 				if field.id == name:sub(2) then
@@ -92,18 +112,31 @@ for line in ROWS:gmatch("[^\n]+") do
 	local duo = {
 		i = #Duos.list + 1, id = f[1], name = f[2], who = { f[3], f[5] }, sides = { sideOf(f[1], f[4]), sideOf(f[1], f[6]) },
 		segs = { dmg = Ability.parse((f[7]:gsub("X", "dmg"))), mag = Ability.parse((f[7]:gsub("X", "mag"))) },
-		vfx = f[8], color = tonumber(f[9], 16) :: number, shout = f[10], cd = Duos.EVERY, first = Duos.FIRST,
+		vfx = f[8], color = tonumber(f[9], 16) :: number, shout = f[10], cd = Duos.EVERY, first = Duos.FIRST, exact = f[4]:sub(1, 1) == "#",
 	}
 	duo.text = Describe.effects(duo.segs.dmg):gsub("ATK damage", "damage"):gsub(" SP%f[%A]", " Skill Power")
 	table.insert(Duos.list, duo)
 	Duos.byId[duo.id] = duo
 end
+for _, exact in { true, false } do
+	for _, duo in Duos.list do
+		if duo.exact == exact then
+			table.insert(Duos.order, duo)
+		end
+	end
+end
 
--- Can these two be this pair? 1 when a is the first half, 2 when b is.
-function Duos.fits(duo: any, a: string, b: string): number?
-	if duo.sides[1][a] and duo.sides[2][b] then
+-- Does this hero count for one half of a pair?
+function Duos.takes(duo: any, side: number, def: any): boolean
+	local set = duo.sides[side]
+	return set[def.category] == true or set["#" .. def.id] == true
+end
+
+-- Can these two heroes be this pair? 1 when a is the first half, 2 when b is.
+function Duos.fits(duo: any, a: any, b: any): number?
+	if Duos.takes(duo, 1, a) and Duos.takes(duo, 2, b) then
 		return 1
-	elseif duo.sides[1][b] and duo.sides[2][a] then
+	elseif Duos.takes(duo, 1, b) and Duos.takes(duo, 2, a) then
 		return 2
 	end
 	return nil
@@ -113,11 +146,11 @@ end
 -- being places in the list (which may have gaps, marked false).
 function Duos.find(defs: { any }): { any }
 	local out, used = {}, {}
-	for _, duo in Duos.list do
+	for _, duo in Duos.order do
 		for a = 1, #defs do
 			for b = a + 1, #defs do
 				if #out < Duos.PER_TEAM and defs[a] and defs[b] and not used[a] and not used[b] then
-					local way = Duos.fits(duo, defs[a].category, defs[b].category)
+					local way = Duos.fits(duo, defs[a], defs[b])
 					if way then
 						used[a], used[b] = true, true
 						table.insert(out, { duo = duo, a = way == 1 and a or b, b = way == 1 and b or a })
@@ -146,6 +179,20 @@ function Duos.of(category: string): { any }
 		of[category] = known
 	end
 	return known
+end
+
+-- The same for one hero, with the pairs only this hero can make in front.
+function Duos.ofHero(def: any): { any }
+	local out = {}
+	for _, duo in Duos.order do
+		for side = 1, 2 do
+			if Duos.takes(duo, side, def) then
+				table.insert(out, { duo = duo, side = side })
+				break
+			end
+		end
+	end
+	return out
 end
 
 return Duos

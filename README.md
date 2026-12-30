@@ -18,6 +18,7 @@ and watch them fight through dungeons for loot. All the code of the game is in t
   Every recipe always makes the same thing; your timing at the forge decides how high its stats are
 - A smith with 20 levels who learns rarer recipes, and a workbench that improves the gear you already have
 - Duels, trading from player level 10, chat, and leaderboards across all servers
+- 51 people from history, from Diogenes to Napoleon, Cleopatra and Alexander the Great, with a case of their own and a road of gifts for meeting them
 - Hero pairs with team-up attacks, prestige for maxed heroes, and set bonuses from the collection book
 - A boss of the week that all players fight together, guilds with raids and weekly chests, and a base to decorate
 - A battle camera that follows the action, and a low effects mode for weak devices

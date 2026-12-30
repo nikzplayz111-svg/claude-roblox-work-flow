@@ -17,5 +17,15 @@ return {
 	bee = { name = "Bee", look = "beast=bee c=yellow/white", hp = 0.18, atk = 0.55, def = 0.4, spd = 132, range = 1.6, style = "stab", life = 12 },
 	spider = { name = "Spider", look = "beast=spider c=lime/violet", hp = 0.3, atk = 0.55, def = 0.6, spd = 122, range = 1.6, style = "bite", life = 13 },
 	puppet = { name = "Puppet", look = "s2 hair=short:red hat=cap face=paint top=vest held=scissors c=red/yellow", hp = 0.35, atk = 0.55, def = 0.6, spd = 116, range = 1.6, style = "stab", life = 14 },
+	-- people and animals from history
+	tortoise = { name = "Tortoise", look = "beast=turtle c=olive/tan", hp = 0.75, atk = 0.3, def = 1.3, spd = 70, range = 1.6, style = "bite", life = 18, threat = 2.4 },
+	sly_fox = { name = "Sly Fox", look = "beast=wolf c=orange/cream", hp = 0.28, atk = 0.6, def = 0.5, spd = 130, range = 1.6, style = "bite", life = 13 },
+	hoplite = { name = "Spartan", look = "s3 hat=corinthian top=armor legs=shorts held=spear c=amber/crimson", hp = 0.5, atk = 0.45, def = 1, spd = 95, range = 1.6, style = "stab", life = 15, threat = 1.6 },
+	war_elephant = { name = "War Elephant", look = "beast=elephant c=slate/crimson", hp = 0.85, atk = 0.6, def = 1.1, spd = 80, range = 1.6, style = "smash", life = 16, threat = 2.4 },
+	flying_machine = { name = "Flying Machine", look = "beast=glider c=brown/cream", hp = 0.3, atk = 0.55, def = 0.5, spd = 125, range = 8, style = "bolt", life = 14 },
+	terracotta = { name = "Clay Soldier", look = "s3 hair=bun:rust top=armor legs=robe held=spear c=tan/rust", hp = 0.45, atk = 0.42, def = 1, spd = 90, range = 1.6, style = "stab", life = 16, threat = 1.4 },
+	legionary = { name = "Legionary", look = "s2 hat=knight top=armor legs=shorts held=shield c=crimson/amber", hp = 0.5, atk = 0.5, def = 1, spd = 100, range = 1.6, style = "slash", life = 15, threat = 1.5 },
+	old_guard = { name = "Old Guard", look = "s1 hair=short:black hat=tophat face=mustache top=uniform held=blaster c=navy/white", hp = 0.4, atk = 0.55, def = 0.8, spd = 105, range = 9, style = "bolt", life = 15 },
+	companion = { name = "Companion", look = "s2 hair=short:brown hat=corinthian top=armor back=cape held=spear c=gold/purple", hp = 0.45, atk = 0.6, def = 0.8, spd = 125, range = 1.6, style = "stab", life = 14 },
 	crew = { name = "Deckhand", look = "s3 hair=short:black hat=bandana top=vest held=cutlass c=navy/red", hp = 0.4, atk = 0.5, def = 0.7, spd = 105, range = 1.6, style = "slash", life = 14 },
 } :: { [string]: any }

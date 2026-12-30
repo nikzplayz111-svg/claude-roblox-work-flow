@@ -2,7 +2,7 @@
 
 As of 29 December 2026. Place version 131 is **live**: the owner published it that day and the game is public.
 The description on its Roblox page was rewritten to match.
-Everything from 39 on is saved (version 150) but **not published yet**. The page still says 110 dungeons; it is 50 after the next publish.
+Everything from 39 on is saved (version 156) but **not published yet**. The page still says 110 dungeons; it is 50 after the next publish.
 
 ## What the owner asked for, in order
 
@@ -78,6 +78,8 @@ Everything from 39 on is saved (version 150) but **not published yet**. The page
 50. "A little easy to get rare loot from raids and dungeons." So: Legendary and better drop about half as often, the raid prize 1 in 8 after the first win.
 51. "Make a 100 level cap for characters." So: 100 instead of 530 (35); dungeons, raids, quests, prestige and the last skill levels moved below it, and heroes above it come back to 100.
 52. "Make like 8 items that are 1/40k for every dungeon and raid, rare but pretty good." So: 760 one of a kind items, listed at the top of every LOOT window.
+53. "Add a history update! Include people like Napoleon, Alexander, and more." So: 45 famous people from history with their own looks and skills, a History
+    Case, the Road of History with gifts, and 13 famous pairs such as Waterloo. Everyone died more than 100 years ago.
 
 ## Ideas that were offered but not approved
 

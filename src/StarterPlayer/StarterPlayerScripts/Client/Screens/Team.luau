@@ -32,9 +32,14 @@ local function pairsWindow()
 			local team = State.p.teams[State.p.team]
 			-- your two strongest heroes of every category
 			local top: { [string]: { any } } = {}
+			local exact: { [string]: any } = {} -- the strongest copy of every hero, for pairs of two exact heroes
 			for uid, c in State.p.chars do
 				local cat = Characters.get(c.id).category
 				local e = { uid = uid, id = c.id, power = State.powerOf(uid) + (table.find(team.slots, uid) and 1e9 or 0) }
+				local copy = exact["#" .. c.id]
+				if not copy or e.power > copy.power then
+					exact["#" .. c.id] = e
+				end
 				local list = top[cat]
 				if not list then
 					top[cat] = { e }
@@ -54,6 +59,11 @@ local function pairsWindow()
 							for _, e in list do
 								table.insert(best[side], e)
 							end
+						end
+					end
+					if duo.exact then
+						for key in duo.sides[side] do
+							table.insert(best[side], exact[key])
 						end
 					end
 					table.sort(best[side], function(a, b)

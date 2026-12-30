@@ -19,6 +19,7 @@ local WeekBoss = require(RS.DungeonData.WeekBoss)
 local Synergy = require(RS.Shared.Synergy)
 local Quests = require(RS.QuestData.Quests)
 local Ironman = require(RS.Shared.Ironman)
+local History = require(RS.Shared.History)
 
 local Home = { title = "PIXEL RAID", song = "menu" }
 
@@ -176,6 +177,32 @@ function Home.build(ctx: any)
 		end
 	end)
 
+	-- the history update; on a low screen it shares a row with the achievements
+	local low = midY < 148
+	local half = (rw - 6) / 2
+	local past = UI.button(root, low and { bx + half + 6, 61, half, 35 } or { bx, 101, rw, 40 }, { text = "", kind = "plain", name = "History", z = 6, onClick = function()
+		require(Client.HistoryRoad).show()
+	end })
+	for i, id in low and { "napoleon_bonaparte" } or { "napoleon_bonaparte", "cleopatra", "alexander_the_great" } do
+		local face = UI.frame(past.body, { 5 + (i - 1) * 40, 3, 38, -3 }, nil, { ClipsDescendants = true, ZIndex = 2 })
+		local art = Sprite.label(face, {})
+		UI.at(art, { -4, 0, 48, 48 })
+		Sprite.character(art, Characters.get(id).look, "Normal", 0)
+	end
+	if low then
+		UI.text(past.body, "History", { 46, 0, -4, 0 }, { size = 14, font = "bold" })
+	else
+		UI.text(past.body, "ROAD OF HISTORY", { 132, 0, -70, 0 }, { font = "title", size = 9 })
+	end
+	local pastText = UI.text(past.body, "", { -12, 0, 70, 0 }, { size = 15, align = "r" })
+	pastText.Visible = not low
+	local pastBadge = mark(past)
+	local function drawPast()
+		pastText.Text = History.found(State.p.book) .. "/" .. #History.list
+		pastBadge.Visible = History.ready(State.p) > 0
+	end
+	drawPast()
+
 	-- your own level
 	local levelBox = UI.panel(root, { bx, 10, rw, 46 }, { z = 6 })
 	local levelText = Cards.name(levelBox, "", { 12, 5, 110, 16 }, { size = 16, font = "bold", color = Theme.gold }, p.iron)
@@ -190,10 +217,15 @@ function Home.build(ctx: any)
 	end
 	drawLevel()
 
-	local medals = UI.button(root, { bx, 61, rw, 35 }, { text = "", kind = "plain", name = "Achievements", z = 6, onClick = open("Achievements") })
+	local medals = UI.button(root, { bx, 61, low and half or rw, 35 }, { text = "", kind = "plain", name = "Achievements", z = 6, onClick = open("Achievements") })
 	UI.icon(medals.body, "trophy", 0xF2BE2E, { 8, "c", 24, 24 })
-	UI.text(medals.body, "ACHIEVEMENTS", { 40, 0, -80, 0 }, { font = "title", size = 9 })
+	if low then
+		UI.text(medals.body, "Achievements", { 36, 0, -2, 0 }, { size = 14, font = "bold" })
+	else
+		UI.text(medals.body, "ACHIEVEMENTS", { 40, 0, -80, 0 }, { font = "title", size = 9 })
+	end
 	local medalText = UI.text(medals.body, "", { -12, 0, 80, 0 }, { size = 15, align = "r" })
+	medalText.Visible = not low
 	local medalBadge = mark(medals)
 
 	-- navigation
@@ -235,6 +267,7 @@ function Home.build(ctx: any)
 	drawBadges()
 	ctx.listen(function()
 		drawGoal()
+		drawPast()
 		drawDaily()
 		drawLevel()
 		drawBadges()

@@ -249,8 +249,12 @@ local function setsWindow(onPick: (string) -> ())
 	end)
 end
 
-function Screen.build(ctx: any)
+function Screen.build(ctx: any, params: any)
 	local root, W = ctx.root, ctx.W
+	if params.cat and groupOf[params.cat] then -- asked for one page
+		view.cat, view.open, view.text = params.cat, groupOf[params.cat], ""
+		params.cat = nil
+	end
 	UI.wall(root)
 	local total = #Characters.list
 	local head = UI.panel(root, { 10, 8, -10, 46 }, {})

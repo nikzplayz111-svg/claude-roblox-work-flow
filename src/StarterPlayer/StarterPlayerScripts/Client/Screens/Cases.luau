@@ -20,6 +20,8 @@ local Rarity = require(RS.Shared.Rarity)
 local Variation = require(RS.Shared.Variation)
 local Stats = require(RS.Shared.Stats)
 local Config = require(RS.Shared.Config)
+local History = require(RS.Shared.History)
+local Road = require(Client.HistoryRoad)
 
 local Screen = { title = "CASES", song = "menu" }
 
@@ -565,6 +567,10 @@ function Screen.build(ctx: any, params: any)
 			end })
 			local ink = selected == case and Theme.ink or Theme.text
 			drawCase(b.body, 7, 4, 2, case, not unlocked)
+			if case.fresh then
+				local tag = UI.panel(b.body, { -3, -3, 38, 17 }, { color = Theme.hex(0xC23B4E), notch = 2, z = 6, flat = true })
+				UI.text(tag, "NEW", { 0, 0, 0, 0 }, { font = "title", size = 8, align = "c", z = 7 })
+			end
 			UI.text(b.body, (case.name:gsub(" Case$", "")), { 68, 2, -3, 34 }, { size = 15, font = "bold", wrap = true, color = ink })
 			local free = State.p.free[case.id] or 0
 			if not unlocked then
@@ -591,7 +597,12 @@ function Screen.build(ctx: any, params: any)
 
 		-- the case itself
 		local box = UI.panel(main, { 0, 0, midW, 0 }, { color = shade(case.color):Lerp(Theme.panel, 0.78), soft = true })
-		UI.text(box, case.name:upper(), { 14, 12, -14, 16 }, { font = "title", size = 13, color = Theme.gold, trunc = true })
+		local road = case.id == History.CASE
+		UI.text(box, case.name:upper(), { 14, 12, road and -128 or -14, 16 }, { font = "title", size = 13, color = Theme.gold, trunc = true })
+		if road then
+			local gifts = History.ready(State.p)
+			UI.button(box, { -8, 6, 112, 28 }, { text = "GIFTS" .. (gifts > 0 and " (" .. gifts .. ")" or ""), name = "Road", size = 9, kind = gifts > 0 and "good" or "plain", icon = "gift", iconColor = 0xF2BE2E, iconSize = 20, onClick = Road.show })
+		end
 		UI.text(box, case.desc, { 14, 32, -14, 34 }, { size = 15, wrap = true, valign = "t", color = Theme.muted })
 		local artScale = math.max(math.floor((mh - 232) / 24), 3)
 		local stageH = mh - 70 - 158
@@ -691,7 +702,7 @@ function Screen.build(ctx: any, params: any)
 	drawList()
 	draw()
 	ctx.listen(function(changed)
-		if changed.chars or changed.coins or changed.gems or changed.tokens or changed.free then
+		if changed.chars or changed.coins or changed.gems or changed.tokens or changed.free or changed.claimed then
 			drawList()
 			draw()
 		end

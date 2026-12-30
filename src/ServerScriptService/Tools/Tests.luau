@@ -1270,6 +1270,108 @@ function Tests.extras()
 	return result()
 end
 
+-- The history update: its case, the Road of History and the pairs of two exact heroes.
+function Tests.history()
+	local check, result = checker()
+	local call = Bot.call
+	local History = require(RS.Shared.History)
+	local Duos = require(RS.Shared.Duos)
+	local Cases = require(RS.CaseData.Cases)
+	local case = Cases.byId.history
+	check("everyone of the case is a hand-made hero", (function()
+		for _, id in { "napoleon_bonaparte", "julius_caesar", "cleopatra", "joan_of_arc", "tutankhamun" } do
+			if not Cases.contains(case, Characters.get(id)) then
+				return false
+			end
+		end
+		for _, def in Characters.list do
+			if Cases.contains(case, def) ~= History.counts(def) then
+				return false
+			end
+		end
+		return true
+	end)())
+	check("older cases hold them too", Cases.contains(Cases.byId.mythology, Characters.get("cleopatra")) and Cases.contains(Cases.byId.everyone, Characters.get("cleopatra")))
+
+	local pl, p = Bot.new(3301)
+	p.book = {}
+	check("the first gift is there from the start", History.found(p.book) == 0 and History.ready(p) == 1)
+	local ok, r = call(pl, "history.claim", { id = "hist0" })
+	check("it pays three free cases", ok and r.cases == 3 and p.free.history == 3)
+	check("and only once", not call(pl, "history.claim", { id = "hist0" }) and p.free.history == 3)
+	check("nonsense is refused", not call(pl, "history.claim", {}) and not call(pl, "history.claim", { id = {} }) and not call(pl, "history.claim", { id = "b5" }))
+	local coins = p.coins
+	ok, r = call(pl, "case.open", { id = "history", n = 3 })
+	check("a free case gives people from history", ok and #r.results == 3 and p.free.history == 0 and p.coins == coins and (function()
+		for _, res in r.results do
+			local got = p.chars[res.uid]
+			if got and not History.counts(Characters.get(got.id)) then
+				return false
+			end
+		end
+		return History.found(p.book) >= 1
+	end)())
+
+	p.book = {}
+	for i = 1, 17 do
+		p.book[History.list[i].id] = { n = 1, v = {} }
+	end
+	for _, def in Characters.byCategory[History.CATEGORY] do
+		if def.source ~= "authored" then
+			p.book[def.id] = { n = 1, v = {} } -- Echoes do not count
+		end
+	end
+	check("17 people are not enough for the hero", History.found(p.book) == 17 and not call(pl, "history.claim", { id = "hist3" }) and not p.claimed.hist3)
+	p.book[History.list[18].id] = { n = 1, v = {} }
+	ok, r = call(pl, "history.claim", { id = "hist3" })
+	check("18 people give Joan of Arc", ok and r.hero.id == "joan_of_arc" and p.chars[r.hero.uid].id == "joan_of_arc" and p.book.joan_of_arc)
+	for _, def in History.list do
+		p.book[def.id] = p.book[def.id] or { n = 1, v = {} }
+	end
+	local gems, paid = p.gems, true
+	for _, step in History.road do
+		if not p.claimed[step.id] then
+			paid = paid and call(pl, "history.claim", { id = step.id })
+		end
+	end
+	check("the whole road pays", paid and History.ready(p) == 0 and p.gems == gems + 1600, p.gems - gems)
+	local kinds = {}
+	for _, c in p.chars do
+		kinds[c.id] = true
+	end
+	check("Napoleon and Alexander came along", kinds.napoleon_bonaparte and kinds.alexander_the_great)
+	local iron, ip = Bot.new(3302)
+	ip.iron = true
+	for _, def in History.list do
+		ip.book[def.id] = { n = 1, v = {} }
+	end
+	gems = ip.gems
+	ok = call(iron, "history.claim", { id = "hist4" })
+	check("ironmen get half the gems", ok and ip.gems == gems + 40, ip.gems - gems)
+
+	local function pair(a: string, b: string): any
+		return Duos.find({ Characters.get(a), Characters.get(b) })[1]
+	end
+	local found = pair("duke_of_wellington", "napoleon_bonaparte")
+	check("two rivals make their own pair", found and found.duo.id == "waterloo")
+	check("every special pair is found first", (function()
+		for _, duo in Duos.list do
+			if duo.exact then
+				local a, b = (next(duo.sides[1]) :: any):sub(2), (next(duo.sides[2]) :: any):sub(2)
+				local e = pair(a, b)
+				if not e or e.duo ~= duo or not Duos.ofHero(Characters.get(a))[1].duo.exact then
+					return false
+				end
+			end
+		end
+		return true
+	end)())
+	local other = pair("napoleon_bonaparte", "joan_of_arc")
+	check("nobody else can make it", not other or not other.duo.exact)
+	Data._profiles[pl], Data._marks[pl], Data._profiles[iron], Data._marks[iron] = nil, nil, nil, nil
+	return result()
+end
+
 -- Several profiles, ironman, game passes and what is bought with Robux.
 function Tests.profiles()
 	local check, result = checker()

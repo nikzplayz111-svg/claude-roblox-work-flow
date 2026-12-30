@@ -31,6 +31,7 @@ return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, u
 return require(game.ServerScriptService.Tools.Tests).profiles()   -- 54 checks; not at the same time as run()
 return require(game.ServerScriptService.Tools.Tests).crafting()   -- 66 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).raids()      -- 38 checks, a few seconds; not at the same time as more() or guildRaid()
+return require(game.ServerScriptService.Tools.Tests).history()    -- 15 checks, at once
 return require(game.ServerScriptService.Tools.Validate).report()  -- "Content OK", about a minute
 return require(game.ServerScriptService.Tools.Bot).play(25, 1)    -- a new player's first 25 runs, for balance
 ```
@@ -112,6 +113,9 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
   tested, what was not, and that players only see it once the owner publishes it (File, Publish) and new servers start.
 
 ## Mistakes already made, so you do not have to
+
+- Closing and opening the place gives Studio a new `studio_id`; ask `list_roblox_studios` for it before `open_place`.
+- The buttons on Home must leave the team's heads free, and a phone has room for only one row under the level bar (`low` in `Screens.Home`).
 
 - Every `refresh.luau`, test round and bot run leaves old copies in Studio's script memory. Near 4 GB Studio crashes ("not enough memory").
   Look at `gcinfo()` (in KB) now and then. Above 2 GB: save, then close the place and open it again. Team Create kept all edits in the crash.

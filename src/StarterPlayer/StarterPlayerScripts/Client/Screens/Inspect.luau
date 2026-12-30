@@ -249,7 +249,7 @@ function Screen.build(ctx: any, params: any)
 			block(c.v .. " finish", Variation.get(c.v).note or "A special look.", Variation.get(c.v).color)
 		end
 		local mates = {}
-		for _, e in Duos.of(def.category) do
+		for _, e in Duos.ofHero(def) do
 			table.insert(mates, e.duo.who[3 - e.side] .. " (" .. e.duo.name .. ")")
 		end
 		if #mates > 0 then

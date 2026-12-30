@@ -51,7 +51,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - `Shared.Stats`: the one formula for a hero's final numbers, used for fighting and for display.
 - `Shared.*`: rules that server and client both need (`Bulk`, `Duos`, `Collection`, `Guilds`, `Base`, `Arena`, `Smithing`, `Crafting`,
   `PlayerLevel`, `Progress`, `Synergy`, `Rarity`, `Variation`, `Rarest`, `Fit`, `SaveCodec`, `Rng`).
-- `CharacterData`: `Roster` (180 hand-written heroes), `Professions` + `Jobs` (real jobs), `People` (names), `Forge` (builds
+- `CharacterData`: `Roster` (225 hand-written heroes; `FamousPeople` holds 45 of the 51 from history), `Professions` + `Jobs` (real jobs), `People` (names), `Forge` (builds
   heroes from jobs, always the same for the same input), `Factory` (compiles a row), `Characters` (the database).
 - `AbilityData.Ability`: the ability language. Skills, traits, item powers, blessings and boss moves are short strings that
   compile to data; `Describe` turns the same data into text, so descriptions cannot be wrong. Read its header first.
@@ -83,7 +83,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 
 ## Content and numbers
 
-- 27,289 heroes: 180 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
+- 27,334 heroes: 225 hand-written, 26,809 people with real jobs, 300 "Echoes" (generated and labelled as such in the game).
 - 24,842 items, 334 enemies, 50 dungeons, 45 raids, 25,884 recipes.
 - Ten rarities: Common, Uncommon, Rare, Epic, Legendary, Mythic, Divine, Celestial, Transcendent, Secret. A rarer hero always
   starts stronger (`Rarity` budget).
@@ -150,7 +150,11 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   written once a minute, to stay inside the DataStore limits. Last week's rewards can still be claimed.
 - **Guilds** (`Shared.Guilds`): 5,000 coins to found, 30 members, points from normal play, five weekly chests, levels that give
   +1% coins and XP each. One record per guild plus one that reserves its name.
-- **Hero pairs** (`Shared.Duos`): 41 pairs of jobs. Two such heroes on a team strike together now and then.
+- **Hero pairs** (`Shared.Duos`): 41 pairs of jobs and 13 pairs of two exact heroes (`#hero_id`, such as Napoleon and Wellington),
+  which are stronger and are looked for first. Two such heroes on a team strike together now and then.
+- **Road of History** (`Shared.History`, `history.claim`, `Client.HistoryRoad`): eight gifts for meeting people of the category Historical, once per profile:
+  free History Cases, gems, Joan of Arc at 18, Napoleon at 32, Alexander at 40, the last gift at 50 of 51 (the secret one is not needed). Echoes do not count.
+  The History Case holds only the hand-written ones (`only = "authored"`).
 - **Collection** (`Shared.Collection`): a finished set in the Book gives a bonus for good. Not in duels.
 - **Prestige**: a hero at the last cap goes back to level 1 with a star, a new colour and +25% main stats, and keeps gear, skill
   levels and awakening.

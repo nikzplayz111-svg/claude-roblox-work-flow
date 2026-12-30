@@ -10,6 +10,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Ability = require(RS.AbilityData.Ability)
 local Describe = require(RS.AbilityData.Describe)
 local Summons = require(RS.AbilityData.Summons)
+local History = require(RS.Shared.History)
 local Characters = require(RS.CharacterData.Characters)
 local Categories = require(RS.CharacterData.Categories)
 local Forge = require(RS.CharacterData.Forge)
@@ -468,6 +469,35 @@ function Validate.run(echoes: number?): ({ string }, { [string]: any })
 		checkSegs("pair " .. duo.id, duo.segs.dmg)
 		checkSegs("pair " .. duo.id, duo.segs.mag)
 	end
+	for _, duo in Duos.list do
+		if duo.exact then -- the names on the card must be the two heroes it asks for
+			for side = 1, 2 do
+				local def = Characters.get(((next(duo.sides[side]) :: any) or "#"):sub(2))
+				if not def or def.name ~= duo.who[side] then
+					bad("pair " .. duo.id, "wrong hero for " .. duo.who[side])
+				end
+			end
+		end
+	end
+
+	-- the Road of History
+	local before = -1
+	for _, step in History.road do
+		if step.count <= before or step.count > #History.list then
+			bad("history " .. step.id, "cannot be reached in order")
+		end
+		before = step.count
+		if step.hero and not History.counts(Characters.get(step.hero)) then
+			bad("history " .. step.id, "unknown hero")
+		end
+		if not (step.hero or step.cases or step.reward) then
+			bad("history " .. step.id, "pays nothing")
+		end
+		if step.reward then
+			checkBundle("history " .. step.id, step.reward)
+		end
+	end
+
 	for _, cat in Categories.all do
 		if #Duos.of(cat) == 0 then
 			bad("category " .. cat, "has no hero pair")

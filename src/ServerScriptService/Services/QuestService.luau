@@ -8,6 +8,7 @@ local Characters = require(RS.CharacterData.Characters)
 local Rng = require(RS.Shared.Rng)
 local Collection = require(RS.Shared.Collection)
 local Ironman = require(RS.Shared.Ironman)
+local History = require(RS.Shared.History)
 
 local QuestService = { handlers = {} :: { [string]: any }, onBump = nil :: any } -- onBump: GuildService listens here
 
@@ -192,6 +193,38 @@ QuestService.handlers["book.claim"] = function(player: Player, a: any)
 	-- a finished set also helps the whole team for good (see Shared.Collection)
 	local cat = not milestone and id:sub(5) or nil
 	return true, { reward = reward, bonus = cat and Collection.bonus(cat).text or nil }
+end
+
+-- One step of the Road of History (see Shared.History).
+QuestService.handlers["history.claim"] = function(player: Player, a: any)
+	local p = Data.get(player)
+	local step = History.step(a.id)
+	if not step then
+		return false, "Unknown reward."
+	elseif p.claimed[step.id] then
+		return false, "Already claimed."
+	elseif History.found(p.book) < step.count then
+		return false, "Meet more people from history first."
+	end
+	p.claimed[step.id] = true
+	Data.mark(player, "claimed", step.id)
+	local out: any = { cases = step.cases }
+	if step.cases then
+		p.free[History.CASE] = (p.free[History.CASE] or 0) + step.cases
+		Data.mark(player, "free", History.CASE)
+	end
+	if step.hero then
+		local uid, isNew = Economy.addCharacter(player, step.hero, "Normal")
+		out.hero = { uid = uid, id = step.hero, new = isNew or nil }
+		if isNew then
+			QuestService.bump(player, "discover")
+		end
+		QuestService.bump(player, "rarity:" .. Characters.get(step.hero).rarity)
+	end
+	if step.reward then
+		out.reward = Economy.reward(player, step.reward)
+	end
+	return true, out
 end
 
 return QuestService

@@ -74,7 +74,8 @@ sure it matches Studio: other people or sessions may have worked on the place si
 - Roblox's own chat stays on. It starts closed; the button at the top left opens it.
 - Ironman profiles buy nothing, craft nothing, trade nothing and get half the prizes. Passes never count for them.
 - Passes and products on Roblox cannot be deleted once made. Look at the existing ones before creating any.
-- No heroes based on real famous people or brands without their permission, not even with a letter changed.
+- Famous people from history are welcome (the owner asked for them), but only those who died more than 100 years ago, with a true, respectful line about each.
+  No founders of religions, no recent politicians. Living or recently famous people and brands stay out without their permission, not even with a letter changed.
 - Player-written text (guild names) goes through Roblox's text filter before anyone sees it.
 - No cap on heroes. Four items per hero: a weapon, two pieces of gear, one charm.
 - The player must never get stuck: after a loss there is always something that makes them stronger.
@@ -92,9 +93,9 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()` | 145, 60, 50, 5, 54, 66 and 38 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()`, `.history()` | 145, 60, 50, 5, 54, 66, 38 and 15 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
-| `tools/studio/client-check.luau` | 49 modules, none bad |
+| `tools/studio/client-check.luau` | 50 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |
 | Play it, on desktop and on a simulated phone | looks right, console clean |
 
