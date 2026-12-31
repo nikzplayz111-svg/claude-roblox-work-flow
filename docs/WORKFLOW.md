@@ -14,6 +14,8 @@ means equal. If they differ, someone changed the game since the last commit: exp
 
 ## 2. Change
 
+- A bug: first make a check in `Tools.Tests` that fails because of it, then fix it. If the check never failed, it proves nothing.
+- Look for the module that already does the job and extend it. Take the old way out in the same change.
 - Copy `tools/studio/edit.luau` and fill in the replacements. It checks that every search text exists exactly once and that the result
   compiles, before it changes anything. If it reports an error, nothing was changed: fix it and send the whole thing again.
 - New module: `Instance.new("ModuleScript")`, set name and parent, then `UpdateSourceAsync`.
@@ -44,6 +46,8 @@ then from the fourth dungeon on, keeps getting stronger, and never gets stuck.
 
 New server rules get checks in `Tests.more()`: `Bot.new(id)` gives a pretend player and profile, `call(player, "action", args)` goes
 through the real handler, `fakeStore()` stands in for a DataStore (`s.fail = 1` makes the next write fail).
+
+Saves, prizes, money, trades or a new request from the client: also get a second look from a fresh agent, see `docs/REVIEW.md`.
 
 ## 4. Play
 
@@ -115,7 +119,23 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
 - Confirm that `git rev-parse HEAD` equals `git ls-remote origin refs/heads/main`, then tell the owner in plain words what is new, what was
   tested, what was not, and that players only see it once the owner publishes it (File, Publish) and new servers start.
 
+## What to improve first
+
+When the owner asks how to get more players or keep them, work from the top and fix the first weak step before the ones below it:
+
+1. Do people who see the game click on it? (picture and name)
+2. The first minute: something to do, a first reward and a first upgrade, on a phone
+3. How long they stay: always one goal for now, one for a few minutes, one for later
+4. Do they come back the next day, and after a week?
+5. Do they bring friends?
+6. Only then: what they buy. Never sell coins or gems, and never make winning depend on paying.
+
+Use the real numbers on the Creator Hub, not a feeling. The game itself does not report any steps to Roblox yet (no `AnalyticsService`), so it cannot show where
+new players stop.
+
 ## Mistakes already made, so you do not have to
+
+When the same nuisance comes a second time, do not write it down again: build a tool or a check that makes it impossible.
 
 - When the monitor sleeps or Studio is minimized, `screen_capture` and mouse clicks fail with a timeout. Wake the screen, then start the playtest again.
 - Publishing for the owner, only when they ask for it: File, Publish needs real clicks, so it takes full-screen control, which they must approve. Never Publish As.

@@ -7,6 +7,7 @@ repository. This file is loaded at the start of every session. Read the others w
 - `docs/GAME.md`: how the game is put together, system by system, with the numbers that matter
 - `docs/WORKFLOW.md`: how to change, test, save and upload it, step by step
 - `docs/HISTORY.md`: what was asked for and decided, what was turned down, what is still untested
+- `docs/REVIEW.md`: for the reviewer of a risky change (saves, prizes, money, trades, new client requests)
 - `docs/ADDING-JOBS.md`: how to add more real-world jobs as heroes
 - `tools/`: the scripts used in the workflow
 
@@ -107,4 +108,4 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |
 | Play it, on desktop and on a simulated phone | looks right, console clean |
 
-New server rules get a new check in `Tools.Tests`. Run slow checks side by side, and never skip them to save time.
+Risky changes get a second look from a fresh agent with `docs/REVIEW.md`. New server rules get a new check in `Tools.Tests`. Run slow checks side by side, and never skip them to save time.
