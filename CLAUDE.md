@@ -43,7 +43,7 @@ sure it matches Studio: other people or sessions may have worked on the place si
 
 ## Lines not to cross without a clear yes in the chat
 
-- **Publishing the place.** The game is live and public since 28 December 2026 (version 192 went live on 30 December; `docs/WORKFLOW.md` says how to see which). Saving is fine (`save_place` never
+- **Publishing the place.** The game is live and public since 28 December 2026 (version 194 went live on 30 December; `docs/WORKFLOW.md` says how to see which). Saving is fine (`save_place` never
   publishes); players only see what is published.
 - Changing game or account settings (HTTP requests, Studio access to API services, "Allow Mesh / Image APIs"), buying
   anything, downloading files.

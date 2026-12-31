@@ -131,7 +131,7 @@ When the owner asks how to get more players or keep them, work from the top and 
 6. Only then: what they buy. Never sell coins or gems, and never make winning depend on paying.
 
 Use the real numbers on the Creator Hub, not a feeling. For the first minute: Analytics, Funnel, Onboarding shows where new players stop (`Services.FunnelService`).
-It starts with the first version published after 192, and Roblox needs about a day to draw it.
+It started with version 194 (30 December 2026), and Roblox needs about a day to draw it.
 
 ## Mistakes already made, so you do not have to
 

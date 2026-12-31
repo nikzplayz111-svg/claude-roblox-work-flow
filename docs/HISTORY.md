@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 30 December 2026. Place version 192 is **live**: everything up to 69. Number 70 is saved (version 194) but **not published yet**. The owner usually publishes themselves; for 192 they asked Claude to do it.
+As of 30 December 2026. Place version 194 is **live**: everything up to 70. The owner usually publishes themselves; for 192 and 194 they asked Claude to do it.
 The game's Roblox page still says 110 dungeons and has an older description; it is 50.
 
 ## What the owner asked for, in order
