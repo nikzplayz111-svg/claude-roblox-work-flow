@@ -30,7 +30,7 @@ return require(game.ServerScriptService.Tools.Tests).run()        -- 148 checks,
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
 return require(game.ServerScriptService.Tools.Tests).extras()     -- 50 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
-return require(game.ServerScriptService.Tools.Tests).profiles()   -- 77 checks; not at the same time as run()
+return require(game.ServerScriptService.Tools.Tests).profiles()   -- 94 checks; not at the same time as run()
 return require(game.ServerScriptService.Tools.Tests).crafting()   -- 71 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).raids()      -- 38 checks, a few seconds; not at the same time as more() or guildRaid()
 return require(game.ServerScriptService.Tools.Tests).history()    -- 15 checks, at once
@@ -130,8 +130,8 @@ When the owner asks how to get more players or keep them, work from the top and 
 5. Do they bring friends?
 6. Only then: what they buy. Never sell coins or gems, and never make winning depend on paying.
 
-Use the real numbers on the Creator Hub, not a feeling. The game itself does not report any steps to Roblox yet (no `AnalyticsService`), so it cannot show where
-new players stop.
+Use the real numbers on the Creator Hub, not a feeling. For the first minute: Analytics, Funnel, Onboarding shows where new players stop (`Services.FunnelService`).
+It starts with the first version published after 192, and Roblox needs about a day to draw it.
 
 ## Mistakes already made, so you do not have to
 

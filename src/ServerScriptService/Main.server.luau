@@ -19,12 +19,13 @@ local LevelService = require(Services.LevelService)
 local WeeklyService = require(Services.WeeklyService)
 local GuildService = require(Services.GuildService)
 local ProfileService = require(Services.ProfileService)
+local FunnelService = require(Services.FunnelService)
 local Ironman = require(RS.Shared.Ironman)
 local SaveCodec = require(RS.Shared.SaveCodec)
 local Request = RS.Remotes.Request :: RemoteFunction
 
 local handlers: { [string]: any } = {}
-for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService", "ProfileService", "GiftService" } do
+for _, name in { "QuestService", "CaseService", "CharacterService", "InventoryService", "DungeonService", "ShopService", "DuelService", "RaidService", "TradeService", "BoardService", "WeeklyService", "GuildService", "BaseService", "ProfileService", "GiftService", "FunnelService" } do
 	for action, fn in (require :: any)(Services[name]).handlers do
 		assert(not handlers[action], "duplicate handler " .. action)
 		handlers[action] = fn
@@ -96,6 +97,10 @@ Request.OnServerInvoke = function(player: Player, action: any, args: any)
 		LevelService.seen[player] = os.clock()
 	end
 	local ok, success, result = pcall(handlers[action], player, args or {})
+	local counted, why = pcall(FunnelService.check, player) -- must never spoil a request
+	if not counted then
+		warn("[Funnel] " .. tostring(why))
+	end
 	busy[player] = nil
 	local patch = Data.takePatch(player)
 	if not ok then
@@ -143,6 +148,7 @@ local function leave(player: Player)
 	buckets[player], busy[player], Economy.passes[player], LevelService.seen[player] = nil, nil, nil, nil
 	Economy.policy[player] = nil
 	ProfileService.cleanup(player)
+	FunnelService.cleanup(player)
 end
 
 ShopService.start()

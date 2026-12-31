@@ -102,7 +102,7 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 
 | Check | Expect |
 | --- | --- |
-| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()`, `.history()`, `.gear()`, `.anime()`, `.puppets()` | 148, 60, 50, 5, 77, 71, 38, 15, 9, 7 and 3 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
+| `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()`, `.history()`, `.gear()`, `.anime()`, `.puppets()` | 148, 60, 50, 5, 94, 71, 38, 15, 9, 7 and 3 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
 | `tools/studio/client-check.luau` | 51 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |

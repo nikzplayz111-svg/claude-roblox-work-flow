@@ -40,6 +40,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 | `Services.QuestService` | Counts events (`bump`), pays quests, achievements, book and login rewards. Guild points listen here through `onBump` |
 | `Services.LevelService` | The player's own level |
 | `Services.GiftService` | Presents from the owner (`LIST`: gift id, user id, cases). With a user id: for that player, once, never in an ironman profile. Without one: for everybody, once in every profile, half in an ironman one. `everybody25` gives 25 Everyone Cases |
+| `Services.FunnelService` | Tells Roblox how far each brand-new player gets (Creator Hub, Analytics, Funnel). Nine steps: joined, game loaded, pressed PLAY, opened a case, put a hero on the team, entered a dungeon, ended a run, equipped an item, entered a hidden dungeon. The server reads them from the profile; `funnel` in the profile is the last one reported. Players from before are never counted. Does nothing in Studio |
 | `Services.ProfileService` | Several profiles per account: list, open, new |
 | `Services.ShopService` | Shop, coin and gem swaps, settings, game passes |
 | `Combat.UnitBuilder` | Turns heroes and enemies into fighters |

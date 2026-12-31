@@ -11,6 +11,7 @@ local DungeonService = require(script.Parent.DungeonService)
 local TradeService = require(script.Parent.TradeService)
 local GuildService = require(script.Parent.GuildService)
 local GiftService = require(script.Parent.GiftService)
+local FunnelService = require(script.Parent.FunnelService)
 local Config = require(RS.Shared.Config)
 local Ironman = require(RS.Shared.Ironman)
 local Quests = require(RS.QuestData.Quests)
@@ -24,7 +25,8 @@ local PAUSE = 4
 -- Right after a profile is opened, new or old.
 function ProfileService.begin(player: Player)
 	local p = Data.get(player)
-	if not p.started then
+	local fresh = not p.started
+	if fresh then
 		p.started = true
 		for _, id in Config.STARTER_CASES do
 			p.free[id] = 1
@@ -45,6 +47,7 @@ function ProfileService.begin(player: Player)
 			end
 		end
 	end
+	FunnelService.begin(player, fresh and p.tutorial == 0) -- heroes on another profile: not a new player
 	GiftService.deliver(player)
 	QuestService.refresh(player)
 end

@@ -546,6 +546,14 @@ end
 function Guide.start()
 	make()
 	Guide.follow()
+	if (State.p.funnel or 0) > 0 then -- a first visit: the server counts how far new players get
+		task.spawn(function()
+			while App.current == nil or App.current == "Title" do
+				task.wait(0.1)
+			end
+			State.request("play", nil, true)
+		end)
+	end
 	task.spawn(function()
 		local calm = 0
 		while true do

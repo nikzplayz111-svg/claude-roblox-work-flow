@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 30 December 2026. Place version 192 is **live**: everything up to 69. The owner usually publishes themselves; for 192 they asked Claude to do it.
+As of 30 December 2026. Place version 192 is **live**: everything up to 69. Number 70 is saved (version 194) but **not published yet**. The owner usually publishes themselves; for 192 they asked Claude to do it.
 The game's Roblox page still says 110 dungeons and has an older description; it is 50.
 
 ## What the owner asked for, in order
@@ -105,6 +105,8 @@ The game's Roblox page still says 110 dungeons and has an older description; it 
 68. "For everybody who joins the game, give them 25 free cases." So: 25 Everyone Cases once in every profile, for old and new players (`everybody25` in `GiftService`; an ironman profile gets 12). It stays on
     for future players until the entry is taken out. The cases screen opens all free ones with one button. Not tested: real saving on live servers, a real phone.
 69. "Remake the title in the game to everything pixel too." So: the start screen, loading screen and home header say EVERYTHING PIXEL, with a sword behind the word PIXEL. `Config.STORE_NAME` keeps its old name, or all saves would be lost.
+70. A page with tips for AI agents, "learn from this and incorporate it". Taken over: `docs/REVIEW.md`, a failing check before a fix, what to improve first. Not taken over: joining their server, their
+    add-ons, a new game every day. Then, on the owner's yes: `Services.FunnelService` shows on the Creator Hub where new players stop. Not tested: Roblox receiving it, that only works in the live game.
 
 ## Ideas that were offered but not approved
 

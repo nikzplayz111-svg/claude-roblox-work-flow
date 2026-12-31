@@ -1721,6 +1721,91 @@ function Tests.profiles()
 		table.move(kept, 1, #kept, 1, Gifts.list)
 	end
 
+	-- how far new players get
+	do
+		local Funnel = require(Services.FunnelService)
+		local Eco = require(Services.EconomyService)
+		local real, sent = Funnel.send, {}
+		Funnel.send = function(_, step, name)
+			assert(type(name) == "string")
+			table.insert(sent, step)
+		end
+		local function said(list)
+			local same = table.concat(sent, " ") == list
+			table.clear(sent)
+			return same
+		end
+		local function leave(who)
+			Data.release(who)
+			Funnel.cleanup(who)
+		end
+		local n, np = enter(681)
+		check("a first visit is counted", said("1") and np.funnel == 1)
+		Funnel.check(n)
+		Funnel.check(n)
+		check("each step is reported once", said("2") and np.funnel == 2)
+		call(n, "play")
+		Funnel.check(n)
+		check("PLAY is a step", said("3"))
+		local uid = Eco.addCharacter(n, "theo", "Normal")
+		uid = type(uid) == "string" and uid or next(np.chars)
+		Funnel.check(n)
+		check("a hero is a step", said("4"))
+		leave(n)
+		n, np = enter(681)
+		Funnel.check(n)
+		check("the next visit carries on, nothing twice", said("") and np.funnel == 4)
+		check("another profile carries on too", change(n, "profile.new", { slot = 2 }) and said("") and Data.get(n).funnel == 4 and change(n, "profile.open", { slot = 1 }) and said(""))
+		np = Data.get(n)
+		np.teams[np.team].slots[1] = uid
+		Funnel.check(n)
+		check("a team is a step", said("5"))
+		Dungeon._runs[n] = { dungeon = {} }
+		Funnel.check(n)
+		check("so is going in", said("6"))
+		Dungeon._runs[n] = nil
+		np.stats.runs = 1
+		Funnel.check(n)
+		check("so is the end of a run", said("7"))
+		np.stats.hiddenruns = 1
+		Funnel.check(n)
+		check("no step is claimed for one that was skipped", said(""))
+		np.stats.hiddenruns = nil
+		np.stats.equips = 1
+		Funnel.check(n)
+		check("equipping is a step", said("8"))
+		Dungeon._runs[n] = { dungeon = { land = "forest" }, mode = "raid" }
+		Funnel.check(n)
+		check("a raid is no hidden dungeon", said(""))
+		Dungeon._runs[n] = { dungeon = { land = "forest" } }
+		Funnel.check(n)
+		Dungeon._runs[n] = nil
+		check("a hidden dungeon is the last", said("9") and #Funnel.steps == 9)
+		Funnel.check(n)
+		leave(n)
+		n, np = enter(681)
+		Funnel.check(n)
+		check("then it is over for good", said("") and np.funnel == 9)
+		change(n, "profile.new", { slot = 3 })
+		Funnel.check(n)
+		check("also in a new profile", said("") and Data.get(n).funnel == 0)
+		leave(n)
+		s.data.User_682 = { data = Data._newProfile() }
+		s.data.User_682.data.started, s.data.User_682.data.funnel = true, nil
+		n, np = enter(682)
+		call(n, "play")
+		Funnel.check(n)
+		check("players from before are not counted", said("") and np.funnel == 0)
+		leave(n)
+		-- the server crashed before their new profile was ever saved
+		s.data.Slots_683 = { active = 2, info = { ["1"] = { level = 9, heroes = 12, floor = 0, iron = false, t = 0 } }, receipts = {} }
+		n, np = enter(683)
+		Funnel.check(n)
+		check("nor when their new profile was lost", said("") and np.funnel == 0 and Data.slot(n) == 2)
+		leave(n)
+		Funnel.send = real
+	end
+
 	-- making and changing profiles
 	local g, p = enter(601)
 	p.coins = 777
