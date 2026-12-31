@@ -1,4 +1,4 @@
-# Pixel Raid
+# Everything Pixel
 
 A pixel-art dungeon collector for Roblox. Open cases, collect heroes, build a team of five,
 and watch them fight through dungeons for loot. All the code of the game is in this repository.
@@ -30,11 +30,11 @@ and watch them fight through dungeons for loot. All the code of the game is in t
 ## Working on it with Claude on another computer
 
 1. Install the Claude app, Roblox Studio and [Git](https://git-scm.com/downloads), and sign in to each.
-2. Open **Pixel Raid** in Studio. In Studio's Assistant settings, turn on the MCP server, so Claude can reach the game.
+2. Open **Everything Pixel** in Studio. In Studio's Assistant settings, turn on the MCP server, so Claude can reach the game.
 3. In the Claude app, start a new Code session and send this:
 
    > Clone https://github.com/nikzplayz111-svg/claude-roblox-work-flow into a new folder, read CLAUDE.md and the docs folder, then
-   > check that you can reach Pixel Raid in Roblox Studio.
+   > check that you can reach Everything Pixel in Roblox Studio.
 
 [CLAUDE.md](CLAUDE.md) and the [docs](docs) folder explain the game, how updates are made, and what was decided so far.
 

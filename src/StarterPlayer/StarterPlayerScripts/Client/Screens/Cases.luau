@@ -69,7 +69,7 @@ local function openButton(parent: Instance, at: { any }, case: any, n: number, n
 		end
 	end })
 	local ink = primary and not short and Theme.ink or Theme.text
-	UI.text(b.body, name == "OpenMore" and "OPEN " .. n .. " MORE" or name == "OpenMax" and "MAX x" .. n or "OPEN " .. n, { 0, 6, 0, 14 }, { font = "title", size = width < 110 and 8 or 11, align = "c", color = ink })
+	UI.text(b.body, name == "OpenMore" and "OPEN " .. n .. " MORE" or name == "OpenMax" and (price == 0 and "ALL x" or "MAX x") .. n or "OPEN " .. n, { 0, 6, 0, 14 }, { font = "title", size = width < 110 and 8 or 11, align = "c", color = ink })
 	if price == 0 then
 		UI.text(b.body, "FREE", { 0, 24, 0, 16 }, { font = "bold", size = 17, align = "c", color = ink })
 	else
@@ -666,10 +666,12 @@ function Screen.build(ctx: any, params: any)
 					open(ctx, case, n)
 				end)
 			end
-			local most = math.max(affordable(case), 1)
+			-- free ones first, all in one go and without spending a coin
+			local free = math.min(State.p.free[case.id] or 0, Config.MAX_OPEN_AT_ONCE)
+			local most = free > 1 and free or math.max(affordable(case), 1)
 			openButton(box, { 12 + 3 * (bw + 6), -12, bw, 48 }, case, most, "OpenMax", function()
 				local price = case.price * math.max(most - (State.p.free[case.id] or 0), 0)
-				if UI.confirm({ title = "OPEN " .. most .. " CASES?", text = "This opens " .. most .. " of the " .. case.name .. " at once and costs " .. UI.short(price) .. " " .. Theme.currency[case.currency].name:lower() .. "." .. (most == Config.MAX_OPEN_AT_ONCE and " That is the most you can open in one go." or ""), yes = "OPEN " .. most }) then
+				if price == 0 or UI.confirm({ title = "OPEN " .. most .. " CASES?", text = "This opens " .. most .. " of the " .. case.name .. " at once and costs " .. UI.short(price) .. " " .. Theme.currency[case.currency].name:lower() .. "." .. (most == Config.MAX_OPEN_AT_ONCE and " That is the most you can open in one go." or ""), yes = "OPEN " .. most }) then
 					open(ctx, case, most)
 				end
 			end)

@@ -24,7 +24,7 @@ local Quests = require(RS.QuestData.Quests)
 local Ironman = require(RS.Shared.Ironman)
 local History = require(RS.Shared.History)
 
-local Home = { title = "PIXEL RAID", song = "menu" }
+local Home = { title = "EVERYTHING PIXEL", song = "menu" }
 
 local NAV = {
 	{ "Characters", "HEROES & TEAM", "team", 0x4FA4F7 }, { "Book", "BOOK", "book", 0xB36BF2 }, { "Bag", "BAG", "bag", 0xC98F55 },

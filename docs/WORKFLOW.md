@@ -28,7 +28,7 @@ return require(game.ServerScriptService.Tools.Tests).run()        -- 148 checks,
 return require(game.ServerScriptService.Tools.Tests).more()       -- 60 checks, 1 s
 return require(game.ServerScriptService.Tools.Tests).extras()     -- 50 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).guildRaid()  -- 5 checks, up to 50 s
-return require(game.ServerScriptService.Tools.Tests).profiles()   -- 69 checks; not at the same time as run()
+return require(game.ServerScriptService.Tools.Tests).profiles()   -- 77 checks; not at the same time as run()
 return require(game.ServerScriptService.Tools.Tests).crafting()   -- 71 checks, a few seconds
 return require(game.ServerScriptService.Tools.Tests).raids()      -- 38 checks, a few seconds; not at the same time as more() or guildRaid()
 return require(game.ServerScriptService.Tools.Tests).history()    -- 15 checks, at once
@@ -117,6 +117,8 @@ File names: Script `.server.luau`, LocalScript `.client.luau`, ModuleScript `.lu
 
 ## Mistakes already made, so you do not have to
 
+- When the monitor sleeps or Studio is minimized, `screen_capture` and mouse clicks fail with a timeout. Wake the screen, then start the playtest again.
+- Publishing for the owner, only when they ask for it: File, Publish needs real clicks, so it takes full-screen control, which they must approve. Never Publish As.
 - What is live: ask Open Cloud for `/assets/v1/assets/<place id>/versions`; the entry with `"published": true` is what players see. Do not guess it from the notes.
 - `Duos.luau` has a comment that ends before the list does. Add new pairs before the `]]` that closes `ROWS`, not the first one in the file.
 - Code run with `execute_luau` in the Client gets its own copies of the modules. Calling `App.go` there fails and puts an error in the console that is not the game's.

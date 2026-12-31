@@ -22,7 +22,7 @@ local Art = require(RS.UIAssets.TitleArt)
 local Characters = require(RS.CharacterData.Characters)
 local Level = require(RS.Shared.PlayerLevel)
 
-local Screen = { title = "PIXEL RAID", bare = true, song = "menu" }
+local Screen = { title = "EVERYTHING PIXEL", bare = true, song = "menu" }
 local hex = Theme.hex
 
 local COOK = "s1 hair=ponytail:white hat=chef top=uniform held=pan c=red/gold"
@@ -226,8 +226,8 @@ function Screen.build(ctx: any, params: any)
 	for i, part in Art.logo() do
 		local label = picture(logo, "logo" .. i, function()
 			return part.grid
-		end, i == 4 and 1 or 2)
-		parts[i] = { label = label, x = part.x, y = part.y, when = i == 1 and WORDS or i == 4 and SWORD or WORDS + 0.24, landed = false }
+		end, part.side and 1 or 2)
+		parts[i] = { label = label, x = part.x, y = part.y, w = part.grid.w, side = part.side, when = part.side and SWORD or WORDS + (i - 1) * 0.24, landed = false }
 	end
 
 	local flash = UI.new("Frame", stage, { Name = "Flash", Size = UDim2.fromScale(1, 1), BackgroundColor3 = hex(0xFFF6DC), BackgroundTransparency = 1, ZIndex = 40 })
@@ -287,30 +287,35 @@ function Screen.build(ctx: any, params: any)
 			c.label.Position = at(x, c.y - view * 0.3)
 		end
 
-		-- the title: two words drop, then the sword goes in
+		-- the title: two words drop, then the sword goes in from the side
 		for i, l in parts do
 			local k = (t - l.when) / 0.2
-			local y = 0
+			local x, y = 0, 0
 			if k < 1 then
-				y = -(1 - math.clamp(k, 0, 1) ^ 2) * (ly + 60)
+				local left = 1 - math.clamp(k, 0, 1) ^ 2
+				if l.side then
+					x = -left * (lx + l.w)
+				else
+					y = -left * (ly + 70)
+				end
 			elseif not l.landed then
 				l.landed = true
 				if not quiet then
-					shake = i == 4 and 3 or 1.5
-					if i == 4 then
+					shake = l.side and 3 or 1.5
+					if l.side then
 						Sfx.play("slash", 0.8, 2)
 						Sfx.play("heavy", 0.8, 1.4)
-						UI.burst(stage, (lx + l.x + 11) * q, (ly + 46) * q, hex(0xF4F8F6), 14, 260)
-					elseif i ~= 3 then
+						UI.burst(stage, (lx + l.x + l.w - 6) * q, (ly + l.y + 11) * q, hex(0xF4F8F6), 14, 260)
+					else
 						Sfx.play("land", 0.75 + i * 0.1, 1.5)
 					end
 				end
-			elseif i ~= 4 then
+			elseif not l.side then
 				local b = t - SWORD - 0.2 -- the words jump when the sword hits
 				y = b > 0 and b < 0.06 and 1 or b >= 0.06 and b < 0.14 and -2 or 0
 			end
 			l.label.Visible = k > 0
-			l.label.Position = at(l.x, l.y + y)
+			l.label.Position = at(l.x + x, l.y + y)
 		end
 		logo.Position = at(lx, ly - (leaving and view * 1.2 or 0))
 

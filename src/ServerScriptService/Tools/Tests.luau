@@ -1665,6 +1665,32 @@ function Tests.profiles()
 			end
 			return true
 		end)())
+		-- the present for everybody
+		local new, np = enter(675)
+		local starters = 0
+		for _, n in np.free do
+			starters += n
+		end
+		check("everybody gets 25 free cases", np.free.everyone == 25 and np.gifts.everybody25 == 1 and starters == 25 + #Config.STARTER_CASES and Cases.isUnlocked(np.cleared, "everyone"))
+		local told, what = call(new, "gift.open")
+		check("and is told so", told and what.lines[1] == "25 free Everyone Cases" and what.case == "everyone")
+		local opened, got = call(new, "case.open", { id = "everyone", n = 25 })
+		check("they cost nothing", opened and #got.results == 25 and np.free.everyone == 0 and np.coins == Config.START_COINS)
+		check("another profile gets its own", change(new, "profile.new", { slot = 2 }) and Data.get(new).free.everyone == 25)
+		check("going back brings no more", change(new, "profile.open", { slot = 1 }) and Data.get(new).free.everyone == 0 and Data.get(new).gifts.everybody25 == 2)
+		check("an ironman gets half", change(new, "profile.new", { slot = 3, iron = true }) and Data.get(new).free.everyone == 12 and select(2, call(new, "gift.open")).lines[1] == "12 free Everyone Cases")
+		Data.release(new)
+		new, np = enter(675)
+		check("nor does joining again", np.iron and np.free.everyone == 12 and np.gifts.everybody25 == 2)
+		change(new, "profile.open", { slot = 1 })
+		np = Data.get(new)
+		np.gifts, np.free = {}, {}
+		Data.release(new)
+		new, np = enter(675)
+		check("players from before get it too", np.free.everyone == 25 and np.free.sports == nil)
+		Data.release(new)
+
+		table.clear(Gifts.list) -- from here on only the presents for one player
 		table.insert(Gifts.list, { id = "t1", user = 671, cases = { history = 100 } })
 		table.insert(Gifts.list, { id = "t1b", user = 672, cases = { history = 100 } })
 		local a, ap = enter(671)

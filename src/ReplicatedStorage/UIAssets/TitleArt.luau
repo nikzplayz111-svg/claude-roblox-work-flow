@@ -62,6 +62,29 @@ local function double(g: Grid): Grid
 	return out
 end
 
+-- Three times as large, corners rounded off the same way (Scale3x).
+local function triple(g: Grid): Grid
+	local out = blank(g.w * 3, g.h * 3)
+	for y = 0, g.h - 1 do
+		for x = 0, g.w - 1 do
+			local a, b, c = get(g, x - 1, y - 1), get(g, x, y - 1), get(g, x + 1, y - 1)
+			local d, e, f = get(g, x - 1, y), get(g, x, y), get(g, x + 1, y)
+			local i, j, k = get(g, x - 1, y + 1), get(g, x, y + 1), get(g, x + 1, y + 1)
+			local db, bf = d == b and b ~= f and d ~= j, b == f and b ~= d and f ~= j
+			local dj, jf = d == j and d ~= b and j ~= f, j == f and d ~= j and b ~= f
+			local cells = {
+				db and d or e, (db and e ~= c or bf and e ~= a) and b or e, bf and f or e,
+				(db and e ~= i or dj and e ~= a) and d or e, e, (bf and e ~= k or jf and e ~= c) and f or e,
+				dj and d or e, (dj and e ~= k or jf and e ~= i) and j or e, jf and f or e,
+			}
+			for n, v in cells do
+				set(out, x * 3 + (n - 1) % 3, y * 3 + (n - 1) // 3, v)
+			end
+		end
+	end
+	return out
+end
+
 -- the title --------------------------------------------------------------------------------
 local GLYPHS: { [string]: { string } } = {
 	P = { "#####.", "##..##", "##..##", "#####.", "##....", "##....", "##...." },
@@ -70,14 +93,19 @@ local GLYPHS: { [string]: { string } } = {
 	E = { "######", "##....", "##....", "####..", "##....", "##....", "######" },
 	L = { "##....", "##....", "##....", "##....", "##....", "##..##", "######" },
 	R = { "#####.", "##..##", "##..##", "#####.", "####..", "##.##.", "##..##" },
-	A = { "..##..", ".####.", "##..##", "##..##", "######", "##..##", "##..##" },
-	D = { "####..", "##.##.", "##..##", "##..##", "##..##", "##.##.", "####.." },
+	V = { "##..##", "##..##", "##..##", "##..##", "##..##", ".####.", "..##.." },
+	Y = { "##..##", "##..##", "##..##", ".####.", "..##..", "..##..", "..##.." },
+	T = { "######", "..##..", "..##..", "..##..", "..##..", "..##..", "..##.." },
+	H = { "##...##", "##...##", "##...##", "#######", "##...##", "##...##", "##...##" },
+	N = { "##...##", "###..##", "####.##", "#######", "##.####", "##..###", "##...##" },
+	G = { ".#####", "##....", "##....", "##.###", "##..##", "##..##", ".#####" },
 }
 local PALE = { face = 0xF6E9C6, top = 0xFFFFFF, low = 0xDDBF86, side = 0x9A6238 }
 local RED = { face = 0xDE4F2B, top = 0xFF9A5C, low = 0xB03A22, side = 0x6E2219 }
 
 -- A word cut from thick board: face, light along the top edge, shade along the bottom, a side below, ink around.
-local function word(text: string, tone: any, seed: number): Grid
+-- size: how many pixels one square of GLYPHS becomes, 3 or 4.
+local function word(text: string, tone: any, seed: number, size: number): Grid
 	local cells = 0
 	for i = 1, #text do
 		cells += #GLYPHS[text:sub(i, i)][1] + (i > 1 and 1 or 0)
@@ -95,7 +123,7 @@ local function word(text: string, tone: any, seed: number): Grid
 		end
 		at += #rows[1] + 1
 	end
-	local big = double(double(small))
+	local big = size == 3 and triple(small) or double(double(small))
 	local rng = Random.new(seed)
 	for _ = 1, #text * 2 do -- chips out of the edges
 		local x, y = rng:NextInteger(0, big.w - 1), rng:NextInteger(0, big.h - 1)
@@ -104,7 +132,7 @@ local function word(text: string, tone: any, seed: number): Grid
 			set(big, x + 1, y, -1)
 		end
 	end
-	local SIDE, RIM = 4, 2
+	local SIDE, RIM = size, 2
 	local out = blank(big.w + RIM * 2, big.h + SIDE + RIM * 2)
 	local function solid(x: number, y: number): boolean
 		for k = 0, SIDE do
@@ -141,25 +169,25 @@ local function word(text: string, tone: any, seed: number): Grid
 	return out
 end
 
--- The I of RAID is a sword stuck in from above.
-local function sword(): Grid
-	local g = blank(23, 47)
+-- A long sword lying flat, handle on the left. PIXEL is stuck on it.
+local function sword(w: number): Grid
+	local g = blank(w, 23)
 	local m = 11
-	box(g, m - 2, 1, 5, 3, 0xE8A72C) -- pommel
-	box(g, m - 1, 1, 3, 1, 0xFFE38A)
-	for y = 4, 11 do -- grip
-		box(g, m - 1, y, 3, 1, y % 2 == 0 and 0x8A4B2A or 0x5E301C)
+	box(g, 1, m - 2, 3, 5, 0xE8A72C) -- pommel
+	box(g, 1, m - 2, 3, 1, 0xFFE38A)
+	for x = 4, 11 do -- grip
+		box(g, x, m - 1, 1, 3, x % 2 == 0 and 0x8A4B2A or 0x5E301C)
 	end
-	box(g, 2, 12, 19, 4, 0xE8A72C) -- guard
-	box(g, 2, 12, 19, 1, 0xFFE38A)
-	box(g, 2, 15, 19, 1, 0xA86A1C)
-	box(g, 1, 13, 1, 4, 0xE8A72C)
-	box(g, 21, 13, 1, 4, 0xE8A72C)
-	box(g, m - 1, 12, 3, 3, 0xDE4F2B)
-	for y = 16, 45 do -- blade
-		local half = y < 40 and 3 or math.max(3 - math.floor((y - 39) / 2), 0)
-		for x = -half, half do
-			set(g, m + x, y, x < 0 and 0xF4F8F6 or x == 0 and 0xC9D6D6 or 0x93A8AC)
+	box(g, 12, 2, 4, 19, 0xE8A72C) -- guard
+	box(g, 12, 2, 1, 19, 0xFFE38A)
+	box(g, 15, 2, 1, 19, 0xA86A1C)
+	box(g, 13, 1, 4, 1, 0xE8A72C)
+	box(g, 13, 21, 4, 1, 0xE8A72C)
+	box(g, 12, m - 1, 3, 3, 0xDE4F2B)
+	for x = 16, w - 2 do -- blade
+		local half = math.min(3, math.floor((w - 1 - x) / 2))
+		for y = -half, half do
+			set(g, x, m + y, y < 0 and 0xF4F8F6 or y == 0 and 0xC9D6D6 or 0x93A8AC)
 		end
 	end
 	local out = blank(g.w, g.h)
@@ -181,14 +209,14 @@ local function sword(): Grid
 	return out
 end
 
--- PIXEL, RA and D, and the sword between them. x and y are inside a title of Art.LOGO size.
-Art.LOGO = { w = 246, h = 50 }
-function Art.logo(): { { grid: Grid, x: number, y: number } }
+-- EVERYTHING over PIXEL, and the sword through PIXEL. x and y are inside a title of Art.LOGO size.
+-- side: slides in from the left, behind the words; the others drop.
+Art.LOGO = { w = 211, h = 61 }
+function Art.logo(): { { grid: Grid, x: number, y: number, side: boolean? } }
 	return {
-		{ grid = word("PIXEL", PALE, 5), x = 0, y = 9 },
-		{ grid = word("RA", RED, 9), x = 138, y = 9 },
-		{ grid = word("D", RED, 4), x = 218, y = 9 },
-		{ grid = sword(), x = 194, y = 0 },
+		{ grid = word("EVERYTHING", PALE, 5, 3), x = 0, y = 0 },
+		{ grid = word("PIXEL", RED, 9, 4), x = 39, y = 25 },
+		{ grid = sword(207), x = 2, y = 30, side = true },
 	}
 end
 

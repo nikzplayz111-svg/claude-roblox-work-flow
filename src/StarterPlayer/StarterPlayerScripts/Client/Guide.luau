@@ -51,7 +51,10 @@ local function openHint(say: string): Hint
 	return { on = function()
 		local id = freeCase()
 		-- App.shown is the case that is open on the shelf
-		return id and App.shown ~= id and id or "Open1"
+		if id and App.shown ~= id then
+			return id
+		end
+		return id and State.p.free[id] > 1 and "OpenMax" or "Open1" -- many free ones: all at once
 	end, say = say }
 end
 

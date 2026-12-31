@@ -39,7 +39,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 | `Services.BoardService` | Leaderboards (OrderedDataStores) |
 | `Services.QuestService` | Counts events (`bump`), pays quests, achievements, book and login rewards. Guild points listen here through `onBump` |
 | `Services.LevelService` | The player's own level |
-| `Services.GiftService` | Presents from the owner to single players (`LIST`: gift id, user id, cases). Once each, never in an ironman profile |
+| `Services.GiftService` | Presents from the owner (`LIST`: gift id, user id, cases). With a user id: for that player, once, never in an ironman profile. Without one: for everybody, once in every profile, half in an ironman one. `everybody25` gives 25 Everyone Cases |
 | `Services.ProfileService` | Several profiles per account: list, open, new |
 | `Services.ShopService` | Shop, coin and gem swaps, settings, game passes |
 | `Combat.UnitBuilder` | Turns heroes and enemies into fighters |

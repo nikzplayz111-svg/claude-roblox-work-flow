@@ -38,7 +38,7 @@ local Theme = require(script.Parent.Theme)
 UI.start()
 local splash = UI.frame(UI.screenLayer, { 0, 0, 0, 0 }, Theme.night)
 UI.wall(splash)
-UI.text(splash, "PIXEL RAID", { 0, UI.H / 2 - 40, 0, 34 }, { font = "title", size = 28, align = "c", color = Theme.gold, stroke = 3 })
+UI.text(splash, "EVERYTHING PIXEL", { 0, UI.H / 2 - 40, 0, 34 }, { font = "title", size = 28, align = "c", color = Theme.gold, stroke = 3 })
 local bar = UI.bar(splash, { "c", UI.H / 2 + 30, 260, 16 }, Theme.gold, 0.1)
 local first = playerGui:FindFirstChild("Splash")
 if first then

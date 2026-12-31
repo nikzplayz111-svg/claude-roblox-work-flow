@@ -1,7 +1,6 @@
 # What was asked for, decided and left open
 
-As of 29 December 2026. Place version 156 is **live**: everything up to 53 (the history update). The owner publishes themselves.
-Everything from 54 on is saved (version 188) but **not published yet**.
+As of 30 December 2026. Place version 192 is **live**: everything up to 69. The owner usually publishes themselves; for 192 they asked Claude to do it.
 The game's Roblox page still says 110 dungeons and has an older description; it is 50.
 
 ## What the owner asked for, in order
@@ -22,7 +21,7 @@ The game's Roblox page still says 110 dungeons and has an older description; it 
     hand-like frames, because the old ones looked generic.
 14. Low effects button, cleaner fights, bulk selling, hero pairs, boss of the week, prestige, collection bonuses, guilds, bases.
 15. A camera that zooms in and follows the fight.
-16. The name on every screen is Pixel Raid. Earlier names were Everything Pixel and Pixel Dungeon Collector. `Config.STORE_NAME` keeps
+16. The name on every screen was Pixel Raid until 69, when it became Everything Pixel (again). Another earlier name was Pixel Dungeon Collector. `Config.STORE_NAME` keeps
     its old value on purpose, because saves depend on it.
 17. "Make the game really good, keep players engaged": 12 new blessings in tiers, harder fights for double loot, dungeon stars, 16 more
     goals, a bonus for all three daily quests, daily gifts that wait. Fixed: leaving right after beating a boss lost the clear, treasure
@@ -103,6 +102,9 @@ The game's Roblox page still says 110 dungeons and has an older description; it 
 66. "Make all characters and items slightly less pixelated and more detailed." Built, seen, and turned down: "It looks kinda ass, revert the changes." Everything looks as before. **Do not make the art finer again.**
 67. "Instead, make the fighting and movement animations even better." So: characters are puppets now. Legs step, kick and tuck, arms reach, bodies bend, capes, tails and wings swing, every kind of creature has its own way
     of moving, dashes leave pale copies, the fallen are thrown on their backs, winners cheer in four ways. Home and the start screen use the same movement. Standing still they look exactly as before.
+68. "For everybody who joins the game, give them 25 free cases." So: 25 Everyone Cases once in every profile, for old and new players (`everybody25` in `GiftService`; an ironman profile gets 12). It stays on
+    for future players until the entry is taken out. The cases screen opens all free ones with one button. Not tested: real saving on live servers, a real phone.
+69. "Remake the title in the game to everything pixel too." So: the start screen, loading screen and home header say EVERYTHING PIXEL, with a sword behind the word PIXEL. `Config.STORE_NAME` keeps its old name, or all saves would be lost.
 
 ## Ideas that were offered but not approved
 

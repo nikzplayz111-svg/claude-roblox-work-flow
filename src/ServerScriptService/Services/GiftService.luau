@@ -1,16 +1,22 @@
 --!strict
 --[[
-	Presents the owner gives to single players. Each one arrives by itself the next time that player
-	joins, once, in their first normal profile (never in an ironman one). The profile remembers it
-	in `gifts`: 1 = arrived, 2 = the player has seen the message.
+	Presents the owner gives to one player or to everybody. Each one arrives by itself the next time
+	the player joins, once. The profile remembers it in `gifts`: 1 = arrived, 2 = the player has seen
+	the message.
+	- For one player (with `user`): in their first normal profile, never in an ironman one.
+	- For everybody (without `user`): in every profile, new ones too. An ironman gets half, as always.
 	Add new ones to LIST. Never change or reuse an id: whoever has it would miss it or get it twice.
 ]]
 local Data = require(script.Parent.DataService)
-local Cases = require(game:GetService("ReplicatedStorage").CaseData.Cases)
+local RS = game:GetService("ReplicatedStorage")
+local Cases = require(RS.CaseData.Cases)
+local Ironman = require(RS.Shared.Ironman)
 
--- user = the player's Roblox id, cases = { [case id] = how many free openings }
-local LIST: { { id: string, user: number, cases: { [string]: number } } } = {
+type Gift = { id: string, user: number?, cases: { [string]: number } }
+-- user = the player's Roblox id, or nothing for everybody. cases = { [case id] = how many free openings }
+local LIST: { Gift } = {
 	{ id = "history100", user = 2274515257, cases = { history = 100 } },
+	{ id = "everybody25", cases = { everyone = 25 } },
 }
 
 local GiftService = { handlers = {} :: { [string]: any }, list = LIST }
@@ -30,13 +36,21 @@ local function rightProfile(player: Player, p: any): boolean
 	return true
 end
 
+local function isFor(player: Player, p: any, gift: Gift): boolean
+	return gift.user == nil or gift.user == player.UserId and rightProfile(player, p)
+end
+
+local function share(p: any, n: number): number
+	return p.iron and math.max(math.floor(n * Ironman.SHARE), 1) or n
+end
+
 function GiftService.deliver(player: Player)
 	local p = Data.get(player)
 	for _, gift in LIST do
-		if gift.user == player.UserId and not p.gifts[gift.id] and rightProfile(player, p) then
+		if not p.gifts[gift.id] and isFor(player, p, gift) then
 			p.gifts[gift.id] = 1
 			for id, n in gift.cases do
-				p.free[id] = (p.free[id] or 0) + n
+				p.free[id] = (p.free[id] or 0) + share(p, n)
 			end
 			Data.mark(player, "gifts")
 			Data.mark(player, "free")
@@ -52,7 +66,8 @@ GiftService.handlers["gift.open"] = function(player: Player)
 	for _, gift in LIST do
 		if p.gifts[gift.id] == 1 then
 			p.gifts[gift.id] = 2
-			for id, n in gift.cases do
+			for id, whole in gift.cases do
+				local n = share(p, whole)
 				table.insert(lines, n .. " free " .. Cases.byId[id].name .. (n == 1 and "" or "s"))
 				case = case or id
 			end
