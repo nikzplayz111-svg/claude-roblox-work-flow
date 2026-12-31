@@ -65,6 +65,7 @@ end
 local function settings()
 	local s = State.p.settings
 	Sfx.sfx, Sfx.music, UI.motion = s.sfxOn == false and 0 or s.sfx / 10, s.musicOn == false and 0 or s.music / 10, s.motion
+	Sfx.buzzing = s.motion
 	UI.low = s.low == true -- fewer effects, for weak devices
 	Sfx.refresh()
 end

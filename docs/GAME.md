@@ -70,7 +70,12 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - `State`: the profile copy. `State.request(action, args)` asks the server.
 - `Cards`: hero cards (with power and base power, `Stats.basePower`: level 1, no items or upgrades), item slots, reward chips, guild signs. `Sprite` draws the pixel art.
 - `Effects` + `Films`: everything that flies and flashes. Films are frame-by-frame pixel animations. `Effects` lowers its own
-  amount when the frame rate drops, and `UI.low` (the FX button) lowers it further.
+  amount when the frame rate drops, and `UI.low` (the FX button) lowers it further. `glow`, `rays`, `embers` and `gather`
+  are the light around big hits. An ultimate tints the field in the hero's rarity colour (`tint` in `Battle`).
+- **Never cover the picture with black** (the owner asked for that): not between screens (`UI.wipe` slides), not while loading (`UI.loading` shows a small window after half a second), not between
+  rooms (a band across the picture, the heroes run out and in) and not at an ultimate.
+- **Opening cases** (`Screens.Cases`, `Reveal.backdrop`, `Reveal.field`): `crack` (3 to 5 blows, a tap is a blow, the last light is always the true best rarity, never a fake near miss), then one hero, `deal` for 2 to 10
+  or `fountain` for more. `ctx.deaf` ignores the taps right after the case breaks, or fast tappers would skip the show. The server has already decided everything before the first blow.
 - `Puppet`: a character in moving pieces (`SpriteArt.pieces`, cut per creature in `CUTS`): stepping legs, bending torso, arm, tail, wings, cape. `pose` for the battle, which does its own body movement; `live`
   does everything for Home and the start screen. `gaitOf`: walk, stomp, hop, float, crawl, scuttle or roll. With low effects it is one picture and an arm.
 - `Moves`: the poses of every attack, kick, cheer and dodge. `Faces`: boss faces that react.
@@ -229,7 +234,7 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
   above the map, and only the camera moves. This costs about 2 ms a frame.
 - Do not set `AlwaysOnTop` on that `SurfaceGui`: it hides the whole board.
 - `Board` turns off post effects and uses the Retro tone mapper, or the colours look dull.
-- In `Battle`, `cam.look`, `cam.punch` and `cam.cut` steer it. It frames the living fighters, looks at whoever uses an
+- In `Battle`, `cam.look` and `cam.punch` steer it. It frames the living fighters, looks at whoever uses an
   ultimate, kicks on critical hits, creeps in when a boss charges and slows down on the last kill. With reduced motion it stays still.
 - Ultimates must never pause the fight. The owner asked for that.
 

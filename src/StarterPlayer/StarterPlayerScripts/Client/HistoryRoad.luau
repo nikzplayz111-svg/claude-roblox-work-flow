@@ -24,6 +24,7 @@ local function meet(hero: any)
 	local def = Characters.get(hero.id)
 	local rarity = Rarity.get(def.rarity)
 	local layer = UI.frame(UI.overlayLayer, { 0, 0, 0, 0 }, Theme.night, { Name = "Opening" })
+	Reveal.backdrop(layer, rarity.color)
 	local shield = UI.new("TextButton", layer, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 50 })
 	local stage = UI.frame(layer, { 0, 0, 0, 0 })
 	local ctx: any = { skip = false, dead = false }

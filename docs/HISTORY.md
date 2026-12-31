@@ -1,6 +1,6 @@
 # What was asked for, decided and left open
 
-As of 30 December 2026. Place version 194 is **live**: everything up to 70. The owner usually publishes themselves; for 192 and 194 they asked Claude to do it.
+As of 30 December 2026. Place version 194 is **live**: everything up to 70. Version 199 (71) is saved, not published. The owner usually publishes themselves; for 192 and 194 they asked Claude to do it.
 The game's Roblox page still says 110 dungeons and has an older description; it is 50.
 
 ## What the owner asked for, in order
@@ -107,6 +107,10 @@ The game's Roblox page still says 110 dungeons and has an older description; it 
 69. "Remake the title in the game to everything pixel too." So: the start screen, loading screen and home header say EVERYTHING PIXEL, with a sword behind the word PIXEL. `Config.STORE_NAME` keeps its old name, or all saves would be lost.
 70. A page with tips for AI agents, "learn from this and incorporate it". Taken over: `docs/REVIEW.md`, a failing check before a fix, what to improve first. Not taken over: joining their server, their
     add-ons, a new game every day. Then, on the owner's yes: `Services.FunnelService` shows on the Creator Hub where new players stop. Not tested: Roblox receiving it, that only works in the live game.
+71. "Improve VFX, and it's a problem that loading screens make my screen black like every second. Make the cases feel better to open, more dopamine." So: screens slide in, heroes run out of one room and into the
+    next, and an ultimate lights the field in its colour (before, each one laid a 60% black sheet over it). Cases: every tap is a blow, the light climbs through the rarities to the real best one, 2 to 10 cases deal
+    cards that turn over with the best last, more than 10 make a fountain with live counts. Fights: ultimates gather light, burst and send a second wave, statuses show on bodies, combos and won bosses celebrate. The
+    phone buzzes softly (off with reduced motion). Not tested: a real phone (vibration, speed), live servers, a raid with several real players.
 
 ## Ideas that were offered but not approved
 

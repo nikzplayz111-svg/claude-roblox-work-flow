@@ -24,6 +24,8 @@ local History = require(RS.Shared.History)
 local Road = require(Client.HistoryRoad)
 
 local Screen = { title = "CASES", song = "menu" }
+local WHITE = Color3.new(1, 1, 1)
+local PING = { 1, 1.125, 1.25, 1.5, 1.667, 2, 2.25, 2.5, 3, 3.333 } -- the note of each rarity
 
 local function shade(n: number): Color3
 	return Theme.hex(n)
@@ -117,14 +119,45 @@ local function tally(results: { any }): string
 end
 
 local CARD_W, CARD_H = 112, 168
-local function summary(layer: Frame, results: { any }, case: any, again: (() -> ())?, done: () -> ())
+-- still: the cards were just dealt, so they do not pop up a second time.
+local function summary(layer: Frame, results: { any }, case: any, still: boolean, again: (() -> ())?, done: () -> ())
 	UI.clear(layer)
 	startRush()
 	local W, H = UI.W, UI.H
 	local count = #results
 	UI.text(layer, count == 1 and "YOU GOT" or count .. " CASES OPENED", { 0, 14, 0, 22 }, { font = "title", size = 14, align = "c", color = Theme.gold })
+	local fresh = 0
+	for _, r in results do
+		fresh += r.new and 1 or 0
+	end
 	if count > 1 then
-		UI.text(layer, tally(results), { 10, 38, -10, 18 }, { align = "c", size = 15, font = "bold", rich = true })
+		UI.text(layer, (fresh > 0 and '<font color="#' .. Theme.good:ToHex() .. '">' .. fresh .. " NEW</font>   " or "") .. tally(results), { 10, 38, -10, 18 }, { align = "c", size = 15, font = "bold", rich = true })
+	end
+	-- what this opening brought you closer to: every hero of this case, and the sure Epic
+	local owned, inside = 0, 0
+	for name, ids in CasesData.pools[case.id] do
+		if case.weights[name] > 0 then
+			inside += #ids
+			for _, id in ids do
+				owned += State.p.book[id] and 1 or 0
+			end
+		end
+	end
+	local x1, x2 = UI.topLeft + 12, UI.topRight + 12
+	local w1, w2 = math.min(W / 2 - 150 - x1, 190), math.min(W / 2 - 150 - x2, 190)
+	if w1 >= 120 then
+		local set = UI.bar(layer, { x1, 14, w1, 20 }, Theme.good, (owned - fresh) / inside, { text = UI.short(owned) .. " / " .. UI.short(inside) .. " found" })
+		if fresh > 0 then
+			task.delay(0.35, function()
+				for i = 1, 14 do
+					set((owned - fresh * (1 - i / 14)) / inside)
+					task.wait(0.02)
+				end
+			end)
+		end
+	end
+	if w2 >= 120 then
+		UI.bar(layer, { -x2, 14, w2, 20 }, Rarity.get("Epic").color, State.p.pity / Config.PITY_LIMIT, { text = "Sure Epic in " .. Config.PITY_LIMIT - State.p.pity })
 	end
 	if count > 10 then -- the best first
 		results = table.clone(results)
@@ -168,7 +201,7 @@ local function summary(layer: Frame, results: { any }, case: any, again: (() -> 
 			card.gui.Position = UDim2.fromOffset(math.floor(W / 2 - cols * (CARD_W + gap) / 2 + gap / 2 + col * (CARD_W + gap)), math.floor(y0 + row * (CARD_H + gap)))
 			card.gui.Size = UDim2.fromOffset(CARD_W, CARD_H)
 			card.set(r)
-			if UI.motion then
+			if UI.motion and not still then
 				local s = UI.new("UIScale", card.gui, { Scale = 0 })
 				task.delay(i * 0.05, function()
 					UI.tween(s, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -232,12 +265,234 @@ local function showHero(ctx: any, layer: Frame, r: any)
 	})
 end
 
--- A big order: one case empties itself in a fountain of heroes, then the best get their moment.
-local function fountain(ctx: any, layer: Frame, case: any, results: { any })
+--[[ The player breaks the case open: every tap is a blow, and left alone it breaks by itself. With
+	each blow the light climbs from rarity to rarity, and it stops at the real one: best is the
+	tier of the best hero inside. Returns nil when everything is skipped. ]]
+local function crack(ctx: any, layer: Frame, case: any, best: number, light: any): any
 	UI.clear(layer)
 	local W, H = UI.W, UI.H
-	local scale = math.max(math.floor(H * 0.34 / 24), 4)
-	local cx, cy = W / 2, H * 0.66
+	local scale = math.max(math.floor(H * 0.42 / 24), 5)
+	local cx, cy = W / 2, H * 0.5
+	local art = drawCase(layer, cx - 14 * scale, cy - 12 * scale, scale, case)
+	art.gui.ZIndex = 3
+	local home = art.gui.Position
+	-- light shines out where the lid meets the box
+	local seam = UI.frame(art.gui, { 0, 0, 1, 1 }, WHITE, { ZIndex = 6, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(14 * scale, 11 * scale), Size = UDim2.fromOffset(0, 0) })
+	local halo = {}
+	for i = 1, 2 do
+		halo[i] = UI.frame(layer, { 0, 0, 1, 1 }, Theme.trim, { ZIndex = 2, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 0.7 + i * 0.06, Rotation = i * 45 })
+	end
+	local word = UI.text(layer, "", { 0, cy - 12 * scale - 46, 0, 28 }, { font = "title", size = 20, align = "c", stroke = 3, z = 9 })
+	local hint = UI.text(layer, "TAP TO CRACK IT OPEN!", { 0, -16, 0, 20 }, { font = "title", size = 11, align = "c", color = Theme.gold, stroke = 2, z = 9 })
+
+	local self = { art = art, cx = cx, cy = cy, scale = scale, jolt = 0, held = true, fx = nil :: any }
+	local drop, speed = UI.motion and -cy - 12 * scale or 0, 0
+	local landed = false
+	local fx: any
+	fx = Reveal.field(layer, 5, function(dt, t)
+		if not self.held then
+			return
+		end
+		if drop < 0 then
+			speed += 5200 * dt
+			drop = math.min(drop + speed * dt, 0)
+		end
+		if drop >= 0 and not landed then
+			landed = true
+			self.jolt = 8
+			fx.quake(cx, cy + 11 * scale, 90, shade(case.color):Lerp(WHITE, 0.3))
+			fx.shake = 7
+			Sfx.play("land", 0.7, 1.6)
+			Sfx.buzz("tap")
+		end
+		self.jolt = math.max(self.jolt - dt * 46, 0)
+		local j = UI.motion and self.jolt or 0
+		art.gui.Position = home + UDim2.fromOffset(math.random(-1, 1) * j, drop - math.abs(math.sin(j * 0.7)) * j)
+		hint.TextTransparency = math.sin(t * 7) > -0.4 and 0 or 0.6
+		for i, h in halo do
+			h.Rotation = i * 45 + t * (i == 1 and 40 or -28)
+		end
+	end)
+	self.fx = fx
+
+	local blows = best >= 6 and 5 or best >= 4 and 4 or 3
+	local shown = 0
+	for s = 1, blows do
+		-- the last blow lets you wait a moment when something good is inside
+		wait(ctx, s == 1 and 0.5 or s == blows and best >= 5 and 0.55 or 0.32)
+		if ctx.all or ctx.dead then
+			return nil
+		end
+		ctx.skip = false
+		local tier = s == blows and best or math.max(math.floor(best * s / blows + 0.3), 1)
+		local color = Rarity.get(Rarity.order[tier]).color
+		self.jolt = 6 + s * 2
+		fx.shake = 2 + s * 1.5
+		fx.film("crit", 14 + s * 2, cx + math.random(-5, 5) * scale, cy + math.random(-3, 4) * scale, color, { dir = s % 2 == 0 and -1 or 1 })
+		fx.spray(cx, cy - scale, 5 + s * 3, { color, WHITE, shade(case.color) }, 260 + s * 45, 620, 0.7, 3, -1.57, 2.6)
+		fx.glow(cx, cy, H * (0.24 + s * 0.05), color, 0.5)
+		Sfx.play("heavy", 1 + s * 0.1, 1.2)
+		Sfx.play("shake", 1 + s * 0.14, 1.3)
+		Sfx.buzz(s == blows and "bump" or "tap")
+		light(color, 0.12)
+		seam.BackgroundColor3 = color:Lerp(WHITE, 0.55)
+		UI.tween(seam, 0.1, { Size = UDim2.fromOffset(math.floor(26 * scale * s / blows), 2 + s * 2) })
+		for i, h in halo do
+			local g = H * (0.2 + 0.11 * s) * (i == 1 and 1 or 0.72)
+			h.BackgroundColor3 = color
+			UI.tween(h, 0.16, { Size = UDim2.fromOffset(g, g) }, Enum.EasingStyle.Back)
+		end
+		if tier > shown then
+			shown = tier
+			Sfx.play("claim", 0.62 * PING[tier], 1.2)
+			word.Text, word.TextColor3 = Rarity.order[tier]:upper() .. (tier >= 4 and "!" or ""), color
+			word.TextSize = 34
+			UI.tween(word, 0.14, { TextSize = 20 })
+			if tier >= 4 then
+				fx.ring(cx, cy, H * 0.34, color, 0.4)
+			end
+		end
+	end
+	wait(ctx, best >= 5 and 0.4 or 0.2)
+	if ctx.all or ctx.dead then
+		return nil
+	end
+	ctx.skip = false
+
+	-- the lid flies off and the light comes out
+	local color = Rarity.get(Rarity.order[best]).color
+	hint.Visible, word.Visible, seam.Visible = false, false, false
+	self.jolt = 10
+	Sfx.play("burst")
+	Sfx.play("boom", 1.1, 1.2)
+	Sfx.buzz("boom")
+	art.emblem.Visible = false
+	UI.tween(art.lid, 0.32, { Position = UDim2.fromOffset(9 * scale, -cy - 20 * scale), Rotation = 80 })
+	task.delay(0.32, function()
+		art.lid.Visible = false
+	end)
+	for i, w in { 18, 12, 6 } do
+		local p = UI.frame(layer, { 0, 0, 1, 1 }, color:Lerp(WHITE, (i - 1) * 0.35), { ZIndex = 2, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromOffset(cx, cy + 4), Size = UDim2.fromOffset(w * scale * 0.3, 0), BackgroundTransparency = 0.62 - i * 0.08 })
+		UI.tween(p, 0.18 + i * 0.03, { Size = UDim2.fromOffset(w * scale, cy + 10) }, Enum.EasingStyle.Back)
+	end
+	fx.flash(color, 0.5)
+	fx.rays(cx, cy, H * 0.55, color, 14 + best)
+	fx.ring(cx, cy, H * 0.5, WHITE, 0.4)
+	fx.spray(cx, cy, 24 + best * 3, { color, WHITE, Theme.gold }, 380 + best * 20, 640, 1, 4, -1.57, 2.8)
+	fx.shake = 8 + best * 0.6
+	ctx.deaf = os.clock() + 0.9 -- whoever tapped fast must not skip what comes next with the last taps
+	wait(ctx, best >= Reveal.FROM and 0.32 or 0.14)
+	return self
+end
+
+-- Two to ten: the case deals them out face down, and they turn over one by one, the best last.
+local function deal(ctx: any, layer: Frame, case: any, results: { any }, light: any)
+	local best = 1
+	for _, r in results do
+		best = math.max(best, Rarity.index(Characters.get(r.id).rarity))
+	end
+	local c = crack(ctx, layer, case, best, light)
+	if not c then
+		return
+	end
+	local W, H = UI.W, UI.H
+	local count, gap = #results, 8
+	local cols, rows = math.min(count, 5), math.ceil(count / 5)
+	local top, room = 40, H - 40 - 34
+	local h = math.min(math.floor(room / rows) - gap, 176)
+	local w = math.min(math.floor((W - 40) / cols) - gap, 118)
+	local y0 = top + (room - rows * (h + gap)) / 2 + gap / 2
+	c.held = false
+	UI.tween(c.art.gui, 0.5, { Position = UDim2.fromOffset(c.cx - 14 * c.scale, H + 40) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	UI.text(layer, "Tap to turn them faster", { 0, -8, 0, 18 }, { align = "c", size = 15, color = Theme.muted, z = 9 })
+	local fx = Reveal.field(layer, 30)
+	local cards = {}
+	for i, r in results do
+		local col, row = (i - 1) % 5, math.floor((i - 1) / 5)
+		local inRow = row == rows - 1 and count - row * 5 or 5
+		local x, y = W / 2 + (col - (inRow - 1) / 2) * (w + gap), y0 + row * (h + gap) + h / 2
+		local gui = UI.frame(layer, { 0, 0, 1, 1 }, nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(c.cx, c.cy), Size = UDim2.fromOffset(w * 0.4, h * 0.4), ZIndex = 10, ClipsDescendants = true, Rotation = math.random(-60, 60) })
+		local _, paint = UI.panel(gui, { 0, 0, 0, 0 }, { color = shade(case.color):Lerp(Theme.panel, 0.55), edge = Theme.trim })
+		UI.icon(gui, case.icon, 0xF2BE2E, { "c", "c", 48, 48 }, { ZIndex = 3 })
+		task.delay((i - 1) * 0.045, function()
+			if gui.Parent then
+				Sfx.play("swing", 1 + i * 0.05, 0.8)
+				UI.tween(gui, 0.26, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), Rotation = 0 }, Enum.EasingStyle.Back)
+			end
+		end)
+		cards[i] = { gui = gui, paint = paint, r = r, x = x, y = y, i = i, def = Characters.get(r.id), rarity = Rarity.get(Characters.get(r.id).rarity) }
+	end
+	wait(ctx, 0.35 + count * 0.045)
+	ctx.skip = false
+	local order = table.clone(cards)
+	table.sort(order, function(a, b)
+		if a.rarity.i ~= b.rarity.i then
+			return a.rarity.i < b.rarity.i
+		end
+		return a.i < b.i
+	end)
+	local art = math.floor(math.min(w - 14, h - 64))
+	for n, card in order do
+		local r, def, rarity = card.r, card.def, card.rarity
+		local tier, color = rarity.i, rarity.color
+		-- its edge lights up first
+		card.paint(shade(case.color):Lerp(Theme.panel, 0.55), color)
+		if tier >= Reveal.FROM then
+			fx.gather(card.x, card.y, 90, color, 18, 0.4)
+			Sfx.play("magic", 0.6, 1.4)
+			wait(ctx, 0.42)
+			light(color, 0.2)
+		else
+			wait(ctx, 0.06)
+		end
+		if ctx.all or ctx.dead then
+			return
+		end
+		ctx.skip = false
+		if tier >= 5 then
+			local over = UI.frame(layer, { 0, 0, 0, 0 }, nil, { ZIndex = 40 })
+			showHero(ctx, over, r)
+			over:Destroy()
+			if ctx.all or ctx.dead then
+				return
+			end
+			ctx.skip = false
+		end
+		UI.tween(card.gui, 0.07, { Size = UDim2.fromOffset(2, h) }, nil, Enum.EasingDirection.In)
+		task.wait(UI.motion and 0.07 or 0)
+		UI.clear(card.gui)
+		UI.panel(card.gui, { 0, 0, 0, 0 }, { color = rarity.dark:Lerp(Theme.panel, 0.25), edge = color })
+		local pic = Sprite.label(card.gui, { ZIndex = 3 })
+		UI.at(pic, { "c", 8, art, art })
+		Sprite.character(pic, def.look, r.v, 0)
+		UI.text(card.gui, def.name, { 3, -34, -3, 15 }, { size = #def.name > 14 and 12 or 14, font = "bold", align = "c", trunc = true, z = 3 })
+		UI.text(card.gui, def.rarity, { 5, -20, -5, 14 }, { size = 13, font = "bold", align = "c", color = color, z = 3 })
+		UI.text(card.gui, "1 in " .. UI.short(Rarest.score(r.id, r.v)), { 5, -6, -5, 13 }, { size = 13, align = "c", color = Theme.muted, z = 3 })
+		if r.new or r.newV then
+			local tag = UI.panel(card.gui, { 4, 4, r.new and 40 or 66, 17 }, { color = Theme.hex(r.new and 0x4BB35A or 0x3F6FE0), notch = 2, z = 5, flat = true })
+			UI.text(tag, r.new and "NEW" or "NEW LOOK", { 0, 0, 0, 0 }, { size = 13, font = "bold", align = "c" })
+		end
+		UI.tween(card.gui, 0.16, { Size = UDim2.fromOffset(w, h) }, Enum.EasingStyle.Back)
+		Sfx.play("combo", 0.8 + n * 0.09, 1.4)
+		Sfx.play("claim", 0.62 * PING[tier], tier >= 3 and 1 or 0.5)
+		if tier >= 3 then
+			fx.ring(card.x, card.y, w * (0.5 + tier * 0.08), color, 0.35)
+			fx.rays(card.x, card.y, w * 0.9, color, 5 + tier)
+			fx.shake = tier
+			Sfx.buzz("tap")
+		end
+		fx.spray(card.x, card.y, 4 + tier * 3, { color, WHITE }, 170 + tier * 30, 420, 0.6, 3)
+		wait(ctx, tier >= 4 and 0.5 or 0.13)
+		if ctx.all or ctx.dead then
+			return
+		end
+		ctx.skip = false
+	end
+	wait(ctx, 0.7)
+end
+
+-- A big order: one case empties itself in a fountain of heroes, then the best get their moment.
+local function fountain(ctx: any, layer: Frame, case: any, results: { any }, light: any)
 	local ranked = table.clone(results)
 	table.sort(ranked, function(a, b)
 		local x, y = Rarity.index(Characters.get(a.id).rarity), Rarity.index(Characters.get(b.id).rarity)
@@ -246,53 +501,75 @@ local function fountain(ctx: any, layer: Frame, case: any, results: { any })
 		end
 		return a.uid < b.uid
 	end)
-	local best = Rarity.get(Characters.get(ranked[1].id).rarity)
-	local counter = UI.text(layer, "0 / " .. #results, { 0, 24, 0, 26 }, { font = "title", size = 18, align = "c", color = Theme.gold, stroke = 3, z = 20 })
-	UI.text(layer, "Tap to skip", { 0, -10, 0, 18 }, { align = "c", size = 15, color = Theme.muted })
-	local art = drawCase(layer, cx - 14 * scale, cy - 12 * scale, scale, case)
-	art.gui.ZIndex = 10
-	local home = art.gui.Position
-	for s = 1, 10 do
-		if UI.motion then
-			art.gui.Position = home + UDim2.fromOffset((s % 2 == 0 and 1 or -1) * s, 0)
-		end
-		if s % 3 == 0 then
-			Sfx.play("shake", 0.8 + s * 0.08)
-		end
-		if not wait(ctx, 0.05) then
-			break
+	local c = crack(ctx, layer, case, Rarity.index(Characters.get(ranked[1].id).rarity), light)
+	if not c then
+		return
+	end
+	local W, fx = UI.W, c.fx
+	local counter = UI.text(layer, "0 / " .. #results, { 0, 20, 0, 26 }, { font = "title", size = 18, align = "c", color = Theme.gold, stroke = 3, z = 20 })
+	UI.text(layer, "Tap to skip", { 0, -10, 0, 18 }, { align = "c", size = 15, color = Theme.muted, z = 9 })
+	-- one counter per rarity, going up as they fly past
+	local chips: { [number]: any } = {}
+	local tiers = {}
+	for _, r in ranked do
+		local tier = Rarity.index(Characters.get(r.id).rarity)
+		if not chips[tier] then
+			chips[tier] = { n = 0 }
+			table.insert(tiers, tier)
 		end
 	end
-	art.gui.Position = home
-	Sfx.play("burst")
-	Sfx.play("boom", 1.1)
-	art.emblem.Visible = false
-	UI.tween(art.lid, 0.4, { Position = UDim2.fromOffset(9 * scale, -26 * scale), Rotation = 70 })
-	UI.burst(layer, cx, cy, best.color, 40, 460)
+	for i, tier in tiers do
+		local color = Rarity.get(Rarity.order[tier]).color
+		local box = UI.panel(layer, { W / 2 + (i - 1 - #tiers / 2) * 78 + 3, 52, 72, 26 }, { color = Theme.ink, edge = color, notch = 2, z = 20, flat = true })
+		UI.frame(box, { 9, "c", 10, 10 }, color)
+		chips[tier].label = UI.text(box, "0", { 24, 0, -8, 0 }, { size = 17, font = "bold", align = "r" })
+		chips[tier].pop = UI.new("UIScale", box)
+	end
 	-- 18 sprites take turns flying out
 	local flyers = {}
-	local time, spawned, nextAt = 0, 0, 0
-	local TIME = math.min(1.4 + #results / 160, 3)
+	local time, spawned, nextAt, counted = 0, 0, 0, 0
+	local TIME = math.min(1.6 + #results / 140, 3.4)
 	while time < TIME and not ctx.skip and not ctx.dead do
 		local dt = math.min(RunService.RenderStepped:Wait(), 0.05)
 		time += dt
-		counter.Text = math.min(math.floor(time / TIME * #results) + 1, #results) .. " / " .. #results
+		c.jolt = math.max(c.jolt, 4)
+		local upTo = math.min(math.floor(time / TIME * #results) + 1, #results)
+		counter.Text = upTo .. " / " .. #results
+		for i = counted + 1, upTo do
+			local rarity = Rarity.get(Characters.get(results[i].id).rarity)
+			local chip = chips[rarity.i]
+			chip.n += 1
+			chip.label.Text = tostring(chip.n)
+			if rarity.i >= 3 then
+				chip.pop.Scale = 1.3
+				UI.tween(chip.pop, 0.2, { Scale = 1 })
+			end
+			if rarity.i >= 4 then -- something good went by
+				Sfx.play("claim", 0.62 * PING[rarity.i], 1.1)
+				fx.rays(c.cx, c.cy - 30, 220, rarity.color, 10)
+				fx.ring(c.cx, c.cy - 30, 130, rarity.color, 0.4)
+				fx.shake = 4 + rarity.i
+				light(rarity.color, 0.1)
+				Sfx.buzz("tap")
+			end
+		end
+		counted = upTo
 		if time > nextAt then
-			nextAt = time + 0.06
+			nextAt = time + 0.05
 			spawned += 1
 			local slot = spawned % 18 + 1
 			local f = flyers[slot]
 			if not f then
-				f = { art = Sprite.label(layer, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(72, 72) }) }
+				f = { art = Sprite.label(layer, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(76, 76) }) }
 				flyers[slot] = f
 			end
-			local r = results[(spawned - 1) % #results + 1]
+			local r = results[upTo]
 			Sprite.character(f.art, Characters.get(r.id).look, r.v, 0)
 			f.art.ZIndex = 5 + spawned % 4
-			f.x, f.y, f.vx, f.vy, f.spin = cx, cy - 20, math.random(-430, 430), -math.random(520, 860), math.random(-260, 260)
-			Sfx.play("combo", 0.8 + time / TIME)
-			if spawned % 4 == 0 then
-				UI.burst(layer, cx, cy - 30, Rarity.get(Characters.get(r.id).rarity).color, 6, 360)
+			f.x, f.y, f.vx, f.vy, f.spin = c.cx, c.cy - 20, math.random(-460, 460), -math.random(420, 800), math.random(-260, 260)
+			Sfx.play("combo", 0.8 + time / TIME * 1.2)
+			if spawned % 3 == 0 then
+				fx.spray(c.cx, c.cy - 20, 6, { Rarity.get(Characters.get(r.id).rarity).color, WHITE }, 380, 620, 0.7, 3, -1.57, 2)
 			end
 		end
 		for _, f in flyers do
@@ -319,104 +596,43 @@ local function fountain(ctx: any, layer: Frame, case: any, results: { any })
 	end
 end
 
-local function reveal(ctx: any, layer: Frame, case: any, r: any, index: number, total: number)
-	UI.clear(layer)
-	local W, H = UI.W, UI.H
+-- One hero.
+local function reveal(ctx: any, layer: Frame, case: any, r: any, light: any)
 	local def = Characters.get(r.id)
 	local rarity = Rarity.get(def.rarity)
-	local scale = math.max(math.floor(H * 0.42 / 24), 5)
-	local cx, cy = W / 2, H * 0.44
-	if total > 1 then
-		UI.text(layer, index .. " / " .. total, { -16, 14, 100, 20 }, { font = "title", size = 10, align = "r", color = Theme.muted })
-	end
-	UI.text(layer, "Tap to skip", { 0, -10, 0, 18 }, { align = "c", size = 15, color = Theme.muted })
-
-	-- tapping skips the wait, but never the hero worth waiting for
-	local function hurry()
-		if rarity.i >= 5 and not ctx.all and not ctx.dead then
-			ctx.skip = false
-			showHero(ctx, layer, r)
-		end
-	end
-
-	-- the case drops in and shakes harder each time; its glow hints at the rarity
-	local glow = UI.frame(layer, { cx - 10, cy - 10, 20, 20 }, Theme.trim, { ZIndex = 1, BackgroundTransparency = 0.75 })
-	local art = drawCase(layer, cx - 14 * scale, cy - 12 * scale, scale, case)
-	art.gui.ZIndex = 3
-	local home = art.gui.Position
-	art.gui.Position = home - UDim2.fromOffset(0, H)
-	UI.tween(art.gui, 0.38, { Position = home }, Enum.EasingStyle.Bounce)
-	if not wait(ctx, 0.42) then
-		return hurry()
-	end
-	local shakes = rarity.i >= 5 and 4 or 3
-	for s = 1, shakes do
-		Sfx.play("shake", 1 + s * 0.12)
-		local hint = s == shakes and rarity.color or s == shakes - 1 and rarity.color:Lerp(Theme.trim, 0.5) or Theme.trim
-		local g = (s + 1) * 16 * scale / 4
-		glow.BackgroundColor3 = hint
-		UI.tween(glow, 0.14, { Size = UDim2.fromOffset(g * 2, g * 2), Position = UDim2.fromOffset(cx - g, cy - g), Rotation = s * 45 })
-		for k = 1, 6 do
-			if UI.motion then
-				art.gui.Position = home + UDim2.fromOffset((k % 2 == 0 and 1 or -1) * (1 + s) * 2, k % 3 == 0 and -3 or 0)
-			end
-			if not wait(ctx, 0.035) then
-				return hurry()
-			end
-		end
-		art.gui.Position = home
-		if not wait(ctx, 0.14 + (rarity.i >= 5 and 0.08 or 0)) then
-			return hurry()
-		end
-	end
-
-	-- lid off, light out
-	Sfx.play("burst")
-	art.emblem.Visible = false
-	UI.tween(art.lid, 0.4, { Position = UDim2.fromOffset(9 * scale, -26 * scale), Rotation = 70 })
-	if rarity.i >= Reveal.FROM then
-		UI.burst(layer, cx, cy, rarity.color, 24, 380)
-		wait(ctx, 0.18)
+	local c = crack(ctx, layer, case, rarity.i, light)
+	if not c then
+		return
+	elseif rarity.i >= Reveal.FROM then
 		showHero(ctx, layer, r)
 		return
 	end
-	UI.tween(art.lid, 0.4, { ImageTransparency = 1 })
-	local rays = UI.frame(layer, { 0, 0, 0, 0 }, nil, { ZIndex = 1 })
-	local nRays = 6 + rarity.i
-	for i = 1, nRays do
-		local ray = UI.new("Frame", rays, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(W * 1.3, 6 + rarity.i * 1.5), Rotation = i / nRays * 180, BackgroundColor3 = i % 2 == 0 and rarity.color or rarity.dark, BackgroundTransparency = 0.45 })
-		UI.tween(ray, 0.3, { BackgroundTransparency = 0.72 })
-	end
-	if UI.motion then
-		task.spawn(function()
-			while rays.Parent do
-				for _, ray in rays:GetChildren() do
-					(ray :: any).Rotation += 0.25
-				end
-				RunService.RenderStepped:Wait()
-			end
-		end)
-	end
-	local flash = UI.frame(layer, { 0, 0, 0, 0 }, UI.motion and rarity.color or Theme.night, { ZIndex = 40, BackgroundTransparency = 0.25 })
-	UI.tween(flash, 0.35, { BackgroundTransparency = 1 })
-	UI.burst(layer, cx, cy, rarity.color, 14 + rarity.burst, 260 + rarity.i * 22)
-	UI.tween(art.body, 0.3, { ImageTransparency = 1 })
+	local fx, cx, cy = c.fx, c.cx, c.cy
+	local color = rarity.color
+	c.held = false
+	UI.tween(c.art.gui, 0.35, { Position = UDim2.fromOffset(cx - 14 * c.scale, UI.H + 60) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 
-	-- silhouette first, then the hero
-	local size = scale * 24 * 0.9
-	local hero = Sprite.label(layer, { ZIndex = 6, Position = UDim2.fromOffset(cx - size / 2, cy - size / 2 + 20), Size = UDim2.fromOffset(size, size) })
+	-- it jumps out as a shape of light, then shows itself
+	local size = c.scale * 24 * 0.95
+	local y0 = cy - size * 0.62
+	local hero = Sprite.label(layer, { ZIndex = 6, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(size * 0.4, size * 0.4) })
 	Sprite.character(hero, def.look, r.v, 0, "flash")
-	UI.tween(hero, 0.3, { Position = UDim2.fromOffset(cx - size / 2, cy - size / 2 - 8) }, Enum.EasingStyle.Back)
-	if rarity.i >= 6 then
-		Sfx.play("thunder")
-	end
-	wait(ctx, rarity.i >= 4 and 0.45 or 0.2)
+	UI.tween(hero, 0.24, { Position = UDim2.fromOffset(cx, y0 + size * 0.4), Size = UDim2.fromOffset(size, size) }, Enum.EasingStyle.Back)
+	wait(ctx, 0.26)
+	ctx.skip = false
 	Sprite.character(hero, def.look, r.v, 0)
 	Sfx.fanfare(rarity.i)
-	UI.burst(layer, cx, cy, Theme.text, 10, 200)
+	cy = y0 + size * 0.4
+	fx.film("boom", 26, cx, cy, color)
+	fx.ring(cx, cy, size * 0.8, WHITE, 0.4)
+	fx.glow(cx, cy, size, color, 0.9)
+	fx.spray(cx, cy, 14 + rarity.i * 6, { color, WHITE }, 260 + rarity.i * 40, 420, 0.9, 4)
 
-	local y = H * 0.7
-	UI.text(layer, def.rarity:upper(), { 0, y - 4, 0, 18 }, { font = "title", size = 12, align = "c", color = rarity.color, stroke = 2, z = 8 })
+	local y = math.max(UI.H * 0.72, cy + size / 2 + 4)
+	UI.frame(layer, { 0, y - 10, 0, 84 }, Theme.ink, { ZIndex = 7, BackgroundTransparency = 0.4 })
+	local title = UI.text(layer, def.rarity:upper(), { 0, y - 4, 0, 18 }, { font = "title", size = 14, align = "c", color = color, stroke = 2, z = 8 })
+	title.TextSize = 30
+	UI.tween(title, 0.14, { TextSize = 14 })
 	UI.text(layer, def.name, { 0, y + 18, 0, 26 }, { font = "title", size = 18, align = "c", stroke = 3, z = 8 })
 	local line = def.category .. "  |  " .. def.role
 	if r.v ~= "Normal" then
@@ -427,12 +643,16 @@ local function reveal(ctx: any, layer: Frame, case: any, r: any, index: number, 
 	local tagBox = UI.panel(layer, { cx + size * 0.42, cy - size * 0.45, #tag * 11 + 22, 28 }, { color = r.new and Theme.hex(0x4BB35A) or r.newV and Theme.hex(0x3F6FE0) or Theme.raised, z = 9 })
 	UI.text(tagBox, tag, { 0, 0, 0, 0 }, { font = "title", size = 10, align = "c" })
 	tagBox.Rotation = 6
-	Reveal.odds(layer, cx - size * 0.42, cy - size * 0.45, Rarest.score(r.id, r.v), rarity.color)
-	ctx.skip = false
-	wait(ctx, rarity.i >= 5 and 2.6 or 1.5)
+	if r.new and UI.motion then -- stamped on
+		local stamp = UI.new("UIScale", tagBox, { Scale = 2.4 })
+		UI.tween(stamp, 0.16, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	end
+	Reveal.odds(layer, cx - size * 0.42, cy - size * 0.45, Rarest.score(r.id, r.v), color)
+	wait(ctx, 1.6)
 end
 
-local function open(screen: any, case: any, n: number)
+-- before: the results of the last opening, which stay until the new case is there.
+local function open(screen: any, case: any, n: number, before: Frame?)
 	if opening then
 		return
 	end
@@ -444,37 +664,37 @@ local function open(screen: any, case: any, n: number)
 		return
 	end
 	local layer = UI.frame(UI.overlayLayer, { 0, 0, 0, 0 }, Theme.night, { Name = "Opening" })
+	local light = Reveal.backdrop(layer, shade(case.color))
 	local shield = UI.new("TextButton", layer, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 50 })
 	local stage = UI.frame(layer, { 0, 0, 0, 0 })
+	if before then
+		before:Destroy()
+	end
 	local ctx: any = { skip = false, dead = false }
 	layer.Destroying:Connect(function()
 		ctx.dead = true
 	end)
 	shield.Activated:Connect(function()
-		ctx.skip = true
+		ctx.skip = os.clock() > (ctx.deaf or 0)
 	end)
+	local best = 1
+	for _, res in r.results do
+		best = math.max(best, Rarity.index(Characters.get(res.id).rarity))
+	end
 	local all: any = nil
 	if n > 1 then
-		all = UI.button(layer, { 14, UI.topHeight + 8, 120, 34 }, { text = "SKIP ALL", kind = "quiet", z = 60, onClick = function()
+		all = UI.button(layer, { 8, UI.topHeight + 8, 88, 34 }, { text = "SKIP ALL", kind = "quiet", z = 60, onClick = function()
 			ctx.all, ctx.skip = true, true
 		end })
 	end
 	if State.p.settings.skip then
-		local best = 1
-		for _, res in r.results do
-			best = math.max(best, Rarity.index(Characters.get(res.id).rarity))
-		end
 		Sfx.fanfare(best)
 	elseif n > 10 then
-		fountain(ctx, stage, case, r.results)
+		fountain(ctx, stage, case, r.results, light)
+	elseif n > 1 then
+		deal(ctx, stage, case, r.results, light)
 	else
-		for i, res in r.results do
-			if ctx.all or ctx.dead then
-				break
-			end
-			ctx.skip = false
-			reveal(ctx, stage, case, res, i, #r.results)
-		end
+		reveal(ctx, stage, case, r.results[1], light)
 	end
 	if ctx.dead then
 		return
@@ -483,13 +703,12 @@ local function open(screen: any, case: any, n: number)
 	if all then
 		all.gui:Destroy()
 	end
-	local function done()
+	light(Rarity.get(Rarity.order[best]).color, 0.3)
+	summary(stage, r.results, case, n > 1 and n <= 10 and not ctx.all and not State.p.settings.skip, function()
+		task.spawn(open, screen, case, n, layer)
+	end, function()
 		layer:Destroy()
-	end
-	summary(stage, r.results, case, function()
-		done()
-		task.spawn(open, screen, case, n)
-	end, done)
+	end)
 end
 
 -- odds ----------------------------------------------------------------------------

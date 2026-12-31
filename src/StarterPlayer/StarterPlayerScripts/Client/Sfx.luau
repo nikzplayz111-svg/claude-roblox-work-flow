@@ -4,7 +4,7 @@
 local SoundService = game:GetService("SoundService")
 local Songs = require(script.Parent.Songs)
 
-local Sfx = { sfx = 0.7, music = 0.4 }
+local Sfx = { sfx = 0.7, music = 0.4, buzzing = true }
 
 local BASE = "rbxasset://sounds/"
 -- name = { file, volume, pitch, pitch spread }
@@ -92,6 +92,25 @@ function Sfx.play(name: string, pitch: number?, volume: number?)
 	s.PlaybackSpeed = b[3] * (pitch or 1) * (1 + (math.random() * 2 - 1) * b[4])
 	s.TimePosition = 0
 	s:Play()
+end
+
+-- A little shake of the phone or the gamepad: "tap", "bump" or "boom". Off with reduced motion.
+local BUZZ = { tap = "UIClick", bump = "GameplayCollision", boom = "GameplayExplosion" }
+local buzzers: { [string]: any } = {}
+function Sfx.buzz(kind: string)
+	if not Sfx.buzzing then
+		return
+	end
+	pcall(function() -- some devices cannot do it
+		local b = buzzers[kind]
+		if not b then
+			b = Instance.new("HapticEffect")
+			b.Type = (Enum.HapticEffectType :: any)[BUZZ[kind]]
+			b.Parent = workspace
+			buzzers[kind] = b
+		end
+		b:Play()
+	end)
 end
 
 -- A rising run of pings; more notes for rarer pulls.

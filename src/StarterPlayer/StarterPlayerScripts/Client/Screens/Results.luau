@@ -33,6 +33,7 @@ local function showOff(ctx: any, items: { any })
 		return
 	end
 	local layer = UI.frame(UI.overlayLayer, { 0, 0, 0, 0 }, Theme.night, { Name = "Loot" })
+	Reveal.backdrop(layer, Rarity.get(best[1].r).color)
 	local stage = UI.frame(layer, { 0, 0, 0, 0 })
 	local show: any = { skip = false, dead = false }
 	local shield = UI.new("TextButton", layer, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 50 })

@@ -18,7 +18,7 @@ local Films = require(script.Parent.Films)
 
 local Effects = {}
 
-local MAX_BITS, MAX_LINES, MAX_RINGS, MAX_SHOTS, MAX_TEXT = 240, 70, 16, 9, 26
+local MAX_BITS, MAX_LINES, MAX_RINGS, MAX_SHOTS, MAX_TEXT, MAX_GLOWS = 300, 90, 16, 9, 26, 9
 local hex = Theme.hex
 local WHITE = Color3.new(1, 1, 1)
 
@@ -230,12 +230,12 @@ function Effects.new(layer: Instance): any
 	local boxes = 0
 	local built = 0 -- boxes made in this step
 	local playing = 0 -- films running in this step
-	local bits, lines, rings, texts = {}, {}, {}, {}
+	local bits, lines, rings, texts, glows = {}, {}, {}, {}, {}
 	local stamps: { [string]: { any } } = {}
 	local stampAt: { [string]: number } = {}
 	local shots: { [string]: { any } } = {}
 	local cursor: { [string]: number } = {}
-	local nb, nl, nr, nt = 0, 0, 0, 0
+	local nb, nl, nr, nt, ng = 0, 0, 0, 0, 0
 	local queue: { any } = {}
 	local slowFrames = 0
 
@@ -255,11 +255,11 @@ function Effects.new(layer: Instance): any
 	end
 
 	-- Runs fn after some battle time.
-	function self.after(delay: number, fn: () -> ())
+	function self.after(delay: number, fn: (...any) -> (), ...: any)
 		if delay <= 0 then
-			fn()
+			fn(...)
 		else
-			table.insert(queue, { t = delay, fn = fn })
+			table.insert(queue, { t = delay, fn = fn, args = table.pack(...) })
 		end
 	end
 
@@ -308,6 +308,60 @@ function Effects.new(layer: Instance): any
 		o.f.Position = UDim2.fromOffset(x, y)
 		o.r, o.age, o.life, o.inward, o.on = r, -(wait or 0), life or 0.35, inward, true
 		o.f.Visible = false
+	end
+
+	-- Light on the place behind the fighters: three soft discs that flare up and die down.
+	local SOFT = { { 1, 0.13 }, { 0.68, 0.17 }, { 0.38, 0.26 } } -- size and strength
+	function self.glow(x: number, y: number, r: number, color: Color3, life: number, wait: number?)
+		if UI.low or self.q < 0.6 then
+			return
+		end
+		local o
+		o, ng = take(glows, ng, MAX_GLOWS, function()
+			local f = UI.frame(layer, { 0, 0, 1, 1 }, nil, { ZIndex = 5, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false })
+			local discs = {}
+			for i, s in SOFT do
+				local disc = UI.frame(f, { 0, 0, 1, 1 }, WHITE, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(s[1], s[1]) })
+				UI.new("UICorner", disc, { CornerRadius = UDim.new(0.5, 0) })
+				discs[i] = disc
+			end
+			return { f = f, discs = discs }
+		end)
+		for i, disc in o.discs do
+			disc.BackgroundColor3 = i == 3 and color:Lerp(WHITE, 0.5) or color
+			disc.BackgroundTransparency = 1
+		end
+		o.f.Position, o.f.Visible = UDim2.fromOffset(x, y), false
+		o.r, o.life, o.age, o.on = r, life, -(wait or 0), true
+	end
+
+	-- Streaks shooting out in all directions, the longest first.
+	function self.rays(x: number, y: number, r: number, color: Color3, n: number, wait: number?)
+		n = amount(n)
+		local turn = math.random() * 6
+		for i = 1, n do
+			local a = turn + i / n * math.pi * 2 + (math.random() - 0.5) * 0.3
+			local len = r * (0.35 + math.random() * 0.4)
+			self.line(x + math.cos(a) * r * 0.3, y + math.sin(a) * r * 0.3, a, len, math.random(1, 2) * self.px, i % 3 == 0 and WHITE or color, 0.2 + math.random() * 0.08, "out", r * 3, wait)
+		end
+	end
+
+	-- Sparks that keep rising from a spot for a while.
+	function self.embers(x: number, y: number, w: number, color: Color3, n: number, time: number)
+		for i = 1, amount(n) do
+			self.bit(x + math.random(-w, w), y + math.random(-6, 6), math.random(-16, 16), -math.random(36, 110), -30, 0.4 + math.random() * 0.4, math.random(1, 2) * 3, i % 4 == 0 and WHITE or color, math.random() * time, true)
+		end
+	end
+
+	-- Light rushing together at a point, before something big.
+	function self.gather(x: number, y: number, r: number, color: Color3, n: number, time: number)
+		for i = 1, amount(n) do
+			local a, d = math.random() * math.pi * 2, r * (0.6 + math.random() * 0.5)
+			local late = math.random() * time * 0.5
+			local fly = time - late
+			self.bit(x + math.cos(a) * d, y + math.sin(a) * d * 0.8, -math.cos(a) * d / fly, -math.sin(a) * d * 0.8 / fly, 0, fly, math.random(1, 3) * 3, i % 3 == 0 and WHITE or color, late, true)
+		end
+		self.glow(x, y, r * 0.7, color, time * 1.3)
 	end
 
 	--[[ Plays a film once at x, y. r is its reach in pixels of the art; films on the floor
@@ -820,6 +874,17 @@ function Effects.new(layer: Instance): any
 		end
 	end
 
+	-- What every strong basic attack gets on top.
+	local attack = self.attack
+	function self.attack(style: string, class: string, x: number, y: number, dir: number, move: number)
+		attack(style, class, x, y, dir, move)
+		if move == 3 then
+			local color = hex(Effects.styleColor[style] or 0xF4F4F4)
+			self.glow(x, y, 80, color, 0.3)
+			self.rays(x, y, 70, color, 7, 0.03)
+		end
+	end
+
 	-- skills -----------------------------------------------------------------------------
 	-- Drops something from the sky so that it lands after `time`.
 	function self.fall(shape: string, x: number, y: number, time: number, color: Color3, size: number, trail: number?, slant: number?)
@@ -849,16 +914,36 @@ function Effects.new(layer: Instance): any
 		end
 		self.film("whirl", 18 * k, x, y, c, { wait = big and 0.32 or 0.2 })
 		self.film("crit", 12 * k, x, y, hex(0xFFC14D), { wait = big and 0.34 or 0.2 })
+		if big then -- three long cuts right through everything
+			for i, a in { -0.5, 0.42, -0.08 } do
+				local at = 0.3 + i * 0.05
+				self.line(x, y, a, 420, 12, c, 0.24, "grow", 0, at)
+				self.line(x, y, a, 420, 5, WHITE, 0.24, "grow", 0, at, 317)
+			end
+			self.after(0.35, Sfx.play, "slash", 0.6)
+		end
 		Sfx.play("slash", 0.75)
 	end
-	function play.slam(x, y, k)
+	function play.slam(x, y, k, big)
+		if big then
+			for i = -1, 1, 2 do -- the ground breaks open to both sides
+				self.quake(x + i * 74, y + 28, 46, hex(0xA08A6C))
+				self.fly("rock", { x = x, y = y + 20, tx = x + i * 120, ty = y + 34, time = 0.5, color = hex(0xA08A6C), arc = 90, spin = 500 * i, size = 1.4 })
+			end
+		end
 		self.quake(x, y + 28, 70 * k, hex(0xA08A6C))
 		self.stamp("boom", x, y + 4, 96 * k, hex(0xE8A35A), { life = 0.28, angle = 12 })
 		self.ring(x, y + 10, 70 * k, hex(0xE8C39A), 0.3)
 		self.shake = math.max(self.shake, 6 * k)
 		Sfx.play("boom", 1.3)
 	end
-	function play.fire(x, y, k)
+	function play.fire(x, y, k, big)
+		if big then
+			for i, side in { -1, 1, -1, 1 } do
+				self.film("flame", i > 2 and 12 or 18, x + side * (i > 2 and 92 or 56), y + 30, hex(i > 2 and 0xD83A3A or 0xF0833A), { wait = 0.06 + i * 0.05 })
+			end
+		end
+		self.embers(x, y + 26, math.floor(30 * k), hex(0xF2A03A), 8 * k, 0.7)
 		local c = { hex(0xF0833A), hex(0xF2BE2E), hex(0xD83A3A) }
 		self.spray(x, y + 10, 16 * k, c, 170 * k, -160, 0.6, 4)
 		for i = 1, amount(7 * k) do -- a column of flame
@@ -870,8 +955,13 @@ function Effects.new(layer: Instance): any
 		self.shake = math.max(self.shake, 4 * k)
 		Sfx.play("boom", 1.7, 0.8)
 	end
-	function play.ice(x, y, k)
+	function play.ice(x, y, k, big)
 		local c = hex(0x7FD8F4)
+		if big then
+			for i, off in { -86, 88, -120, 122 } do
+				self.film("ice", i > 2 and 8 or 12, x + off, y + 34, c, { wait = 0.08 + i * 0.05, life = 0.5, dir = off < 0 and -1 or 1 })
+			end
+		end
 		self.film("ice", 22 * k, x, y + 30, c, { life = 0.5 })
 		self.film("ice", 12 * k, x - 34 * k, y + 32, c, { wait = 0.06, life = 0.44, dir = -1 })
 		self.film("ice", 12 * k, x + 36 * k, y + 32, c, { wait = 0.1, life = 0.44 })
@@ -893,7 +983,12 @@ function Effects.new(layer: Instance): any
 		self.spray(x, y + 16, 6 * k, c, 140 * k, 480, 0.5, 2, -1.57, 2.2)
 		Sfx.play("splash", 0.7)
 	end
-	function play.water(x, y, k)
+	function play.water(x, y, k, big)
+		if big then
+			for i, off in { -64, 66 } do
+				self.film("splash", 15, x + off, y + 32, hex(0x4FA4F7), { wait = 0.08 + i * 0.06, dir = off < 0 and -1 or 1 })
+			end
+		end
 		local c = { hex(0x4FA4F7), hex(0x9FD8FF), WHITE }
 		for i = 1, amount(20 * k) do
 			self.bit(x + math.random(-12, 12) * k, y + 28, math.random(-50, 50) * k, -math.random(240, 460) * k, 900, 0.75, math.random(1, 3) * 3, c[i % 3 + 1], math.random() * 0.16, true)
@@ -901,8 +996,12 @@ function Effects.new(layer: Instance): any
 		self.stamp("splash", x, y, 92 * k, c[1], { life = 0.42, vy = -30 })
 		Sfx.play("splash")
 	end
-	function play.arcane(x, y, k)
+	function play.arcane(x, y, k, big)
 		local c = hex(0xB36BF2)
+		for i = 1, big and 4 or 2 do -- orbs drawn in from around it
+			local a = i / (big and 4 or 2) * math.pi * 2 + 0.7
+			self.fly("orb", { x = x + math.cos(a) * 90 * k, y = y + math.sin(a) * 60 * k, tx = x, ty = y, time = 0.2, color = i % 2 == 0 and c or hex(0x7F8CFF), trail = 2, wave = 10, phase = i })
+		end
 		self.ring(x, y, 100 * k, c, 0.26, true)
 		self.stamp("rune", x, y, 100 * k, hex(0xC79BFF), { life = 0.42, spin = 360 })
 		self.after(0.2, function()
@@ -911,7 +1010,10 @@ function Effects.new(layer: Instance): any
 		end)
 		Sfx.play("magic", 0.7)
 	end
-	function play.star(x, y, k)
+	function play.star(x, y, k, big)
+		for i = 1, big and 3 or 0 do
+			self.after(0.08 + i * 0.07, self.fall, "star", x + (i - 2) * 46, y + 10, 0.22, hex(0xFFE27A), 1.2, 2, 60)
+		end
 		self.spray(x, y, 12 * k, { hex(0xFFE27A), WHITE }, 220 * k, 260, 0.5, 2)
 		self.film("glint", 18 * k, x, y, hex(0xFFE27A))
 		for i = 1, 2 do -- twinkles around it
@@ -980,7 +1082,12 @@ function Effects.new(layer: Instance): any
 		self.shake = math.max(self.shake, 3 * k)
 		Sfx.play("lunge", 0.6)
 	end
-	function play.storm(x, y, k)
+	function play.storm(x, y, k, big)
+		for i = 1, big and 4 or 0 do -- it does not stop at one bolt
+			local bx, at = x + (i % 2 == 0 and 1 or -1) * (26 + i * 16), 0.08 + i * 0.07
+			self.lightning(bx + math.random(-60, 60), y - 330, bx, y + 26, hex(i % 2 == 0 and 0x7FE3FF or 0xFFE55A), 8, 0.18, at)
+			self.film("zap", 12, bx, y + 18, hex(0xFFE55A), { wait = at })
+		end
 		self.lightning(x + math.random(-50, 50), y - 330, x, y + 20, hex(0xFFE55A), 13 * k, 0.24)
 		self.lightning(x + math.random(-80, 80), y - 330, x, y + 20, hex(0x7FE3FF), 7 * k, 0.2, 0.08)
 		self.stamp("bolt", x, y - 6, 100 * k, hex(0xFFE55A), { life = 0.3 })
@@ -991,6 +1098,7 @@ function Effects.new(layer: Instance): any
 	function play.beam(x, y, k, _, fx, fy)
 		local c = hex(0xFF5A7A)
 		self.beam(fx, fy, x, y, c, 24 * k, 0.32)
+		self.line((fx + x) / 2, (fy + y) / 2, math.atan2(y - fy, x - fx), math.sqrt((x - fx) ^ 2 + (y - fy) ^ 2), 5 * k, hex(0xFFC1CC), 0.22, "thin", 0, 0.3) -- what is left of it
 		self.spray(x, y, 12 * k, { c, WHITE }, 240, 0, 0.35, 2)
 		self.stamp("boom", x, y, 80 * k, c, { life = 0.3, angle = 15 })
 		self.shake = math.max(self.shake, 4 * k)
@@ -1039,9 +1147,30 @@ function Effects.new(layer: Instance): any
 		Sfx.play("heavy", 0.8)
 	end
 
+	-- The light each skill throws on the place. Skills that hurt also send out shock lines.
+	local LIGHT = {
+		slash = 0xDDEBFF, slam = 0xE8A35A, fire = 0xF0833A, ice = 0x9FF0FF, venom = 0x8FD14F, water = 0x4FA4F7, arcane = 0xB36BF2, star = 0xFFE27A, hex = 0xC94FD6, leaves = 0x8FD14F,
+		portal = 0x9B6BFF, coin = 0xF2BE2E, heal = 0x74DB74, shout = 0xFFD27A, storm = 0xFFE55A, beam = 0xFF5A7A, shield = 0x7FC4FF, note = 0xFF9ED2, buff = 0xF2BE2E, ball = 0xE8783A,
+	} :: { [string]: number }
+	local GENTLE = { heal = true, shield = true, buff = true, coin = true, portal = true } :: { [string]: boolean }
+
 	-- A skill landing on a point. big for ultimates; fromX, fromY is the caster.
 	function self.play(kind: string, x: number, y: number, big: boolean?, fromX: number?, fromY: number?)
 		(play[kind] or play.star)(x, y, big and 1.5 or 1, big == true, fromX or x, fromY or y)
+		if not LIGHT[kind] then
+			return
+		end
+		local color = hex(LIGHT[kind])
+		self.glow(x, y, big and 170 or 90, color, big and 0.7 or 0.42)
+		if GENTLE[kind] then
+			return
+		end
+		self.rays(x, y, big and 150 or 76, color, big and 12 or 6, 0.04)
+		if big then -- a second wave
+			self.ring(x, y, 130, WHITE, 0.32, false, 0.1)
+			self.film("boom", 22, x, y, color, { wait = 0.16 })
+			self.embers(x, y + 24, 60, color, 14, 0.8)
+		end
 	end
 
 	-- the clock ----------------------------------------------------------------------------
@@ -1061,7 +1190,7 @@ function Effects.new(layer: Instance): any
 			q.t -= dt
 			if q.t <= 0 then
 				table.remove(queue, i)
-				q.fn()
+				q.fn(table.unpack(q.args, 1, q.args.n))
 			end
 		end
 		built, playing = 0, 0
@@ -1112,6 +1241,26 @@ function Effects.new(layer: Instance): any
 						b.now = want
 						b.f.Size = UDim2.fromOffset(want, want)
 					end
+				end
+			end
+		end
+		for _, o in glows do
+			if o.on then
+				o.age += dt
+				if o.age < 0 then
+					continue
+				end
+				local k = o.age / o.life
+				if k >= 1 then
+					o.on, o.f.Visible = false, false
+				else
+					local d = o.r * 2 * (0.7 + 0.3 * math.min(k * 5, 1))
+					o.f.Size = UDim2.fromOffset(d, d)
+					local e = k < 0.12 and k / 0.12 or ((1 - k) / 0.88) ^ 1.5
+					for i, disc in o.discs do
+						disc.BackgroundTransparency = 1 - e * SOFT[i][2]
+					end
+					o.f.Visible = true
 				end
 			end
 		end

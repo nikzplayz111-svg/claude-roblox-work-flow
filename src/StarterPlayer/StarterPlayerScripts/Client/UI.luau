@@ -779,7 +779,7 @@ local modals: { any } = {}
 --[[ build(body, close). o: title, w, h, sticky (no outside click), onClose ]]
 function UI.modal(o: any, build: (body: Frame, close: () -> ()) -> ()): () -> ()
 	local shade = new("TextButton", UI.modalLayer, { At = { 0, 0, 0, 0 }, BackgroundColor3 = Theme.ink, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = #modals + 1, Modal = true, Selectable = false })
-	UI.tween(shade, 0.15, { BackgroundTransparency = 0.3 })
+	UI.tween(shade, 0.15, { BackgroundTransparency = 0.5 })
 	local w, h = math.min(o.w or 420, UI.W - 20), math.min(o.h or 260, UI.H - 20)
 	local block = new("TextButton", shade, { At = { "c", "c", w, h }, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = false })
 	-- it hangs from the ceiling
@@ -863,46 +863,23 @@ function UI.confirm(o: any): boolean
 end
 
 -- transitions and loading -----------------------------------------------------------
--- Pixel wipe: blocks grow over the screen, the swap happens, blocks shrink away.
+-- The next screen is simply there and settles into place. Nothing ever covers the picture in
+-- between: a dark frame with every change was tiring to look at.
 function UI.wipe(swap: () -> ())
-	if not UI.motion then
-		swap()
-		return
-	end
-	local layer = UI.wipeLayer
-	local shield = new("TextButton", layer, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", Selectable = false })
-	local cols, rows = 12, 7
-	local blocks = {}
-	for c = 0, cols - 1 do
-		for r = 0, rows - 1 do
-			local f = new("Frame", shield, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale((c + 0.5) / cols, (r + 0.5) / rows), BackgroundColor3 = Theme.ink, Size = UDim2.new() })
-			table.insert(blocks, { f = f, d = (c / cols + r / rows) * 0.09 })
-		end
-	end
-	local function run(from: number, to: number)
-		local t0 = os.clock()
-		while true do
-			local t = os.clock() - t0
-			for _, b in blocks do
-				local k = from + (to - from) * math.clamp((t - b.d) / 0.09, 0, 1)
-				b.f.Size = UDim2.new(k * 1.02 / cols, k > 0 and 1 or 0, k * 1.02 / rows, k > 0 and 1 or 0)
-			end
-			if t > 0.28 then
-				break
-			end
-			RunService.RenderStepped:Wait()
-		end
-	end
-	run(0, 1)
+	-- a second click of a double click must not press something on the new screen
+	local shield = new("TextButton", UI.wipeLayer, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", Selectable = false })
+	task.delay(0.22, shield.Destroy, shield)
 	local ok, err = pcall(swap)
 	if not ok then
 		warn(err)
 	end
-	RunService.RenderStepped:Wait()
-	run(1, 0)
-	shield:Destroy()
+	if UI.motion then
+		UI.screenLayer.Position = UDim2.fromOffset(0, 12)
+		UI.tween(UI.screenLayer, 0.2, { Position = UDim2.new() }, Enum.EasingStyle.Quint)
+	end
 end
 
+-- Stops clicks while the server is asked. The little window only shows up when it takes long.
 local loading: any = nil
 function UI.loading(on: boolean, text: string?)
 	if loading then
@@ -912,12 +889,15 @@ function UI.loading(on: boolean, text: string?)
 	if not on then
 		return
 	end
-	local shield = new("TextButton", UI.wipeLayer, { At = { 0, 0, 0, 0 }, BackgroundColor3 = Theme.ink, BackgroundTransparency = 0.45, Text = "", AutoButtonColor = false, Selectable = false })
+	local shield = new("TextButton", UI.wipeLayer, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = false })
 	loading = shield
-	local box = UI.panel(shield, { "c", "c", 230, 84 }, { edge = Theme.trim })
-	local ic = UI.icon(box, "hourglass", 0xF2BE2E, { "c", 10, 36, 36 })
-	UI.text(box, text or "LOADING", { 6, 50, -6, 22 }, { font = "title", align = "c", size = 10 })
-	task.spawn(function()
+	task.delay(0.5, function()
+		if loading ~= shield then
+			return
+		end
+		local box = UI.panel(shield, { "c", "c", 230, 84 }, { edge = Theme.trim })
+		local ic = UI.icon(box, "hourglass", 0xF2BE2E, { "c", 10, 36, 36 })
+		UI.text(box, text or "LOADING", { 6, 50, -6, 22 }, { font = "title", align = "c", size = 10 })
 		while shield.Parent do
 			ic.Rotation = (ic.Rotation + 90) % 360
 			task.wait(0.25)

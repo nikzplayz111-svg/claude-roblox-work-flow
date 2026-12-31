@@ -61,16 +61,10 @@ function Reveal.odds(parent: Instance, x: number, y: number, n: number, color: C
 	end)
 end
 
-function Reveal.play(ctx: any, layer: Instance, o: any)
-	UI.clear(layer)
-	local W, H = UI.W, UI.H
-	local tier, color, dark = o.tier, o.color, o.dark
-	local cx, cy = W / 2, H * 0.4
-	local size = math.floor(H * 0.42 / 24) * 24
-	local back = UI.frame(layer, { 0, 0, 0, 0 }, dark:Lerp(Theme.ink, 0.8))
-	local field = UI.frame(layer, { 0, 0, W, H }, nil, { ZIndex = 2 })
+-- Effects on a layer of the interface; they stop with the layer. tick(dt, time) runs every frame.
+function Reveal.field(layer: Instance, z: number, tick: ((dt: number, time: number) -> ())?): any
+	local field = UI.frame(layer, { 0, 0, UI.W, UI.H }, nil, { ZIndex = z })
 	local fx = Effects.new(field)
-	local ticks: { [string]: (dt: number, t: number) -> () } = {}
 	local time = 0
 	local conn: RBXScriptConnection
 	conn = RunService.RenderStepped:Connect(function(dt)
@@ -80,15 +74,66 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 		end
 		dt = math.min(dt, 0.05)
 		time += dt
+		if tick then
+			tick(dt, time)
+		end
+		fx.step(dt)
+		local s = UI.motion and math.floor(fx.shake) or 0
+		field.Position = UDim2.fromOffset(math.random(-1, 1) * s, math.random(-1, 1) * s)
+	end)
+	return fx
+end
+
+-- The place where things are opened: slow beams of light on a coloured wall. Returns
+-- set(colour), which lets another light in.
+function Reveal.backdrop(layer: Instance, first: Color3): (color: Color3, time: number?) -> ()
+	local W, H = UI.W, UI.H
+	local wall = UI.frame(layer, { 0, 0, 0, 0 }, first:Lerp(Theme.night, 0.62), { Name = "Backdrop", ZIndex = 0, ClipsDescendants = true })
+	local beams = {}
+	for i = 1, 9 do
+		beams[i] = UI.frame(wall, { 0, 0, 1, 1 }, first, { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = i % 2 == 0 and 0.86 or 0.91 })
+		beams[i].Position, beams[i].Size = UDim2.fromOffset(W / 2, H * 0.48), UDim2.fromOffset(W * 1.5, i % 2 == 0 and 34 or 58)
+		beams[i].Rotation = i / 9 * 180
+	end
+	local floor = UI.frame(wall, { 0, 0, 1, 1 }, first:Lerp(Theme.night, 0.42), { AnchorPoint = Vector2.new(0.5, 0.5) })
+	floor.Position, floor.Size = UDim2.fromOffset(W / 2, H * 0.9), UDim2.fromOffset(W * 1.3, H * 0.4)
+	UI.new("UICorner", floor, { CornerRadius = UDim.new(0.5, 0) })
+	if UI.motion then
+		local conn: RBXScriptConnection
+		conn = RunService.RenderStepped:Connect(function(dt)
+			if not wall.Parent then
+				conn:Disconnect()
+				return
+			end
+			for i, b in beams do
+				b.Rotation = (b.Rotation + dt * (i % 2 == 0 and 7 or -4)) % 360
+			end
+		end)
+	end
+	return function(color: Color3, time: number?)
+		UI.tween(wall, time or 0.25, { BackgroundColor3 = color:Lerp(Theme.night, 0.62) })
+		UI.tween(floor, time or 0.25, { BackgroundColor3 = color:Lerp(Theme.night, 0.42) })
+		for _, b in beams do
+			UI.tween(b, time or 0.25, { BackgroundColor3 = color })
+		end
+	end
+end
+
+function Reveal.play(ctx: any, layer: Instance, o: any)
+	UI.clear(layer)
+	local W, H = UI.W, UI.H
+	local tier, color, dark = o.tier, o.color, o.dark
+	local cx, cy = W / 2, H * 0.4
+	local size = math.floor(H * 0.42 / 24) * 24
+	local back = UI.frame(layer, { 0, 0, 0, 0 }, dark:Lerp(Theme.ink, 0.45))
+	local ticks: { [string]: (dt: number, t: number) -> () } = {}
+	local fx = Reveal.field(layer, 2, function(dt, time)
 		if tier >= 10 then -- Secret has every colour
 			color = Rarity.get(Rarity.order[math.floor(time * 6) % 8 + 2]).color
 		end
 		for _, tick in ticks do
 			tick(dt, time)
 		end
-		fx.step(dt)
-		local s = UI.motion and math.floor(fx.shake) or 0
-		field.Position = UDim2.fromOffset(math.random(-1, 1) * s, math.random(-1, 1) * s)
 	end)
 
 	-- light gathers in the middle ------------------------------------------------------
@@ -184,6 +229,8 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 	fx.spray(cx, cy, 16 + tier * 3, { color, WHITE, dark }, 300 + tier * 30, 420, 0.9, 4)
 	fx.flash(WHITE, 0.45)
 	fx.shake = 6 + tier
+	fx.rays(cx, cy, size * 1.1, color, 14 + tier)
+	Sfx.buzz("boom")
 	Sfx.play("burst")
 	Sfx.play("boom", 0.8, 1.2)
 	Sfx.fanfare(tier)
@@ -232,7 +279,7 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 		Reveal.odds(layer, cx - size * 0.5, cy - size * 0.45, o.odds, color)
 	end
 	UI.text(layer, "Tap to go on", { 0, -10, 0, 18 }, { align = "c", size = 15, color = Theme.muted, z = 8 })
-	back.BackgroundColor3 = dark:Lerp(Theme.ink, 0.6)
+	back.BackgroundColor3 = dark:Lerp(Theme.ink, 0.3)
 	ctx.skip = false
 	-- the tap that skipped the build-up must not also skip the prize
 	local shown = os.clock()
