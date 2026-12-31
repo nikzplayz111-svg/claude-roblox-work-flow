@@ -2,11 +2,13 @@
 --[[
 	The big moment for something rare: a hero from a case or gear from a dungeon. The rarer it
 	is, the more happens. Epic gathers light, Legendary adds an impact frame and a pillar,
-	Mythic calls lightning, Divine and up fly through the stars, and the last two cut to black.
+	Mythic calls lightning, Divine and up fly through the stars, and the last two hold their breath: a ? and then a !
 
 	Reveal.play(ctx, layer, { tier, color, dark, draw, rarity, name, line, tag, tagColor, odds })
 		odds = 49 shows "1 IN 49".
 		ctx.skip = true jumps to the end; draw(label, dark?) paints the picture.
+	With ctx.world (from Reveal.backdrop) it happens in a room of blocks: grid() returns a key and the
+	picture as a grid, and it stands there as real blocks and turns.
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,6 +18,8 @@ local Theme = require(Client.Theme)
 local Sfx = require(Client.Sfx)
 local Sprite = require(Client.Sprite)
 local Effects = require(Client.Effects)
+local World = require(Client.World)
+local SpriteArt = require(RS.UIAssets.SpriteArt)
 local Rarity = require(RS.Shared.Rarity)
 
 local Reveal = { FROM = 4 } -- the first tier that gets one
@@ -84,10 +88,15 @@ function Reveal.field(layer: Instance, z: number, tick: ((dt: number, time: numb
 	return fx
 end
 
--- The place where things are opened: slow beams of light on a coloured wall. Returns
--- set(colour), which lets another light in.
-function Reveal.backdrop(layer: Instance, first: Color3): (color: Color3, time: number?) -> ()
+-- The place where things are opened: a room of blocks (World), or with low effects slow beams of light on
+-- a coloured wall. Returns set(colour), which lets another light in, and the room.
+function Reveal.backdrop(layer: Frame, first: Color3): ((color: Color3, time: number?) -> (), any)
 	local W, H = UI.W, UI.H
+	local world = World.open(layer, first)
+	if world then
+		layer.BackgroundTransparency = 1
+		return world.light, world
+	end
 	local wall = UI.frame(layer, { 0, 0, 0, 0 }, first:Lerp(Theme.night, 0.62), { Name = "Backdrop", ZIndex = 0, ClipsDescendants = true })
 	local beams = {}
 	for i = 1, 9 do
@@ -116,7 +125,7 @@ function Reveal.backdrop(layer: Instance, first: Color3): (color: Color3, time: 
 		for _, b in beams do
 			UI.tween(b, time or 0.25, { BackgroundColor3 = color })
 		end
-	end
+	end, nil
 end
 
 function Reveal.play(ctx: any, layer: Instance, o: any)
@@ -125,7 +134,11 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 	local tier, color, dark = o.tier, o.color, o.dark
 	local cx, cy = W / 2, H * 0.4
 	local size = math.floor(H * 0.42 / 24) * 24
-	local back = UI.frame(layer, { 0, 0, 0, 0 }, dark:Lerp(Theme.ink, 0.45))
+	local world = o.grid and ctx.world or nil
+	local back = UI.frame(layer, { 0, 0, 0, 0 }, dark:Lerp(Theme.ink, 0.45), { BackgroundTransparency = world and 1 or 0 })
+	if world then
+		world.light(color)
+	end
 	local ticks: { [string]: (dt: number, t: number) -> () } = {}
 	local fx = Reveal.field(layer, 2, function(dt, time)
 		if tier >= 10 then -- Secret has every colour
@@ -135,6 +148,7 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 			tick(dt, time)
 		end
 	end)
+	local floor = H * 0.66
 
 	-- light gathers in the middle ------------------------------------------------------
 	local going = not ctx.skip
@@ -167,6 +181,10 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 			fx.lightning(x, -20, cx, cy, i % 2 == 0 and WHITE or color, 9 + i * 2, 0.26)
 			fx.stamp("bolt", cx + math.random(-90, 90), cy + math.random(-60, 60), 70 + i * 14, color, { life = 0.24 })
 			fx.shake = 5 + i * 3
+			if world then
+				world.shake = 8 + i * 5
+				world.wave(cx, floor, i % 2 == 0 and WHITE or color, 420, 0.8 + i * 0.15)
+			end
 			Sfx.play("thunder", 1 + i * 0.12, 0.9)
 			going = wait(ctx, 0.17)
 			if not going then
@@ -175,14 +193,28 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 		end
 	end
 	if going and tier >= 9 then
-		-- silence
-		local black = UI.frame(layer, { 0, 0, 0, 0 }, Color3.new(), { ZIndex = 20 })
-		local mark = UI.text(black, "?", { 0, 0, 0, 0 }, { font = "title", size = 60, align = "c", color = color })
+		-- silence. Never black: the owner does not want the picture covered with it
+		ticks.gather, ticks.warp = nil :: any, nil :: any
+		local still = UI.frame(layer, { 0, 0, 0, 0 }, color:Lerp(Theme.night, 0.6), { ZIndex = 20, BackgroundTransparency = world and 1 or 0 })
+		local mark = UI.text(still, world and "" or "?", { 0, 0, 0, 0 }, { font = "title", size = 60, align = "c", color = color })
+		local sign = world and UI.frame(still, { 0, 0, 0, 0 })
+		if world then
+			world.light(color:Lerp(Theme.night, 0.5), 0.2)
+			world.word(sign, "?", color, cx, cy, size * 0.8)
+		end
 		Sfx.play("lose", 1.4, 0.7)
-		going = wait(ctx, 0.7)
-		mark.Text = "!"
-		going = going and wait(ctx, 0.25)
-		black:Destroy()
+		going = wait(ctx, 0.8)
+		if world then
+			sign:Destroy()
+			world.light(color, 0.15)
+			world.wave(cx, floor, color, W, 1.4)
+			world.shake = 16
+			world.word(UI.frame(still, { 0, 0, 0, 0 }), "!", WHITE, cx, cy, size)
+		else
+			mark.Text = "!"
+		end
+		going = going and wait(ctx, 0.4)
+		still:Destroy()
 	end
 	ticks.gather, ticks.warp = nil :: any, nil :: any
 
@@ -208,11 +240,14 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 
 	-- there it is ------------------------------------------------------------------------
 	local rays = {}
-	for i = 1, 7 + tier do
+	local beams = world and world.rays(back, cx, cy, color, 5 + math.min(tier, 7), 0.84)
+	for i = 1, world and 0 or 7 + tier do
 		rays[i] = UI.frame(layer, { 0, 0, 1, 1 }, i % 2 == 0 and color or dark, { ZIndex = 1, AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 0.6 })
 		rays[i].Position, rays[i].Size = UDim2.fromOffset(cx, cy), UDim2.fromOffset(W * 1.4, 10 + tier * 2)
 	end
-	if tier >= 5 then
+	if tier >= 5 and world then
+		world.pillar(back, cx, floor, size * 1.3, color)
+	elseif tier >= 5 then
 		-- a pillar of light on a floor of light
 		for i, w in { 1.5, 1.05, 0.6 } do
 			local p = UI.frame(layer, { 0, 0, 1, 1 }, color:Lerp(WHITE, (i - 1) * 0.35), { ZIndex = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(cx, 0), BackgroundTransparency = 0.78 - i * 0.08 })
@@ -221,7 +256,15 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 		end
 	end
 	local hero = Sprite.label(layer, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(size * 1.7, size * 1.7), ZIndex = 6 })
-	o.draw(hero, false)
+	if world then
+		local key, grid = o.grid()
+		world.figure(hero, key, grid, size, { spin = true, deep = grid.w > 24 and 7 or 5 })
+		world.shake = 14 + tier * 2
+		world.wave(cx, floor, color, W, 1 + tier * 0.1)
+		world.burst(cx, cy, { color, WHITE, dark }, 40 + tier * 8, 15 + tier, 0.34)
+	else
+		o.draw(hero, false)
+	end
 	UI.tween(hero, 0.28, { Size = UDim2.fromOffset(size, size) }, Enum.EasingStyle.Back)
 	fx.stamp("boom", cx, cy, size * 1.7, color, { life = 0.3, z = 5 })
 	fx.ring(cx, cy, size * 1.4, color, 0.5)
@@ -235,6 +278,9 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 	Sfx.play("boom", 0.8, 1.2)
 	Sfx.fanfare(tier)
 	ticks.idle = function(dt, t)
+		if beams and tier >= 10 then
+			beams.color = color
+		end
 		for i, r in rays do
 			r.Rotation = i / #rays * 180 + t * 14
 			if tier >= 10 and i % 2 == 0 then
@@ -253,15 +299,26 @@ function Reveal.play(ctx: any, layer: Instance, o: any)
 		end
 	end
 	if tier >= 8 then
-		local crown = UI.icon(layer, "crown", 0xF2BE2E, { cx - 30, cy - size * 0.5 - 100, 60, 60 }, { ZIndex = 7 })
+		local spot = { cx - 30, cy - size * 0.5 - 100, 60, 60 }
+		local crown = world and UI.frame(layer, spot) or UI.icon(layer, "crown", 0xF2BE2E, spot, { ZIndex = 7 })
+		if world then
+			world.figure(crown, "crown", SpriteArt.icon("crown", 0xF2BE2E), 60, { spin = true })
+		end
 		UI.tween(crown, 0.5, { Position = UDim2.fromOffset(cx - 30, cy - size * 0.5 - 44) }, Enum.EasingStyle.Bounce)
 	end
 
 	-- words -----------------------------------------------------------------------------
 	local y = H * 0.68
-	UI.frame(layer, { 0, y - 14, 0, 96 }, Theme.ink, { ZIndex = 7, BackgroundTransparency = 0.35 })
+	local shout = o.rarity:upper() .. string.rep("!", math.max(tier - 5, 0)):sub(1, 3)
 	local big = tier >= 6 and 24 or 18
-	local title = UI.text(layer, o.rarity:upper() .. string.rep("!", math.max(tier - 5, 0)):sub(1, 3), { 0, y - 8, 0, 28 }, { font = "title", size = big, align = "c", color = color, stroke = 3, z = 8 })
+	if world then -- in big blocks, the lines under it on a dark strip
+		world.word(back, shout, color:Lerp(WHITE, 0.12), cx, y + 2, tier >= 6 and 50 or 42)
+		y += 10
+		UI.frame(layer, { 0, y + 18, 0, 62 }, Theme.ink, { ZIndex = 7, BackgroundTransparency = 0.45 })
+	else
+		UI.frame(layer, { 0, y - 14, 0, 96 }, Theme.ink, { ZIndex = 7, BackgroundTransparency = 0.35 })
+	end
+	local title = UI.text(layer, world and "" or shout, { 0, y - 8, 0, 28 }, { font = "title", size = big, align = "c", color = color, stroke = 3, z = 8 })
 	task.spawn(function()
 		for _, k in { 2.1, 1.4, 0.9, 1 } do -- slams down
 			title.TextSize = math.min(math.floor(big * k), 60)

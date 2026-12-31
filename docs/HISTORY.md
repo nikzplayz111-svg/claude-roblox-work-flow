@@ -112,6 +112,10 @@ The game's Roblox page still says 110 dungeons and has an older description; it 
     cards that turn over with the best last, more than 10 make a fountain with live counts. Fights: ultimates gather light, burst and send a second wave, statuses show on bodies, combos and won bosses celebrate. The
     phone buzzes softly (off with reduced motion). Not tested: a real phone (vibration, speed), live servers, a raid with several real players.
 
+72. A video of a trailer made of blocks, "make the game kinda like this". So: the start screen, all case openings, rare loot, the Road of History and every fight are now built of 3D blocks, made from the same pictures (never
+    finer art): floors that jump and light up, block letters for VICTORY and the names of bosses, enemies that burst into blocks. Low effects keeps the flat look. The last black screen (before the two rarest reveals) is gone.
+    Tested in Studio: 60 frames a second in fights and raids, on this computer. Not tested: speed on a real phone. Saved, **not published yet**.
+
 ## Ideas that were offered but not approved
 
 Do not build these unless the owner asks:

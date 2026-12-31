@@ -151,6 +151,10 @@ When the same nuisance comes a second time, do not write it down again: build a 
 - Roblox's own buy window does not show in `screen_capture`, but it is there and blocks clicks. Its text is in `CoreGui.FoundationOverlay`.
 - `OrderedDataStore:SetAsync` refuses a list of owners (error 517). It was given one, so no leaderboard score was ever kept, and nobody saw it because the
   error was swallowed. The pretend store in `Tests` is now just as strict, and `BoardService` writes a warning when saving fails.
+- A white picture where the 3D world should be means that the Studio window is minimized, not that the game is broken. Ask the owner to open it and leave it open.
+- To see rare loot, `Dev:Invoke(player, { unique = true })` puts a 1 in 40,000 item in every win. Always look at a rare reveal after changing `Reveal`, `World` or `Screens.Results`: a mistake there freezes the loot screen,
+  and no automatic check notices.
+- The start screen's opening is over before a recording can begin. Put `task.wait(6)` before `mount("Title", {})` in `App.start`, start the playtest, and take it out again at once.
 - Roblox's own chat and top bar do not show in `screen_capture`. A picture of the Studio window shows them.
 - Typing with the keyboard tool does not reach text boxes. On the Client: `CaptureFocus()`, set `Text`, `ReleaseFocus(true)`.
 - If Windows refuses to run `.ps1` files, do not change that setting: the same checksum takes a few lines of Node.

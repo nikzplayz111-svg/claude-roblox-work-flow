@@ -12,6 +12,7 @@ local Sfx = require(Client.Sfx)
 local Sprite = require(Client.Sprite)
 local Cards = require(Client.Cards)
 local Reveal = require(Client.Reveal)
+local SpriteArt = require(RS.UIAssets.SpriteArt)
 local CasesData = require(RS.CaseData.Cases)
 local Characters = require(RS.CharacterData.Characters)
 local Dungeons = require(RS.DungeonData.Dungeons)
@@ -84,18 +85,38 @@ local function openButton(parent: Instance, at: { any }, case: any, n: number, n
 end
 
 -- A closed case. Returns the parts so the opening can move them. scale = px per art pixel.
-local function drawCase(parent: Instance, x: any, y: number, scale: number, case: any, locked: boolean?): any
+-- world: the parts stay empty and real blocks stand where they are (World); they turn by self.yaw.
+local function drawCase(parent: Instance, x: any, y: number, scale: number, case: any, locked: boolean?, world: any?): any
 	local w, h = 28 * scale, 24 * scale
 	local f = UI.frame(parent, { x, y, w, h })
 	local color = locked and 0x4A4160 or case.color
 	local second = locked and 0x3A3350 or 0xF6F0DE
 	local body = Sprite.label(f, { ZIndex = 2, Position = UDim2.fromOffset(0, 9 * scale), Size = UDim2.fromOffset(28 * scale, 13 * scale) })
-	Sprite.scene(body, "caseBody", color, second, true)
+	if not world then
+		Sprite.scene(body, "caseBody", color, second, true)
+	end
 	local lid = Sprite.label(f, { ZIndex = 3, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(28 * scale, 12 * scale) })
-	Sprite.scene(lid, "caseLid", color, second, true)
-	local emblem = UI.icon(f, locked and "lock" or case.icon, locked and 0x8E99B0 or 0xF2BE2E, { "c", -1.5 * scale, 11 * scale, 11 * scale }, { ZIndex = 5 })
+	local emblem: ImageLabel
+	if world then
+		emblem = Sprite.label(f, { Size = UDim2.fromOffset(11 * scale, 11 * scale) })
+	else
+		Sprite.scene(lid, "caseLid", color, second, true)
+		emblem = UI.icon(f, locked and "lock" or case.icon, locked and 0x8E99B0 or 0xF2BE2E, { "c", -1.5 * scale, 11 * scale, 11 * scale }, { ZIndex = 5 })
+	end
 	emblem.Position = UDim2.fromOffset(8.5 * scale, 0.5 * scale)
-	return { gui = f, lid = lid, body = body, emblem = emblem }
+	local self: any = { gui = f, lid = lid, body = body, emblem = emblem, yaw = 0 }
+	if world then
+		local function turn(): number
+			return self.yaw
+		end
+		local id = "case" .. color
+		world.figure(body, id .. "body", SpriteArt.scene("caseBody", color, second, true), 28 * scale, { deep = 14, pivot = f, turn = turn })
+		world.figure(lid, id .. "lid", SpriteArt.scene("caseLid", color, second, true), 28 * scale, { deep = 14.6, pivot = f, turn = turn })
+		local badge = SpriteArt.icon(case.icon, 0xF2BE2E)
+		-- thick enough to stick out of the lid
+		world.figure(emblem, "icon" .. case.icon, badge, 11 * scale, { deep = 16.4 * badge.w / 11, pivot = f, turn = turn })
+	end
+	return self
 end
 
 -- opening sequence ------------------------------------------------------------------
@@ -259,6 +280,9 @@ local function showHero(ctx: any, layer: Frame, r: any)
 		odds = Rarest.score(r.id, r.v),
 		tag = r.new and "NEW" or r.newV and "NEW LOOK" or "DUPLICATE",
 		tagColor = r.new and Theme.hex(0x4BB35A) or r.newV and Theme.hex(0x3F6FE0) or Theme.raised,
+		grid = function()
+			return def.look .. "|" .. r.v, SpriteArt.character(def.look, r.v, 0)
+		end,
 		draw = function(label: ImageLabel, dark: boolean)
 			Sprite.character(label, def.look, dark and "Normal" or r.v, 0, dark and "silhouette" or nil)
 		end,
@@ -273,13 +297,26 @@ local function crack(ctx: any, layer: Frame, case: any, best: number, light: any
 	local W, H = UI.W, UI.H
 	local scale = math.max(math.floor(H * 0.42 / 24), 5)
 	local cx, cy = W / 2, H * 0.5
-	local art = drawCase(layer, cx - 14 * scale, cy - 12 * scale, scale, case)
+	local world = ctx.world
+	local floor = cy + 11 * scale
+	local art = drawCase(layer, cx - 14 * scale, cy - 12 * scale, scale, case, false, world)
 	art.gui.ZIndex = 3
 	local home = art.gui.Position
 	-- light shines out where the lid meets the box
 	local seam = UI.frame(art.gui, { 0, 0, 1, 1 }, WHITE, { ZIndex = 6, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(14 * scale, 11 * scale), Size = UDim2.fromOffset(0, 0) })
+	-- in blocks: a slab of light under the lid, which lifts a little with every blow
+	local slab: any = nil
+	if world then
+		local label = UI.frame(art.gui, { scale, 6 * scale, 26 * scale, 6 * scale })
+		slab = world.figure(label, "slab", { w = 26, h = 6, px = table.create(156, 0xFFFFFF) }, 26 * scale, { deep = 12, pivot = art.gui, turn = function()
+			return art.yaw
+		end })
+		slab.paint(shade(case.color))
+		seam.Visible = false
+	end
 	local halo = {}
-	for i = 1, 2 do
+	local beams = world and world.rays(art.gui, cx, cy, shade(case.color), 7, 0.9)
+	for i = 1, world and 0 or 2 do
 		halo[i] = UI.frame(layer, { 0, 0, 1, 1 }, Theme.trim, { ZIndex = 2, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 0.7 + i * 0.06, Rotation = i * 45 })
 	end
 	local word = UI.text(layer, "", { 0, cy - 12 * scale - 46, 0, 28 }, { font = "title", size = 20, align = "c", stroke = 3, z = 9 })
@@ -302,12 +339,20 @@ local function crack(ctx: any, layer: Frame, case: any, best: number, light: any
 			self.jolt = 8
 			fx.quake(cx, cy + 11 * scale, 90, shade(case.color):Lerp(WHITE, 0.3))
 			fx.shake = 7
+			if world then
+				world.shake = 16
+				world.wave(cx, floor, shade(case.color), 520, 1.5)
+				world.burst(cx, floor, { shade(case.color), WHITE, Theme.gold }, 34, 13, 0.3)
+			end
 			Sfx.play("land", 0.7, 1.6)
 			Sfx.buzz("tap")
 		end
 		self.jolt = math.max(self.jolt - dt * 46, 0)
 		local j = UI.motion and self.jolt or 0
 		art.gui.Position = home + UDim2.fromOffset(math.random(-1, 1) * j, drop - math.abs(math.sin(j * 0.7)) * j)
+		if UI.motion then -- each blow knocks it around a little
+			art.yaw += (math.sin(t * 1.6) * 16 - art.yaw) * math.min(dt * 6, 1)
+		end
 		hint.TextTransparency = math.sin(t * 7) > -0.4 and 0 or 0.6
 		for i, h in halo do
 			h.Rotation = i * 45 + t * (i == 1 and 40 or -28)
@@ -317,6 +362,7 @@ local function crack(ctx: any, layer: Frame, case: any, best: number, light: any
 
 	local blows = best >= 6 and 5 or best >= 4 and 4 or 3
 	local shown = 0
+	local shout: Frame? = nil
 	for s = 1, blows do
 		-- the last blow lets you wait a moment when something good is inside
 		wait(ctx, s == 1 and 0.5 or s == blows and best >= 5 and 0.55 or 0.32)
@@ -335,6 +381,16 @@ local function crack(ctx: any, layer: Frame, case: any, best: number, light: any
 		Sfx.play("shake", 1 + s * 0.14, 1.3)
 		Sfx.buzz(s == blows and "bump" or "tap")
 		light(color, 0.12)
+		if world then
+			art.yaw += (s % 2 == 0 and -1 or 1) * (24 + s * 5)
+			beams.color = color
+			slab.paint(color:Lerp(WHITE, 0.25))
+			art.lid.Position = UDim2.fromOffset(0, -(2 + s * 0.8) * scale)
+			art.emblem.Position = UDim2.fromOffset(8.5 * scale, (-1.5 - s * 0.8) * scale)
+			world.shake = 6 + s * 3
+			world.wave(cx, floor, color, 240 + s * 90, 0.7 + s * 0.2)
+			world.burst(cx, cy - scale, { color, WHITE, shade(case.color) }, 8 + s * 5, 10 + s * 2, 0.26)
+		end
 		seam.BackgroundColor3 = color:Lerp(WHITE, 0.55)
 		UI.tween(seam, 0.1, { Size = UDim2.fromOffset(math.floor(26 * scale * s / blows), 2 + s * 2) })
 		for i, h in halo do
@@ -346,6 +402,14 @@ local function crack(ctx: any, layer: Frame, case: any, best: number, light: any
 			shown = tier
 			Sfx.play("claim", 0.62 * PING[tier], 1.2)
 			word.Text, word.TextColor3 = Rarity.order[tier]:upper() .. (tier >= 4 and "!" or ""), color
+			if world then
+				if shout then
+					shout:Destroy()
+				end
+				shout = UI.frame(layer, { 0, 0, 1, 1 })
+				world.word(shout, word.Text, color:Lerp(WHITE, 0.12), cx, math.max(cy - 17 * scale - 34, 30), 44)
+				word.Text = ""
+			end
 			word.TextSize = 34
 			UI.tween(word, 0.14, { TextSize = 20 })
 			if tier >= 4 then
@@ -362,6 +426,15 @@ local function crack(ctx: any, layer: Frame, case: any, best: number, light: any
 	-- the lid flies off and the light comes out
 	local color = Rarity.get(Rarity.order[best]).color
 	hint.Visible, word.Visible, seam.Visible = false, false, false
+	if shout then
+		shout:Destroy()
+	end
+	if world then
+		world.pillar(art.gui, cx, cy, 20 * scale, color)
+		world.shake = 16 + best * 2
+		world.wave(cx, floor, color, W, 1.2 + best * 0.08)
+		world.burst(cx, cy, { color, WHITE, Theme.gold }, 60 + best * 6, 17 + best, 0.34, best >= 5)
+	end
 	self.jolt = 10
 	Sfx.play("burst")
 	Sfx.play("boom", 1.1, 1.2)
@@ -371,7 +444,7 @@ local function crack(ctx: any, layer: Frame, case: any, best: number, light: any
 	task.delay(0.32, function()
 		art.lid.Visible = false
 	end)
-	for i, w in { 18, 12, 6 } do
+	for i, w in world and {} or { 18, 12, 6 } do
 		local p = UI.frame(layer, { 0, 0, 1, 1 }, color:Lerp(WHITE, (i - 1) * 0.35), { ZIndex = 2, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromOffset(cx, cy + 4), Size = UDim2.fromOffset(w * scale * 0.3, 0), BackgroundTransparency = 0.62 - i * 0.08 })
 		UI.tween(p, 0.18 + i * 0.03, { Size = UDim2.fromOffset(w * scale, cy + 10) }, Enum.EasingStyle.Back)
 	end
@@ -404,14 +477,16 @@ local function deal(ctx: any, layer: Frame, case: any, results: { any }, light: 
 	local y0 = top + (room - rows * (h + gap)) / 2 + gap / 2
 	c.held = false
 	UI.tween(c.art.gui, 0.5, { Position = UDim2.fromOffset(c.cx - 14 * c.scale, H + 40) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	UI.text(layer, "Tap to turn them faster", { 0, -8, 0, 18 }, { align = "c", size = 15, color = Theme.muted, z = 9 })
+	-- everything that has to step aside while a hero gets the stage: that hero stands behind the interface
+	local spread = UI.frame(layer, { 0, 0, 0, 0 }, nil, { ZIndex = 9 })
+	UI.text(spread, "Tap to turn them faster", { 0, -8, 0, 18 }, { align = "c", size = 15, color = Theme.muted, z = 9 })
 	local fx = Reveal.field(layer, 30)
 	local cards = {}
 	for i, r in results do
 		local col, row = (i - 1) % 5, math.floor((i - 1) / 5)
 		local inRow = row == rows - 1 and count - row * 5 or 5
 		local x, y = W / 2 + (col - (inRow - 1) / 2) * (w + gap), y0 + row * (h + gap) + h / 2
-		local gui = UI.frame(layer, { 0, 0, 1, 1 }, nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(c.cx, c.cy), Size = UDim2.fromOffset(w * 0.4, h * 0.4), ZIndex = 10, ClipsDescendants = true, Rotation = math.random(-60, 60) })
+		local gui = UI.frame(spread, { 0, 0, 1, 1 }, nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(c.cx, c.cy), Size = UDim2.fromOffset(w * 0.4, h * 0.4), ZIndex = 10, ClipsDescendants = true, Rotation = math.random(-60, 60) })
 		local _, paint = UI.panel(gui, { 0, 0, 0, 0 }, { color = shade(case.color):Lerp(Theme.panel, 0.55), edge = Theme.trim })
 		UI.icon(gui, case.icon, 0xF2BE2E, { "c", "c", 48, 48 }, { ZIndex = 3 })
 		task.delay((i - 1) * 0.045, function()
@@ -450,9 +525,16 @@ local function deal(ctx: any, layer: Frame, case: any, results: { any }, light: 
 		end
 		ctx.skip = false
 		if tier >= 5 then
+			Sfx.play("swing", 0.8, 0.9)
+			UI.tween(spread, 0.2, { Position = UDim2.fromOffset(0, H + 60) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			task.wait(UI.motion and 0.2 or 0)
+			spread.Visible = false
 			local over = UI.frame(layer, { 0, 0, 0, 0 }, nil, { ZIndex = 40 })
 			showHero(ctx, over, r)
 			over:Destroy()
+			spread.Visible = true
+			UI.tween(spread, 0.24, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back)
+			task.wait(UI.motion and 0.2 or 0)
 			if ctx.all or ctx.dead then
 				return
 			end
@@ -564,7 +646,19 @@ local function fountain(ctx: any, layer: Frame, case: any, results: { any }, lig
 				flyers[slot] = f
 			end
 			local r = results[upTo]
-			Sprite.character(f.art, Characters.get(r.id).look, r.v, 0)
+			local look = Characters.get(r.id).look
+			if ctx.world then
+				if f.solid then
+					f.solid:Destroy()
+				end
+				local held = UI.frame(f.art, { 0, 0, 0, 0 })
+				f.solid = held
+				ctx.world.figure(held, look .. "|" .. r.v, SpriteArt.character(look, r.v, 0), 76, { deep = 5, turn = function()
+					return time * 320 + slot * 40
+				end })
+			else
+				Sprite.character(f.art, look, r.v, 0)
+			end
 			f.art.ZIndex = 5 + spawned % 4
 			f.x, f.y, f.vx, f.vy, f.spin = c.cx, c.cy - 20, math.random(-460, 460), -math.random(420, 800), math.random(-260, 260)
 			Sfx.play("combo", 0.8 + time / TIME * 1.2)
@@ -616,11 +710,23 @@ local function reveal(ctx: any, layer: Frame, case: any, r: any, light: any)
 	local size = c.scale * 24 * 0.95
 	local y0 = cy - size * 0.62
 	local hero = Sprite.label(layer, { ZIndex = 6, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(size * 0.4, size * 0.4) })
-	Sprite.character(hero, def.look, r.v, 0, "flash")
+	local world = ctx.world
+	local mark = world and UI.frame(layer, { 0, 0, 1, 1 })
+	if world then
+		world.figure(hero, def.look .. "|" .. r.v, SpriteArt.character(def.look, r.v, 0), size, { spin = true })
+		world.rays(mark, cx, y0 + size * 0.4, color, 6, 0.88)
+	else
+		Sprite.character(hero, def.look, r.v, 0, "flash")
+	end
 	UI.tween(hero, 0.24, { Position = UDim2.fromOffset(cx, y0 + size * 0.4), Size = UDim2.fromOffset(size, size) }, Enum.EasingStyle.Back)
 	wait(ctx, 0.26)
 	ctx.skip = false
-	Sprite.character(hero, def.look, r.v, 0)
+	if world then
+		world.wave(cx, UI.H * 0.66, color, 460, 1)
+		world.burst(cx, y0 + size * 0.4, { color, WHITE }, 24 + rarity.i * 8, 12, 0.28)
+	else
+		Sprite.character(hero, def.look, r.v, 0)
+	end
 	Sfx.fanfare(rarity.i)
 	cy = y0 + size * 0.4
 	fx.film("boom", 26, cx, cy, color)
@@ -629,8 +735,11 @@ local function reveal(ctx: any, layer: Frame, case: any, r: any, light: any)
 	fx.spray(cx, cy, 14 + rarity.i * 6, { color, WHITE }, 260 + rarity.i * 40, 420, 0.9, 4)
 
 	local y = math.max(UI.H * 0.72, cy + size / 2 + 4)
-	UI.frame(layer, { 0, y - 10, 0, 84 }, Theme.ink, { ZIndex = 7, BackgroundTransparency = 0.4 })
-	local title = UI.text(layer, def.rarity:upper(), { 0, y - 4, 0, 18 }, { font = "title", size = 14, align = "c", color = color, stroke = 2, z = 8 })
+	UI.frame(layer, { 0, world and y + 12 or y - 10, 0, world and 62 or 84 }, Theme.ink, { ZIndex = 7, BackgroundTransparency = 0.45 })
+	if world then
+		world.word(mark, def.rarity:upper(), color:Lerp(WHITE, 0.12), cx, y - 14, 34)
+	end
+	local title = UI.text(layer, world and "" or def.rarity:upper(), { 0, y - 4, 0, 18 }, { font = "title", size = 14, align = "c", color = color, stroke = 2, z = 8 })
 	title.TextSize = 30
 	UI.tween(title, 0.14, { TextSize = 14 })
 	UI.text(layer, def.name, { 0, y + 18, 0, 26 }, { font = "title", size = 18, align = "c", stroke = 3, z = 8 })
@@ -664,13 +773,13 @@ local function open(screen: any, case: any, n: number, before: Frame?)
 		return
 	end
 	local layer = UI.frame(UI.overlayLayer, { 0, 0, 0, 0 }, Theme.night, { Name = "Opening" })
-	local light = Reveal.backdrop(layer, shade(case.color))
+	local light, world = Reveal.backdrop(layer, shade(case.color))
 	local shield = UI.new("TextButton", layer, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 50 })
 	local stage = UI.frame(layer, { 0, 0, 0, 0 })
 	if before then
 		before:Destroy()
 	end
-	local ctx: any = { skip = false, dead = false }
+	local ctx: any = { skip = false, dead = false, world = world }
 	layer.Destroying:Connect(function()
 		ctx.dead = true
 	end)

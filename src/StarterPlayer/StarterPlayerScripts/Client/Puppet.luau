@@ -9,6 +9,8 @@
 	At rest it looks exactly like the plain picture. Offsets are in pixels of the art (24 across),
 	angles in degrees, + is forward; everything is written for someone facing right.
 	With low effects a puppet stays one picture and an arm.
+	solid(label, mode, layer): somebody else draws the pieces, as blocks (Battle). The labels are then empty
+	and only say where each piece is. layer: "back", "leg", "torso" or "arm".
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local SpriteArt = require(RS.UIAssets.SpriteArt)
@@ -41,7 +43,7 @@ local function around(turn: number, x: number, y: number): (number, number)
 end
 Puppet.around = around
 
-function Puppet.new(rig: GuiObject, look: string, variation: string?, evo: number?, left: boolean, size: number): any
+function Puppet.new(rig: GuiObject, look: string, variation: string?, evo: number?, left: boolean, size: number, solid: ((label: GuiObject, mode: string, layer: string) -> ())?): any
 	local held = SpriteArt.heldBy(look)
 	local dir = left and -1 or 1
 	local pieces: { any } = {}
@@ -71,7 +73,11 @@ function Puppet.new(rig: GuiObject, look: string, variation: string?, evo: numbe
 		local at: { [string]: number } = { back = 0, seam = 0, leg = 1 }
 		local function add(mode: string, z: number): ImageLabel
 			local l = Sprite.label(rig, { Size = FULL, ZIndex = z })
-			Sprite.character(l, look, variation, evo, mode, left)
+			if solid then
+				solid(l, mode, z > 0 and "leg" or "back")
+			else
+				Sprite.character(l, look, variation, evo, mode, left)
+			end
 			return l
 		end
 		local list = SpriteArt.pieces(look)
@@ -88,10 +94,18 @@ function Puppet.new(rig: GuiObject, look: string, variation: string?, evo: numbe
 	end
 	torso.Parent = rig
 	self.art = Sprite.label(torso, { Size = FULL, ZIndex = 2 })
-	Sprite.character(self.art, look, variation, evo, not whole and "torso" or held and "body" or nil, left)
+	if solid then
+		solid(self.art, not whole and "torso" or held and "body" or "", "torso")
+	else
+		Sprite.character(self.art, look, variation, evo, not whole and "torso" or held and "body" or nil, left)
+	end
 	if held then
 		self.arm = Sprite.label(torso, { Size = UDim2.fromScale(ARM, ARM), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5 + 5 * dir / 24, 16 / 24), ZIndex = 5 })
-		Sprite.character(self.arm, look, variation, evo, "arm", left)
+		if solid then
+			solid(self.arm, "arm", "arm")
+		else
+			Sprite.character(self.arm, look, variation, evo, "arm", left)
+		end
 	end
 
 	-- the sleeve between shoulder and hand; at rest the picture has it already

@@ -291,6 +291,8 @@ function Sprite.drop(prefix: string)
 	end
 end
 
+Sprite.number = number -- items keep their colour as text
+
 function Sprite.icon(label: ImageLabel, name: string, color: any?)
 	local c = number(color)
 	show(label, "i|" .. name .. "|" .. c, function()

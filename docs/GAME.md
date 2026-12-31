@@ -79,7 +79,15 @@ Client (State)    <-- success, result, patch ------------  (rate limit, one acti
 - `Puppet`: a character in moving pieces (`SpriteArt.pieces`, cut per creature in `CUTS`): stepping legs, bending torso, arm, tail, wings, cape. `pose` for the battle, which does its own body movement; `live`
   does everything for Home and the start screen. `gaitOf`: walk, stomp, hop, float, crawl, scuttle or roll. With low effects it is one picture and an arm.
 - `Moves`: the poses of every attack, kick, cheer and dodge. `Faces`: boss faces that react.
-- `Screens.Title`: the start screen, always first (`App.start`). The ground is cut open: people at work in the rooms under the grass, a dragon at the
+- **The block look** (the owner wanted the game to look like a trailer of coloured blocks): what matters most stands in the 3D world as real blocks, made from the same pixel pictures.
+  - `Blocks`: turns a picture into blocks (`figure`, `hero`), big letters (`words`, with a dark edge), a land (`stage`: a floor of blocks that jumps and lights up, scenery, weather, `burst`), and the sun (`light`).
+  - `World`: a room of blocks *behind* the interface, for cases, rare loot, the Road of History and the start screen. **Everything of the interface that lies over the middle must step aside while
+    something is shown there**, or it hides it (the ten cards of `deal` once did).
+  - `Board` with `solid = true`: the same for fights. Fighters, ground and scenery are blocks, and bars, numbers and effects are drawn on a clear board in front.
+  - Low effects (`UI.low`, the FX button) is the old flat picture. In the middle of a fight FX takes away shadows, glow and debris at once (`Board.calm`), and the next fight is flat.
+  - Items keep their colour as text: use `Sprite.number` before `SpriteArt.icon`.
+- `Screens.Title`: the start screen, always first (`App.start`). `BlockTitle` builds it: a gold cube hops in and bursts, the pieces become the title, the team lands on the letters, and PLAY blows it up.
+  With low effects it is the flat picture before that: the ground is cut open: people at work in the rooms under the grass, a dragon at the
   bottom. The view climbs up, the title falls into the sky, PLAY sends the team down the shaft. Its pictures are in `UIAssets.TitleArt`. `UI.bleed` lets it paint beside a phone's notch.
   The tutorial and the daily gift wait until it is gone. With motion off it stands still. Making and opening profiles is shared with `Screens.Profiles`.
 - `Smithy`: draws the smithy from blocks (wall, furnace, anvil, tub, tool rack, soft light) for `Screens.Craft` and `Screens.Forge`.

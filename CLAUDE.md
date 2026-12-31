@@ -65,7 +65,7 @@ sure it matches Studio: other people or sessions may have worked on the place si
   of the work only changes its stats. Rare and better must stay hard to make.
 - Strong gear should mostly come from the smithy: Epic and up drops rarely, crafting is the sure way. Some things can only be found (`Recipes.FOUND`, boss relics, the one of a kind items).
 - Crafted gear is stronger than most dungeon loot (the owner asked for it): a quick craft beats loot one rarity higher.
-- The art stays as it is. A finer, less pixelated look was built and the owner turned it down. New creatures need an entry in `CUTS` (`SpriteArt`) for legs and tails that move.
+- The art stays as it is. A finer, less pixelated look was built and the owner turned it down. What they do want is the same art as chunky 3D blocks (`Blocks`, `World`, `Board`), flat only with low effects. New creatures need an entry in `CUTS` (`SpriteArt`) for legs and tails that move.
 - Joke items stay few (30). At least 8,000 crafts must be real, usable things, from weak to overpowered, the strong ones much harder to make.
 - Raids: four heroes per player, 12 to 20 enemies in every fight, 40 to 50 raids that follow the levels up to 100, each one its own. The owner set all of that.
 - Heroes stop at level 100 (the owner's number; it was 530 for one day). Rare loot from dungeons and raids must stay rare.
@@ -104,7 +104,7 @@ All in Studio's Edit mode, details in `docs/WORKFLOW.md`:
 | --- | --- |
 | `Tools.Tests` `.run()`, `.more()`, `.extras()`, `.guildRaid()`, `.profiles()`, `.crafting()`, `.raids()`, `.history()`, `.gear()`, `.anime()`, `.puppets()` | 148, 60, 50, 5, 94, 71, 38, 15, 9, 7 and 3 checks, all passed. Not `run` and `profiles` at the same time, nor two of `more`, `guildRaid` and `raids` |
 | `Tools.Validate.report()` | "Content OK" (about a minute) |
-| `tools/studio/client-check.luau` | 51 modules, none bad |
+| `tools/studio/client-check.luau` | 54 modules, none bad |
 | `tools/studio/effects-check.luau` | about 9,450 calls, 0 bad (after changing effects) |
 | Play it, on desktop and on a simulated phone | looks right, console clean |
 

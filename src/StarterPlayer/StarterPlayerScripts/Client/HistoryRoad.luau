@@ -10,6 +10,7 @@ local State = require(Client.State)
 local Sprite = require(Client.Sprite)
 local Cards = require(Client.Cards)
 local Reveal = require(Client.Reveal)
+local SpriteArt = require(RS.UIAssets.SpriteArt)
 local Characters = require(RS.CharacterData.Characters)
 local Rarity = require(RS.Shared.Rarity)
 local Rarest = require(RS.Shared.Rarest)
@@ -24,10 +25,10 @@ local function meet(hero: any)
 	local def = Characters.get(hero.id)
 	local rarity = Rarity.get(def.rarity)
 	local layer = UI.frame(UI.overlayLayer, { 0, 0, 0, 0 }, Theme.night, { Name = "Opening" })
-	Reveal.backdrop(layer, rarity.color)
+	local _, world = Reveal.backdrop(layer, rarity.color)
 	local shield = UI.new("TextButton", layer, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 50 })
 	local stage = UI.frame(layer, { 0, 0, 0, 0 })
-	local ctx: any = { skip = false, dead = false }
+	local ctx: any = { skip = false, dead = false, world = world }
 	layer.Destroying:Connect(function()
 		ctx.dead = true
 	end)
@@ -38,6 +39,9 @@ local function meet(hero: any)
 		tier = rarity.i, color = rarity.color, dark = rarity.dark, rarity = def.rarity, name = def.name,
 		line = "Road of History", odds = Rarest.score(def.id, "Normal"),
 		tag = hero.new and "NEW" or "DUPLICATE", tagColor = hero.new and Theme.hex(0x4BB35A) or Theme.raised,
+		grid = function()
+			return def.look, SpriteArt.character(def.look, "Normal", 0)
+		end,
 		draw = function(label: ImageLabel, dark: boolean)
 			Sprite.character(label, def.look, "Normal", 0, dark and "silhouette" or nil)
 		end,

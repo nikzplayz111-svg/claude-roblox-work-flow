@@ -5,6 +5,7 @@
 	PLAY sends the team down the shaft. All pictures come from UIAssets.TitleArt and share one size of pixel;
 	things only ever move by whole pixels of that size.
 	params.menu: no opening (after the window changed size).
+	That flat picture is what you get with low effects; otherwise the start screen is built of blocks (BlockTitle).
 ]]
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,6 +19,7 @@ local Sprite = require(Client.Sprite)
 local Puppet = require(Client.Puppet)
 local Moves = require(Client.Moves)
 local Sfx = require(Client.Sfx)
+local BlockTitle = require(Client.BlockTitle)
 local Art = require(RS.UIAssets.TitleArt)
 local Characters = require(RS.CharacterData.Characters)
 local Level = require(RS.Shared.PlayerLevel)
@@ -56,7 +58,78 @@ local function ease(k: number): number
 	return k * k * (3 - 2 * k)
 end
 
+-- The two buttons. Returns their frame and how high it is.
+local function buttons(parent: Instance, x: number, y: number, small: boolean, play: () -> ()): (Frame, number)
+	local p = State.p
+	local bh = small and 48 or 58
+	local bar = UI.new("Frame", parent, { Name = "Bar", Position = UDim2.fromOffset(x - 222, y), Size = UDim2.fromOffset(444, bh), BackgroundTransparency = 1, ZIndex = 21 })
+	UI.button(bar, { 0, 0, 236, bh }, { text = "PLAY", name = "Play", kind = "primary", size = 18, onClick = play })
+	local pick = UI.button(bar, { 248, 0, 196, bh }, { text = "", name = "Profile", kind = "plain" , onClick = function()
+		Screen.pick(play)
+	end })
+	local heroes = State.count(p.chars)
+	UI.icon(pick.body, p.iron and "iron" or "team", p.iron and 0xB4BDCC or 0x4FA4F7, { 10, "c", 30, 30 })
+	UI.text(pick.body, "Profile " .. State.slot, { 50, bh / 2 - 19, -8, 19 }, { size = 17, font = "bold" })
+	UI.text(pick.body, heroes == 0 and "New game" or (p.iron and "Ironman, level " or "Level ") .. Level.of(p.pxp), { 50, bh / 2, -8, 17 }, { size = 15, color = Theme.text, trunc = true })
+	return bar, bh
+end
+
+-- A tap during the opening skips it; Space, Enter and A do that too, and start the game afterwards.
+local function taps(ctx: any, parent: Instance, ready: () -> boolean, skip: () -> (), play: () -> ())
+	UI.new("TextButton", parent, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 19, Selectable = false, Name = "Skip" }).Activated:Connect(skip)
+	ctx.track(UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or #UI.modalLayer:GetChildren() > 0 then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA then
+			if ready() then
+				play()
+			else
+				skip()
+			end
+		end
+	end))
+end
+
+local function solid(ctx: any, params: any)
+	local W, H = ctx.W, ctx.H
+	local small = H < 450
+	local looks = {}
+	local p = State.p
+	for _, uid in p.teams[p.team].slots do
+		local c = p.chars[uid]
+		if c then
+			table.insert(looks, { look = Characters.get(c.id).look, v = c.v, ev = State.look(c) })
+		end
+	end
+	if #looks == 0 then
+		for i, look in QUEUE do
+			looks[i] = { look = look, v = "Normal", ev = 0 }
+		end
+	end
+	local title: any
+	local function play()
+		if UI.motion and not title.leave() then
+			return
+		end
+		if ctx.alive() then
+			App.go("Home")
+		end
+	end
+	local bar, bh = buttons(ctx.root, W / 2, H, small, play)
+	title = BlockTitle.build(ctx, { looks = looks, menu = params.menu, show = function(up: number)
+		bar.Position = UDim2.fromOffset(W / 2 - 222, H - (bh + (small and 14 or 24)) * up)
+		bar.Visible = up > 0
+	end })
+	params.menu = true
+	taps(ctx, ctx.root, title.ready, title.skip, play)
+end
+
 function Screen.build(ctx: any, params: any)
+	if not UI.low then
+		solid(ctx, params)
+		return
+	end
 	local root, safeW, safeH = ctx.root, ctx.W, ctx.H
 	-- the picture runs on beside a phone's notch; buttons and title stay clear of it
 	local bl, bt, br, bb = UI.bleed(true)
@@ -235,21 +308,10 @@ function Screen.build(ctx: any, params: any)
 
 	-- the two buttons
 	local small = safeH < 450
-	local bh = small and 48 or 58
-	local bar = UI.new("Frame", stage, { Name = "Bar", Position = UDim2.fromOffset(mid * q - 222, bt + safeH), Size = UDim2.fromOffset(444, bh), BackgroundTransparency = 1, ZIndex = 21 })
 	local play: () -> ()
-	UI.button(bar, { 0, 0, 236, bh }, { text = "PLAY", name = "Play", kind = "primary", size = 18, onClick = function()
+	local bar, bh = buttons(stage, mid * q, bt + safeH, small, function()
 		play()
-	end })
-	local pick = UI.button(bar, { 248, 0, 196, bh }, { text = "", name = "Profile", kind = "plain" , onClick = function()
-		Screen.pick(function()
-			play()
-		end)
-	end })
-	local heroes = State.count(p.chars)
-	UI.icon(pick.body, p.iron and "iron" or "team", p.iron and 0xB4BDCC or 0x4FA4F7, { 10, "c", 30, 30 })
-	UI.text(pick.body, "Profile " .. State.slot, { 50, bh / 2 - 19, -8, 19 }, { size = 17, font = "bold" })
-	UI.text(pick.body, heroes == 0 and "New game" or (p.iron and "Ironman, level " or "Level ") .. Level.of(p.pxp), { 50, bh / 2, -8, 17 }, { size = 15, color = Theme.text, trunc = true })
+	end)
 
 	-- time -----------------------------------------------------------------------------------
 	local bottom = above + Art.DEPTH - rows - 1 -- how far down the camera can go
@@ -406,19 +468,9 @@ function Screen.build(ctx: any, params: any)
 			quiet, roared, clock = true, true, READY
 		end
 	end
-	UI.new("TextButton", stage, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 19, Selectable = false, Name = "Skip" }).Activated:Connect(skip)
-	ctx.track(UserInputService.InputBegan:Connect(function(input, processed)
-		if processed or #UI.modalLayer:GetChildren() > 0 then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA then
-			if clock < READY then
-				skip()
-			else
-				play()
-			end
-		end
-	end))
+	taps(ctx, stage, function()
+		return clock >= READY
+	end, skip, play)
 end
 
 -- The list of profiles. onPlay: the one that is already open was chosen.

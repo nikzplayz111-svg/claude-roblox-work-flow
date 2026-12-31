@@ -10,6 +10,7 @@ local Sfx = require(Client.Sfx)
 local Sprite = require(Client.Sprite)
 local Cards = require(Client.Cards)
 local Reveal = require(Client.Reveal)
+local SpriteArt = require(RS.UIAssets.SpriteArt)
 local Dungeons = require(RS.DungeonData.Dungeons)
 local Characters = require(RS.CharacterData.Characters)
 local Items = require(RS.ItemData.Items)
@@ -33,9 +34,9 @@ local function showOff(ctx: any, items: { any })
 		return
 	end
 	local layer = UI.frame(UI.overlayLayer, { 0, 0, 0, 0 }, Theme.night, { Name = "Loot" })
-	Reveal.backdrop(layer, Rarity.get(best[1].r).color)
+	local _, world = Reveal.backdrop(layer, Rarity.get(best[1].r).color)
 	local stage = UI.frame(layer, { 0, 0, 0, 0 })
-	local show: any = { skip = false, dead = false }
+	local show: any = { skip = false, dead = false, world = world }
 	local shield = UI.new("TextButton", layer, { At = { 0, 0, 0, 0 }, BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 50 })
 	shield.Activated:Connect(function()
 		show.skip = true
@@ -46,13 +47,25 @@ local function showOff(ctx: any, items: { any })
 	end)
 	-- a chest shakes itself open
 	local W, H = UI.W, UI.H
-	local chest = UI.icon(stage, "chest", 0xC9603A, { W / 2 - 84, H / 2 - 84, 168, 168 })
+	local spot = { W / 2 - 84, H / 2 - 84, 168, 168 }
+	local chest: GuiObject
+	if world then
+		chest = UI.frame(stage, spot)
+		world.figure(chest, "chest", SpriteArt.icon("chest", 0xC9603A), 168, { deep = 9, turn = function()
+			return math.sin(world.time * 2) * 24
+		end })
+	else
+		chest = UI.icon(stage, "chest", 0xC9603A, spot)
+	end
 	UI.text(stage, "RARE LOOT!", { 0, H * 0.18, 0, 24 }, { font = "title", size = 18, align = "c", color = Theme.gold, stroke = 3 })
 	for i = 1, 14 do
 		chest.Rotation = UI.motion and (i % 2 == 0 and 1 or -1) * i * 0.8 or 0
 		if i % 3 == 0 then
 			Sfx.play("shake", 0.8 + i * 0.06)
 			UI.burst(stage, W / 2, H / 2, Theme.gold, 5, 240)
+			if world then
+				world.wave(W / 2, H * 0.7, Theme.gold, 200 + i * 20, 0.6)
+			end
 		end
 		if not Reveal.wait(show, 0.05) then
 			break
@@ -66,6 +79,9 @@ local function showOff(ctx: any, items: { any })
 		local def, rarity = Items.get(item.id), Rarity.get(item.r)
 		Reveal.play(show, stage, {
 			tier = rarity.i, color = rarity.color, dark = rarity.dark, rarity = item.r, name = def.name, line = def.unique and def.slot .. "  |  1 in 40,000" or def.slot .. "  |  Dungeon loot",
+			grid = function()
+				return "item" .. def.icon .. tostring(def.color), SpriteArt.icon(def.icon, Sprite.number(def.color))
+			end,
 			draw = function(label: ImageLabel, dark: boolean)
 				Sprite.icon(label, def.icon, dark and 0x1A1022 or def.color)
 			end,
